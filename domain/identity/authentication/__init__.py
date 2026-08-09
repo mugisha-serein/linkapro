@@ -4,6 +4,9 @@ from .authentication_attempt import AuthenticationAttempt
 from .authentication_errors import AuthenticationError, AuthenticationNotAllowed
 from .authentication_policy import (
     AuthenticationEligibility,
+    REASON_INACTIVE,
+    REASON_LOCKED,
+    REASON_SUSPENDED,
     ensure_authentication_allowed,
     evaluate_authentication_eligibility,
 )
@@ -18,6 +21,9 @@ __all__ = [
     "AuthenticationEligibility",
     "AuthenticationNotAllowed",
     "FailedAttemptCounter",
+    "REASON_INACTIVE",
+    "REASON_LOCKED",
+    "REASON_SUSPENDED",
     "UserLoggedIn",
     "ensure_authentication_allowed",
     "evaluate_authentication_eligibility",

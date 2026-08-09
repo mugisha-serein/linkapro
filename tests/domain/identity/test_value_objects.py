@@ -12,6 +12,7 @@ from domain.identity.credentials import (
 from domain.identity.mfa import TOTPSecret
 from domain.identity.oauth import OAuthAccessToken, OAuthRefreshToken
 from domain.identity.shared import InvalidSecurityReasonError, SecurityReason
+from domain.identity.verification import EmailVerificationToken
 
 
 class TestEmail:
@@ -47,6 +48,53 @@ class TestEmail:
     def test_various_invalid_emails(self, invalid):
         with pytest.raises(InvalidEmailError):
             Email(invalid)
+
+    @pytest.mark.parametrize(
+        "invalid",
+        [
+            "a@b..com",          # consecutive dots in the domain
+            "a@b.com.",          # trailing dot in the domain
+            "a@.com",            # leading dot in the domain
+            "a@-b.com",          # hyphen-leading domain label
+            "a@b-.com",          # hyphen-trailing domain label
+            "a@b.-com",          # hyphen-leading second label
+            "a@b..c.com",        # empty domain label between dots
+            "a..b@example.com",  # consecutive dots in the local part
+            ".a@example.com",    # leading dot in the local part
+            "a.@example.com",    # trailing dot in the local part
+            "a@@example.com",    # multiple @ separators
+            "a@b",               # no TLD dot
+        ],
+    )
+    def test_malformed_addresses_are_rejected(self, invalid):
+        with pytest.raises(InvalidEmailError):
+            Email(invalid)
+
+    @pytest.mark.parametrize(
+        "valid",
+        [
+            "user@example.com",
+            "user.name+tag@sub.example.co.uk",
+            "a-b@c-d.example.com",
+            "123@example.com",
+            "u@t.co",
+            "mixedcase.user@example.com",
+        ],
+    )
+    def test_well_formed_addresses_are_accepted(self, valid):
+        assert Email(valid).value == valid
+
+    def test_domain_label_length_limit(self):
+        assert Email(f"a@{'b' * 63}.com").value
+
+        with pytest.raises(InvalidEmailError):
+            Email(f"a@{'b' * 64}.com")
+
+    def test_local_part_length_limit(self):
+        assert Email(f"{'a' * 64}@example.com").value
+
+        with pytest.raises(InvalidEmailError):
+            Email(f"{'a' * 65}@example.com")
 
 
 class TestPersonName:
@@ -221,6 +269,41 @@ class TestTOTPSecret:
         assert secret not in totp_secret.fingerprint()
 
 
+class TestPasswordPolicy:
+    @pytest.mark.parametrize(
+        "password",
+        [
+            "Password123!",  # normalizes to "password123"
+            "Passw0rd!",     # normalizes to "passw0rd"
+            "Qwerty1!",      # normalizes to "qwerty1"
+            "Monkey1!",      # normalizes to "monkey1"
+        ],
+    )
+    def test_common_passwords_are_rejected_even_with_variant_casing(self, password):
+        with pytest.raises(WeakPasswordError, match="common"):
+            PasswordPolicy.validate(PlainPassword(password))
+
+    def test_non_common_strong_password_is_accepted(self):
+        PasswordPolicy.validate(PlainPassword("V3ryStr0ng!Pass"))
+
+    def test_password_containing_account_email_local_part_is_rejected(self):
+        with pytest.raises(WeakPasswordError, match="email"):
+            PasswordPolicy.validate(PlainPassword("User2024!"), email="user@example.com")
+
+    def test_password_containing_full_email_is_rejected(self):
+        with pytest.raises(WeakPasswordError, match="email"):
+            PasswordPolicy.validate(PlainPassword("Ab@Example.com1!"), email="ab@example.com")
+
+    def test_short_local_part_does_not_block_unrelated_password(self):
+        # Two- and three-character local parts are too short to be meaningful
+        # similarity signals ("Anderson2024!" is fine for and@example.com).
+        PasswordPolicy.validate(PlainPassword("XyZ2024!"), email="ab@example.com")
+        PasswordPolicy.validate(PlainPassword("Anderson2024!"), email="and@example.com")
+
+    def test_email_check_is_skipped_when_no_email_provided(self):
+        PasswordPolicy.validate(PlainPassword("User2024!"))
+
+
 class TestOAuthTokenValues:
     @pytest.mark.parametrize("token_cls", [OAuthAccessToken, OAuthRefreshToken])
     def test_str_and_repr_are_masked(self, token_cls):
@@ -255,6 +338,48 @@ class TestOAuthTokenValues:
         assert same.fingerprint() != different.fingerprint()
 
 
+class TestSinglePurposeSecretAccessors:
+    """Each secret type exposes exactly ONE purpose-named accessor.
+
+    The deprecated generic aliases (``raw_value``/``reveal``) were removed so
+    there is no second name for the same value that could be misused in logs
+    or serialization (T5). ``SecretValue`` (the base) is now accessor-free by
+    design — each subclass must define its own purpose-named accessor, which
+    is what keeps the reveal path explicit.
+    """
+
+    @pytest.mark.parametrize(
+        "factory,purpose_accessor",
+        [
+            (lambda: PasswordHash("pbkdf2_sha256$hash"), "reveal_for_password_verification"),
+            (lambda: TOTPSecret("JBSWY3DPEHPK3PXP"), "reveal_for_totp_verification"),
+            (lambda: OAuthAccessToken("oauth-secret"), "reveal_for_provider_sync"),
+            (lambda: OAuthRefreshToken("oauth-secret"), "reveal_for_provider_sync"),
+            (lambda: EmailVerificationToken("evt-secret"), "reveal_for_email_verification"),
+        ],
+    )
+    def test_purpose_named_accessor_is_the_only_reveal_path(self, factory, purpose_accessor):
+        value = factory()
+        assert getattr(value, purpose_accessor) is not None
+        # The generic aliases must be gone — two names for one value invite a
+        # logging mistake.
+        assert not hasattr(value, "raw_value")
+        assert not hasattr(value, "reveal")
+
+    def test_plain_password_never_exposes_generic_aliases(self):
+        # PlainPassword reads its plaintext through the public ``value`` field
+        # (never stored) and has no purpose-named reveal; it must not grow the
+        # generic aliases either.
+        assert not hasattr(PlainPassword, "raw_value")
+        assert not hasattr(PlainPassword, "reveal")
+
+    def test_secret_value_base_class_has_no_generic_reveal_alias(self):
+        from domain.identity.shared import SecretValue
+
+        assert not hasattr(SecretValue, "raw_value")
+        assert not hasattr(SecretValue, "reveal")
+
+
 class TestSecurityReason:
     def test_reason_is_normalized(self):
         reason = SecurityReason(" User requested account closure ")
@@ -262,8 +387,58 @@ class TestSecurityReason:
 
     @pytest.mark.parametrize(
         "reason",
-        ["", "   ", "contains password", "contains token", "contains secret", "contains totp", "contains refresh"],
+        [
+            "",
+            "   ",
+            "contains password",
+            "contains passphrase",
+            "contains token",
+            "contains secret",
+            "contains credential",
+            "contains totp",
+            "contains otp",
+            "contains 2fa",
+            "contains refresh",
+            "contains recovery",
+            "contains backup",
+            "contains grant",
+        ],
     )
     def test_empty_or_secret_like_reason_is_rejected(self, reason):
         with pytest.raises(InvalidSecurityReasonError):
             SecurityReason(reason)
+
+    @pytest.mark.parametrize(
+        "reason",
+        [
+            "Password reset requested",
+            "Recovery codes reissued",
+            "2FA disabled by support",
+            "Otp verification failed",
+            "Backup codes generated",
+            "Grant approval needed",
+            "TOTP re-enrollment",
+            "Refresh grant revoked",
+            "Secret rotation incident",
+            "Credential issue reported",
+            "Passphrase change requested",
+            "Api token leaked",
+        ],
+    )
+    def test_secret_like_fragments_are_rejected_case_insensitively_and_anywhere(self, reason):
+        with pytest.raises(InvalidSecurityReasonError):
+            SecurityReason(reason)
+
+    @pytest.mark.parametrize(
+        "reason",
+        [
+            "support request",
+            "terms violation",
+            "spam signup",
+            "user requested account closure",
+            "duplicate account",
+            "fraud investigation",
+        ],
+    )
+    def test_benign_reasons_are_accepted(self, reason):
+        assert SecurityReason(reason).value == reason

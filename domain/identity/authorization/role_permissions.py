@@ -11,6 +11,7 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
         {
             Permission.ASSIGN_USER_ROLE,
             Permission.ASSIGN_ADMIN_ROLE,
+            Permission.ADMINISTER_ACCOUNT,
         }
     ),
 }

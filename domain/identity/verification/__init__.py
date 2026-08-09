@@ -15,6 +15,7 @@ from .verification_errors import (
 )
 from .verification_events import (
     UserVerified,
+    VerificationAttemptFailed,
     VerificationChallengeExpired as VerificationChallengeExpiredEvent,
     VerificationChallengeIssued,
     VerificationChallengeResent,
@@ -27,6 +28,7 @@ __all__ = [
     "InvalidVerificationCode",
     "EmailVerificationToken",
     "UserVerified",
+    "VerificationAttemptFailed",
     "VerificationAttemptLimitExceeded",
     "VerificationAttemptsExhausted",
     "VerificationChallenge",

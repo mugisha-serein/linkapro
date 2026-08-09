@@ -1,6 +1,20 @@
 """Identity account domain model."""
-from .account import AccountStatus, User
-from .account_errors import AccountCannotBeActivated, AccountSuspended, AccountTemporarilyLocked
+# Import order is load-bearing: the leaf modules that other identity
+# subdomains import from (AccountStatus, account errors, UserRole) MUST be
+# bound before the User aggregate module loads. The aggregate imports the
+# subdomains at module level (T1 removed its deferred method-body imports),
+# and authorization/authentication import these names back from this package.
+from .account_status_policy import AccountAction, AccountStatus, AccountStatusPolicy
+from .account_errors import (
+    AccountCannotBeActivated,
+    AccountMustBeRestoredBeforeActivation,
+    AccountMustBeUnlockedBeforeActivation,
+    AccountSuspended,
+    AccountTemporarilyLocked,
+    AccountTransitionNotAllowed,
+)
+from .account_role import AccountRole, UserRole
+from .person_name import PersonName
 from .account_events import (
     UserActivated,
     UserDeactivated,
@@ -10,15 +24,19 @@ from .account_events import (
     UserSuspended,
     UserUnlocked,
 )
-from .account_role import AccountRole, UserRole
-from .person_name import PersonName
+from .account import User
 
 __all__ = [
-    "AccountStatus",
+    "AccountAction",
     "AccountRole",
+    "AccountStatus",
+    "AccountStatusPolicy",
     "AccountCannotBeActivated",
+    "AccountMustBeRestoredBeforeActivation",
+    "AccountMustBeUnlockedBeforeActivation",
     "AccountSuspended",
     "AccountTemporarilyLocked",
+    "AccountTransitionNotAllowed",
     "PersonName",
     "User",
     "UserActivated",

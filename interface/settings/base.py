@@ -1,7 +1,36 @@
+"""
+Shared Django settings foundation.
+
+This module is imported by the environment-specific modules (development,
+production, test). It contains every setting that is common to all
+environments, grouped by functional area:
+
+    - Environment helpers
+    - Core Django (debug, secret key, hosts, apps, middleware)
+    - Internationalization & time zone
+    - Database
+    - Authentication & passwords
+    - Static & media
+    - Document verification & media integrations
+    - REST framework & API throttling
+    - Abuse protection & account lockout
+    - JSON web tokens & session security
+    - Password recovery & email verification
+    - Celery & Redis
+    - Logging
+    - CORS & CSRF
+    - Email (SendGrid / SMTP)
+    - External integrations (Google OAuth, reCAPTCHA, FastAPI, Flutterwave, Vault)
+
+Hardcoded constants are exposed as environment variables with the exact same
+defaults, so behavior is unchanged unless the environment is configured.
+"""
+
 import os
 from pathlib import Path
 from datetime import timedelta
 from urllib.parse import urlparse
+
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
 import structlog
@@ -12,9 +41,19 @@ from interface.common.redis_config import get_redis_url, redis_ssl_options, redi
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 
 
+# ---------------------------------------------------------------------------
+# Environment helpers
+# ---------------------------------------------------------------------------
 def _csv_env(name: str, default: str = "") -> list[str]:
     raw_value = os.environ.get(name, default)
     return [item.strip() for item in raw_value.split(",") if item.strip()]
+
+
+def _env_bool(name: str, default: bool) -> bool:
+    raw_value = os.environ.get(name)
+    if raw_value is None:
+        return default
+    return raw_value.strip().lower() == "true"
 
 
 def _positive_int_env(name: str, default: str) -> int:
@@ -39,7 +78,10 @@ def _non_negative_int_env(name: str, default: str) -> int:
     return value
 
 
-DEBUG = os.environ.get("DJANGO_DEBUG", "False").lower() == "true"
+# ---------------------------------------------------------------------------
+# Core Django
+# ---------------------------------------------------------------------------
+DEBUG = _env_bool("DJANGO_DEBUG", False)
 SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY")
 if not SECRET_KEY:
     settings_module = os.environ.get("DJANGO_SETTINGS_MODULE", "")
@@ -58,11 +100,11 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "corsheaders",
-    
+
     # Rest Framework
     "rest_framework",
     "rest_framework_simplejwt",
-    
+
     # Apps
     "interface.identity",
     "interface.events",
@@ -82,7 +124,7 @@ MIDDLEWARE = [
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "payments.infrastructure.middleware.HmacRequestValidator",
-    "payments.infrastructure.correlation_middleware.CorrelationMiddleware"
+    "payments.infrastructure.correlation_middleware.CorrelationMiddleware",
 ]
 
 ROOT_URLCONF = "interface.urls"
@@ -105,19 +147,21 @@ TEMPLATES = [
 
 WSGI_APPLICATION = "interface.wsgi.application"
 
-# Database
-# DATABASES = {
-#     "default": {
-#         "ENGINE": "django.db.backends.postgresql",
-#         "NAME": os.environ.get("DB_NAME"),
-#         "USER": os.environ.get("DB_USER"),
-#         "PASSWORD": os.environ.get("DB_PASSWORD"),
-#         "HOST": os.environ.get("DB_HOST"),
-#         "PORT": os.environ.get("DB_PORT"),
-#         'OPTIONS': {},
-#     }
-# }
 
+# ---------------------------------------------------------------------------
+# Internationalization & time zone
+# ---------------------------------------------------------------------------
+LANGUAGE_CODE = os.environ.get("LANGUAGE_CODE", "en-us")
+TIME_ZONE = os.environ.get("TIME_ZONE", "UTC")
+USE_I18N = True
+USE_TZ = True
+
+
+# ---------------------------------------------------------------------------
+# Database
+# ---------------------------------------------------------------------------
+# Django-compatible URL schemes. FASTAPI_DATABASE_URL may use asyncpg schemes,
+# which Django cannot consume; only Django-compatible URLs are accepted here.
 DJANGO_DATABASE_SCHEMES = {
     "cockroach",
     "mssql",
@@ -169,11 +213,25 @@ def _django_database_url() -> str:
 
 DATABASES = {"default": dj_database_url.parse(_django_database_url())}
 
-if os.environ.get('DATABASE_SSL', 'false').lower() == 'true':
-    DATABASES['default']['OPTIONS']['sslmode'] = 'verify-full'
-    DATABASES['default']['OPTIONS']['sslcert'] = '/etc/ssl/certs/client-cert.pem'
-    DATABASES['default']['OPTIONS']['sslkey'] = '/etc/ssl/private/client-key.pem'
-    DATABASES['default']['OPTIONS']['sslrootcert'] = '/etc/ssl/certs/ca.pem'
+# Optional mutual-TLS for managed PostgreSQL (e.g. CockroachDB cloud).
+# Defaults mirror the original hardcoded deployment paths.
+if _env_bool("DATABASE_SSL", False):
+    DATABASES["default"]["OPTIONS"]["sslmode"] = os.environ.get("DATABASE_SSL_MODE", "verify-full")
+    DATABASES["default"]["OPTIONS"]["sslcert"] = os.environ.get(
+        "DATABASE_SSL_CERT", "/etc/ssl/certs/client-cert.pem"
+    )
+    DATABASES["default"]["OPTIONS"]["sslkey"] = os.environ.get(
+        "DATABASE_SSL_KEY", "/etc/ssl/private/client-key.pem"
+    )
+    DATABASES["default"]["OPTIONS"]["sslrootcert"] = os.environ.get(
+        "DATABASE_SSL_ROOTCERT", "/etc/ssl/certs/ca.pem"
+    )
+
+
+# ---------------------------------------------------------------------------
+# Authentication & passwords
+# ---------------------------------------------------------------------------
+AUTH_USER_MODEL = "identity.User"
 
 AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
@@ -182,30 +240,41 @@ AUTH_PASSWORD_VALIDATORS = [
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
 ]
 
-LANGUAGE_CODE = "en-us"
-TIME_ZONE = "UTC"
-USE_I18N = True
-USE_TZ = True
 
+# ---------------------------------------------------------------------------
+# Static & media
+# ---------------------------------------------------------------------------
 STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "static"
 MEDIA_URL = "media/"
 MEDIA_ROOT = BASE_DIR / "media"
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# ---------------------------------------------------------------------------
+# Document verification & media integrations
+# ---------------------------------------------------------------------------
 VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE = int(os.environ.get("VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE", 4 * 1024 * 1024))
 VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH = int(os.environ.get("VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH", 800))
 VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT = int(os.environ.get("VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT", 600))
 VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB = int(os.environ.get("VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB", 5))
-ODCR_ENABLED = os.environ.get("ODCR_ENABLED", "false").lower() == "true"
+
+# Optional ODCR/OCR document verification preflight
+ODCR_ENABLED = _env_bool("ODCR_ENABLED", False)
 ODCR_API_URL = os.environ.get("ODCR_API_URL", "")
 ODCR_API_KEY = os.environ.get("ODCR_API_KEY", "")
-ODCR_TIMEOUT_SECONDS = int(os.environ.get("ODCR_TIMEOUT_SECONDS", 10))
-MEDIA_ANALYZER_ENABLED = os.environ.get("MEDIA_ANALYZER_ENABLED", "false").lower() == "true"
+ODCR_TIMEOUT_SECONDS = _positive_int_env("ODCR_TIMEOUT_SECONDS", "10")
+
+# Optional professional media analyzer
+MEDIA_ANALYZER_ENABLED = _env_bool("MEDIA_ANALYZER_ENABLED", False)
 MEDIA_ANALYZER_API_URL = os.environ.get("MEDIA_ANALYZER_API_URL", "")
 MEDIA_ANALYZER_API_KEY = os.environ.get("MEDIA_ANALYZER_API_KEY", "")
-MEDIA_ANALYZER_TIMEOUT_SECONDS = int(os.environ.get("MEDIA_ANALYZER_TIMEOUT_SECONDS", 10))
+MEDIA_ANALYZER_TIMEOUT_SECONDS = _positive_int_env("MEDIA_ANALYZER_TIMEOUT_SECONDS", "10")
 
-DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+# ---------------------------------------------------------------------------
+# REST framework & API throttling
+# ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "payments.infrastructure.authentication.HardenedJWTAuthentication",
@@ -233,38 +302,47 @@ REST_FRAMEWORK = {
     },
 }
 
+
+# ---------------------------------------------------------------------------
+# Abuse protection & account lockout
+# ---------------------------------------------------------------------------
 RATE_LIMIT_HASH_KEY = os.environ.get("RATE_LIMIT_HASH_KEY", "")
 MFA_REPLAY_HMAC_KEY = os.environ.get("MFA_REPLAY_HMAC_KEY", "").strip()
-LOGIN_FAILURE_LOCKOUT_THRESHOLD = int(os.environ.get("LOGIN_FAILURE_LOCKOUT_THRESHOLD", "8"))
-LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS = int(os.environ.get("LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", "900"))
-LOGIN_FAILURE_LOCKOUT_SECONDS = int(os.environ.get("LOGIN_FAILURE_LOCKOUT_SECONDS", "900"))
-MFA_FAILURE_LOCKOUT_THRESHOLD = int(os.environ.get("MFA_FAILURE_LOCKOUT_THRESHOLD", "5"))
-MFA_FAILURE_LOCKOUT_SECONDS = int(os.environ.get("MFA_FAILURE_LOCKOUT_SECONDS", "900"))
-PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR = (
-    os.environ.get("PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR", "false").lower() == "true"
-)
 
-AUTH_USER_MODEL = "identity.User"
+LOGIN_FAILURE_LOCKOUT_THRESHOLD = _positive_int_env("LOGIN_FAILURE_LOCKOUT_THRESHOLD", "8")
+LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS = _positive_int_env("LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", "900")
+LOGIN_FAILURE_LOCKOUT_SECONDS = _positive_int_env("LOGIN_FAILURE_LOCKOUT_SECONDS", "900")
+MFA_FAILURE_LOCKOUT_THRESHOLD = _positive_int_env("MFA_FAILURE_LOCKOUT_THRESHOLD", "5")
+MFA_FAILURE_LOCKOUT_SECONDS = _positive_int_env("MFA_FAILURE_LOCKOUT_SECONDS", "900")
+PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR = _env_bool("PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR", False)
+
+# HttpOnly challenge cookies (seconds). These must match the temp-token /
+# pending-link grant expiry so the client and server agree on the deadline.
+MFA_TEMP_TOKEN_COOKIE_MAX_AGE = _positive_int_env("MFA_TEMP_TOKEN_COOKIE_MAX_AGE", "180")
+PENDING_OAUTH_LINK_COOKIE_MAX_AGE = _positive_int_env("PENDING_OAUTH_LINK_COOKIE_MAX_AGE", "600")
+
+
+# ---------------------------------------------------------------------------
+# JSON web tokens & session security
+# ---------------------------------------------------------------------------
+JWT_ACCESS_TOKEN_LIFETIME_MINUTES = _positive_int_env("JWT_ACCESS_TOKEN_LIFETIME_MINUTES", "15")
+JWT_REFRESH_TOKEN_LIFETIME_DAYS = _positive_int_env("JWT_REFRESH_TOKEN_LIFETIME_DAYS", "7")
 
 SIMPLE_JWT = {
-    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=7),
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=JWT_ACCESS_TOKEN_LIFETIME_MINUTES),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=JWT_REFRESH_TOKEN_LIFETIME_DAYS),
     "ROTATE_REFRESH_TOKENS": True,
     "BLACKLIST_AFTER_ROTATION": True,
-    'UPDATE_LAST_LOGIN': True,
+    "UPDATE_LAST_LOGIN": True,
     "ALGORITHM": "HS256",
-    'AUDIENCE': None,
-    'ISSUER': None,
+    "AUDIENCE": os.environ.get("JWT_AUDIENCE") or None,
+    "ISSUER": os.environ.get("JWT_ISSUER") or None,
     "SIGNING_KEY": SECRET_KEY,
-    'JTI_CLAIM': 'jti',
+    "JTI_CLAIM": "jti",
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
 JWE_PRIVATE_KEY = os.environ.get("JWE_PRIVATE_KEY", "")
-
-PASSWORD_RESET_TIMEOUT = timedelta(hours=1)
-EMAIL_VERIFICATION_TIMEOUT = timedelta(days=3)
-PASSWORD_RESET_HASH_KEY = os.environ.get("PASSWORD_RESET_HASH_KEY", "").strip()
 
 
 def _default_token_env() -> str:
@@ -280,70 +358,113 @@ TOKEN_ENV = os.environ.get(
     "TOKEN_ENV",
     os.environ.get("APP_ENV", os.environ.get("DJANGO_ENV", _default_token_env())),
 )
-ACCEPT_LEGACY_PAYMENT_ENV_TOKENS = (
-    os.environ.get("ACCEPT_LEGACY_PAYMENT_ENV_TOKENS", "false").lower() == "true"
-)
+ACCEPT_LEGACY_PAYMENT_ENV_TOKENS = _env_bool("ACCEPT_LEGACY_PAYMENT_ENV_TOKENS", False)
 
-# Celery
+
+# ---------------------------------------------------------------------------
+# Password recovery & email verification
+# ---------------------------------------------------------------------------
+PASSWORD_RESET_TIMEOUT = timedelta(hours=_positive_int_env("PASSWORD_RESET_TIMEOUT_HOURS", "1"))
+EMAIL_VERIFICATION_TIMEOUT = timedelta(days=_positive_int_env("EMAIL_VERIFICATION_TIMEOUT_DAYS", "3"))
+PASSWORD_RESET_HASH_KEY = os.environ.get("PASSWORD_RESET_HASH_KEY", "").strip()
+EMAIL_VERIFICATION_CODE_HASH_KEY = os.environ.get("EMAIL_VERIFICATION_CODE_HASH_KEY", "").strip()
+
+
+# ---------------------------------------------------------------------------
+# Celery & Redis
+# ---------------------------------------------------------------------------
 REDIS_URL = get_redis_url()
 CELERY_BROKER_URL = REDIS_URL
 CELERY_RESULT_BACKEND = CELERY_BROKER_URL
-MARKETPLACE_PROJECTION_OUTBOX_RETRY_BATCH_SIZE = int(
-    os.environ.get("MARKETPLACE_PROJECTION_OUTBOX_RETRY_BATCH_SIZE", "25")
+MARKETPLACE_PROJECTION_OUTBOX_RETRY_BATCH_SIZE = _positive_int_env(
+    "MARKETPLACE_PROJECTION_OUTBOX_RETRY_BATCH_SIZE", "25"
 )
+
 if redis_uses_tls(REDIS_URL):
     CELERY_BROKER_USE_SSL = redis_ssl_options(REDIS_URL)
     CELERY_REDIS_BACKEND_USE_SSL = redis_ssl_options(REDIS_URL)
 
+
+def _configure_celery_redis(redis_url: str) -> None:
+    """Point the Celery broker/result backend at a Redis URL (with TLS options).
+
+    Environment modules that override REDIS_URL reuse this so the broker,
+    result backend, and TLS flags always stay consistent with the final URL.
+    """
+    globals().pop("CELERY_BROKER_USE_SSL", None)
+    globals().pop("CELERY_REDIS_BACKEND_USE_SSL", None)
+    globals()["CELERY_BROKER_URL"] = redis_url
+    globals()["CELERY_RESULT_BACKEND"] = redis_url
+    if redis_uses_tls(redis_url):
+        globals()["CELERY_BROKER_USE_SSL"] = redis_ssl_options(redis_url)
+        globals()["CELERY_REDIS_BACKEND_USE_SSL"] = redis_ssl_options(redis_url)
+
+
+CELERY_BEAT_EXPIRE_PAYMENTS_INTERVAL_MINUTES = _positive_int_env(
+    "CELERY_BEAT_EXPIRE_PAYMENTS_INTERVAL_MINUTES", "5"
+)
+CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES = _positive_int_env(
+    "CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES", "5"
+)
+CELERY_BEAT_MARKETPLACE_RECONCILE_HOUR = _non_negative_int_env(
+    "CELERY_BEAT_MARKETPLACE_RECONCILE_HOUR", "3"
+)
+
 CELERY_BEAT_SCHEDULE = {
     "expire-stale-payments": {
         "task": "payments.tasks.expire_stale_payments_task",
-        "schedule": crontab(minute="*/5"),  # Every 5 minutes
+        "schedule": crontab(minute=f"*/{CELERY_BEAT_EXPIRE_PAYMENTS_INTERVAL_MINUTES}"),
     },
     "retry-marketplace-projection-outbox": {
         "task": "tasks.marketplace_sync.retry_due_marketplace_projection_outbox_events_task",
-        "schedule": crontab(minute="*/5"),  # Every 5 minutes
+        "schedule": crontab(minute=f"*/{CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES}"),
     },
     "reconcile-marketplace-projection": {
         "task": "tasks.marketplace_sync.reconcile_marketplace_projection_task",
-        "schedule": crontab(hour=3, minute=0),  # Daily
+        "schedule": crontab(hour=CELERY_BEAT_MARKETPLACE_RECONCILE_HOUR, minute=0),
     },
 }
 
+
+# ---------------------------------------------------------------------------
 # Logging
+# ---------------------------------------------------------------------------
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
+
 LOGGING = {
-    'version': 1,
-    'disable_existing_loggers': False,
-    'formatters': {
-        'json': {
-            '()': structlog.stdlib.ProcessorFormatter,
-            'processor': structlog.processors.JSONRenderer(),
+    "version": 1,
+    "disable_existing_loggers": False,
+    "formatters": {
+        "json": {
+            "()": structlog.stdlib.ProcessorFormatter,
+            "processor": structlog.processors.JSONRenderer(),
         },
     },
-    'handlers': {
-        'console': {
-            'class': 'logging.StreamHandler',
-            'formatter': 'json',
+    "handlers": {
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
         },
     },
-    'root': {
-        'handlers': ['console'],
-        'level': 'INFO',
+    "root": {
+        "handlers": ["console"],
+        "level": LOG_LEVEL,
     },
 }
 
-# CORS
-CORS_ALLOW_ALL_ORIGINS = os.environ.get("CORS_ALLOW_ALL_ORIGINS", "False").lower() == "true"
+
+# ---------------------------------------------------------------------------
+# CORS & CSRF
+# ---------------------------------------------------------------------------
+CORS_ALLOW_ALL_ORIGINS = _env_bool("CORS_ALLOW_ALL_ORIGINS", False)
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOWED_ORIGINS = _csv_env("CORS_ALLOWED_ORIGINS")
 CSRF_TRUSTED_ORIGINS = _csv_env("CSRF_TRUSTED_ORIGINS")
 
-# Cloudinary
-CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "")
-CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "")
-CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "")
 
-# SendGrid
+# ---------------------------------------------------------------------------
+# Email (SendGrid / SMTP)
+# ---------------------------------------------------------------------------
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "")
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "no-reply@linkapro.local")
 SERVER_EMAIL = os.environ.get("SERVER_EMAIL", DEFAULT_FROM_EMAIL)
@@ -353,9 +474,18 @@ EMAIL_BACKEND = os.environ.get(
 )
 EMAIL_HOST = os.environ.get("EMAIL_HOST", "")
 EMAIL_PORT = int(os.environ.get("EMAIL_PORT", "587"))
-EMAIL_USE_TLS = os.environ.get("EMAIL_USE_TLS", "true").lower() == "true"
+EMAIL_USE_TLS = _env_bool("EMAIL_USE_TLS", True)
 EMAIL_HOST_USER = os.environ.get("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.environ.get("EMAIL_HOST_PASSWORD", SENDGRID_API_KEY)
+
+
+# ---------------------------------------------------------------------------
+# External integrations
+# ---------------------------------------------------------------------------
+# Cloudinary media storage
+CLOUDINARY_CLOUD_NAME = os.environ.get("CLOUDINARY_CLOUD_NAME", "")
+CLOUDINARY_API_KEY = os.environ.get("CLOUDINARY_API_KEY", "")
+CLOUDINARY_API_SECRET = os.environ.get("CLOUDINARY_API_SECRET", "")
 
 # Google OAuth
 GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
@@ -374,9 +504,10 @@ FASTAPI_INTERNAL_SHARED_SECRET = os.environ.get("FASTAPI_INTERNAL_SHARED_SECRET"
 # Flutterwave
 FLW_SECRET_KEY = os.environ.get("FLW_SECRET_KEY", "")
 FLW_SECRET_HASH = os.environ.get("FLW_SECRET_HASH", "")
+FLW_ENCRYPTION_KEY = os.environ.get("FLW_ENCRYPTION_KEY", "")
 PAYMENT_ENV = os.environ.get("PAYMENT_ENV", "test")
 
-# HashiCorp Vault
+# HashiCorp Vault (production field encryption; file-mounted secrets preferred)
 VAULT_ADDR = os.environ.get("VAULT_ADDR")
 VAULT_ROLE_ID = os.environ.get("VAULT_ROLE_ID", "")
 VAULT_ROLE_ID_FILE = os.environ.get("VAULT_ROLE_ID_FILE", "")
@@ -387,8 +518,5 @@ VAULT_AUTH_TIMEOUT_SECONDS = _positive_int_env("VAULT_AUTH_TIMEOUT_SECONDS", "10
 VAULT_REQUEST_TIMEOUT_SECONDS = _positive_int_env("VAULT_REQUEST_TIMEOUT_SECONDS", "15")
 VAULT_TOKEN_RENEWAL_MARGIN_SECONDS = _non_negative_int_env("VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60")
 
-# HMAC Key
+# Provider reference HMAC key
 PROVIDER_REFERENCE_HMAC_KEY = os.environ.get("PROVIDER_REFERENCE_HMAC_KEY")
-
-# Flutterwave Webhook Decryptor
-FLW_ENCRYPTION_KEY = os.environ.get("FLW_ENCRYPTION_KEY", "")

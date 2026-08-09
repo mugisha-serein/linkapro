@@ -1,4 +1,5 @@
 from copy import deepcopy
+from unittest.mock import Mock
 
 import pytest
 from django.conf import settings as django_settings
@@ -200,17 +201,150 @@ class TestTwoFactor:
         assert resp.data["success"] is True
         assert resp.data["code"] == "mfa_required"
         assert resp.data["data"]["requires_2fa"] is True
-        temp_token = resp.data["data"]["temp_token"]
+        # The temp token must only travel via the HttpOnly cookie, never in the
+        # JSON response body. The APIClient stores response cookies, so step 2
+        # can rely on the mfa_temp_token cookie alone.
+        assert "temp_token" not in resp.data["data"]
+        temp_token = resp.cookies["mfa_temp_token"].value
+        assert temp_token
+        assert resp.cookies["mfa_temp_token"]["httponly"] is True
 
-        # Step 2: complete 2FA
+        # Step 2: complete 2FA (temp token flows via the HttpOnly cookie)
         code = pyotp.TOTP(secret).now()
         two_fa_url = reverse("2fa-login")
         resp = self.client.post(
             two_fa_url,
-            {"temp_token": temp_token, "token": code},
+            {"token": code},
             format="json",
         )
         assert resp.status_code == 200
         assert resp.data["success"] is True
         assert resp.data["code"] == "mfa_login_completed"
         assert "access" in resp.data["data"]
+
+
+class _FakeAuthToken:
+    def __init__(self, step_up=False):
+        self._step_up = step_up
+
+    def get(self, key, default=None):
+        if key == "step_up":
+            return self._step_up
+        return default
+
+
+class TestStepUpProtection:
+    @pytest.fixture(autouse=True)
+    def setup(self, monkeypatch):
+        class InMemoryTokenBlacklist:
+            blacklisted = set()
+            blacklisted_families = set()
+
+            def is_blacklisted(self, jti):
+                return jti in self.blacklisted
+
+            def blacklist(self, jti, ttl):
+                self.blacklisted.add(jti)
+
+            def is_family_blacklisted(self, family_id):
+                return family_id in self.blacklisted_families
+
+            def blacklist_family(self, family_id):
+                self.blacklisted_families.add(family_id)
+
+            def is_mfa_grant_blacklisted(self, grant):
+                return self.is_blacklisted(grant.grant_id)
+
+            def blacklist_mfa_grant(self, grant):
+                self.blacklist(grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now()))
+
+        def django_user_repository_factory():
+            return DjangoUserRepository(key_provider=_KeyProvider())
+
+        monkeypatch.setattr("interface.identity.services.DjangoUserRepository", django_user_repository_factory)
+        monkeypatch.setattr("interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist)
+        self.client = APIClient()
+
+    def _user(self, **kwargs):
+        return User.objects.create_user(
+            email=kwargs.pop("email", "step@example.com"),
+            password=kwargs.pop("password", "StrongPass1"),
+            first_name="Step",
+            last_name="User",
+            role="planner",
+            is_verified=True,
+            **kwargs,
+        )
+
+    def test_disable_mfa_requires_step_up(self):
+        user = self._user(two_factor_enabled=True)
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=False))
+
+        response = self.client.post(reverse("2fa-disable"))
+
+        assert response.status_code == 403
+        assert response.data["code"] == "step_up_required"
+        user.refresh_from_db()
+        assert user.two_factor_enabled is True
+
+    def test_generate_recovery_codes_requires_step_up(self):
+        user = self._user()
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=False))
+
+        for url_name in ("2fa-recovery-codes", "2fa-recovery-codes-regenerate"):
+            response = self.client.post(reverse(url_name))
+            assert response.status_code == 403
+            assert response.data["code"] == "step_up_required"
+
+    def test_disable_mfa_allowed_with_step_up(self):
+        user = self._user(two_factor_enabled=True)
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=True))
+
+        response = self.client.post(reverse("2fa-disable"))
+
+        assert response.status_code == 200
+        assert response.data["code"] == "mfa_disabled"
+        user.refresh_from_db()
+        assert user.two_factor_enabled is False
+
+    def test_step_up_endpoint_issues_short_lived_token(self, monkeypatch):
+        user = self._user()
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=False))
+
+        def _use_case():
+            stub = Mock()
+            stub.execute.return_value = "step-up-token"
+            return stub
+
+        monkeypatch.setattr(
+            "interface.identity.views.security.get_step_up_access_use_case",
+            _use_case,
+        )
+
+        response = self.client.post(reverse("step-up"), {"password": "StrongPass1"}, format="json")
+
+        assert response.status_code == 200
+        assert response.data["code"] == "step_up_granted"
+        assert response.data["data"]["access"] == "step-up-token"
+        assert response.data["data"]["expires_in"] == 300
+
+    def test_step_up_endpoint_rejects_invalid_password(self, monkeypatch):
+        from application.identity.errors import InvalidCredentialsError
+
+        user = self._user()
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=False))
+
+        def _use_case():
+            stub = Mock()
+            stub.execute.side_effect = InvalidCredentialsError("Invalid credentials")
+            return stub
+
+        monkeypatch.setattr(
+            "interface.identity.views.security.get_step_up_access_use_case",
+            _use_case,
+        )
+
+        response = self.client.post(reverse("step-up"), {"password": "WrongPass1"}, format="json")
+
+        assert response.status_code == 400
+        assert response.data["code"] == "invalid_credentials"

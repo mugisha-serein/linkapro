@@ -1,5 +1,8 @@
 """Identity authorization domain model."""
+from .account_administration_policy import AccountAdministrationPolicy
 from .authorization_errors import (
+    AccountAdministrationDenied,
+    AccountAdministrationRequiresActor,
     AuthorizationError,
     RoleAssignmentDenied,
     RoleAssignmentRequiresActor,
@@ -11,6 +14,9 @@ from .role_assignment_policy import RoleAssignmentContext, RoleAssignmentPolicy
 from .role_permissions import ROLE_PERMISSIONS, permissions_for_role
 
 __all__ = [
+    "AccountAdministrationDenied",
+    "AccountAdministrationPolicy",
+    "AccountAdministrationRequiresActor",
     "AuthorizationError",
     "Permission",
     "ROLE_PERMISSIONS",
