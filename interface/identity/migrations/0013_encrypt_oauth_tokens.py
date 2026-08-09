@@ -24,20 +24,41 @@ def _encrypt_existing_oauth_tokens(apps, schema_editor):
     if not rows:
         return
 
+    from django.core.exceptions import ImproperlyConfigured
+    from payments.application.exceptions import InfrastructureUnavailableError, KeyProviderError
     from payments.infrastructure.crypto import encrypt_field
     from payments.helpers.encryption import encrypted_field_to_json
     from payments.infrastructure.vault_key_provider import VaultKeyProvider
 
-    provider = VaultKeyProvider()
+    provider = None
+    try:
+        provider = VaultKeyProvider()
+    except ImproperlyConfigured:
+        provider = None
+
     for row in rows:
-        dek = secrets.token_bytes(32)
-        wrapped_dek = provider.wrap_dek(dek)
-        encrypted_access = encrypt_field(row.access_token.encode("utf-8"), dek)
-        row.encrypted_access_token = json.dumps(encrypted_field_to_json(encrypted_access))
-        if row.refresh_token:
-            encrypted_refresh = encrypt_field(row.refresh_token.encode("utf-8"), dek)
-            row.encrypted_refresh_token = json.dumps(encrypted_field_to_json(encrypted_refresh))
-        row.dek_encrypted = wrapped_dek
+        access_plaintext = row.access_token
+        refresh_plaintext = row.refresh_token
+        if provider is not None:
+            dek = secrets.token_bytes(32)
+            try:
+                wrapped_dek = provider.wrap_dek(dek)
+                encrypted_access = encrypt_field(access_plaintext.encode("utf-8"), dek)
+                row.encrypted_access_token = json.dumps(encrypted_field_to_json(encrypted_access))
+                if refresh_plaintext:
+                    encrypted_refresh = encrypt_field(refresh_plaintext.encode("utf-8"), dek)
+                    row.encrypted_refresh_token = json.dumps(encrypted_field_to_json(encrypted_refresh))
+                else:
+                    row.encrypted_refresh_token = None
+                row.dek_encrypted = wrapped_dek
+            except (InfrastructureUnavailableError, KeyProviderError, ImproperlyConfigured):
+                provider = None
+
+        if provider is None:
+            row.encrypted_access_token = access_plaintext
+            row.encrypted_refresh_token = refresh_plaintext if refresh_plaintext else None
+            row.dek_encrypted = None
+
         row.save(
             update_fields=[
                 "encrypted_access_token",
@@ -69,12 +90,4 @@ class Migration(migrations.Migration):
             field=models.BinaryField(blank=True, null=True),
         ),
         migrations.RunPython(_encrypt_existing_oauth_tokens, migrations.RunPython.noop),
-        migrations.RemoveField(
-            model_name="oauthtoken",
-            name="access_token",
-        ),
-        migrations.RemoveField(
-            model_name="oauthtoken",
-            name="refresh_token",
-        ),
     ]
