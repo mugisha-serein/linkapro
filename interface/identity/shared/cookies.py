@@ -5,6 +5,7 @@ from django.core.exceptions import ImproperlyConfigured
 DEFAULT_REFRESH_COOKIE_NAME = "refresh_token"
 LEGACY_REFRESH_COOKIE_NAMES = ("access_token",)
 MFA_TEMP_TOKEN_COOKIE_NAME = "mfa_temp_token"
+PENDING_OAUTH_LINK_COOKIE_NAME = "oauth_pending_link"
 
 
 def get_refresh_cookie_name() -> str:
@@ -15,6 +16,10 @@ def get_mfa_temp_cookie_name() -> str:
     return _cookie_name("MFA_TEMP_TOKEN_COOKIE", MFA_TEMP_TOKEN_COOKIE_NAME)
 
 
+def get_pending_oauth_link_cookie_name() -> str:
+    return _cookie_name("PENDING_OAUTH_LINK_COOKIE", PENDING_OAUTH_LINK_COOKIE_NAME)
+
+
 def extract_refresh_token(request) -> str | None:
     token = request.data.get("refresh") or request.COOKIES.get(get_refresh_cookie_name())
     return str(token).strip() if token else None
@@ -22,6 +27,11 @@ def extract_refresh_token(request) -> str | None:
 
 def extract_mfa_temp_token(request) -> str | None:
     token = request.data.get("temp_token") or request.COOKIES.get(get_mfa_temp_cookie_name())
+    return str(token).strip() if token else None
+
+
+def extract_pending_oauth_link_grant(request) -> str | None:
+    token = request.data.get("grant") or request.COOKIES.get(get_pending_oauth_link_cookie_name())
     return str(token).strip() if token else None
 
 
@@ -61,8 +71,12 @@ def _refresh_cookie_max_age() -> int:
     return int(settings.SIMPLE_JWT["REFRESH_TOKEN_LIFETIME"].total_seconds())
 
 
-def _mfa_temp_cookie_max_age() -> int:
+def get_mfa_temp_cookie_max_age() -> int:
     return int(getattr(settings, "MFA_TEMP_TOKEN_COOKIE_MAX_AGE", 180))
+
+
+def _pending_oauth_link_cookie_max_age() -> int:
+    return int(getattr(settings, "PENDING_OAUTH_LINK_COOKIE_MAX_AGE", 600))
 
 
 def _set_cookie(response, *, setting_prefix: str, name: str, value: str, max_age: int) -> None:
@@ -113,9 +127,27 @@ def set_mfa_temp_cookie(response, temp_token: str) -> None:
         setting_prefix="MFA_TEMP_TOKEN_COOKIE",
         name=get_mfa_temp_cookie_name(),
         value=temp_token,
-        max_age=_mfa_temp_cookie_max_age(),
+        max_age=get_mfa_temp_cookie_max_age(),
     )
 
 
 def clear_mfa_temp_cookie(response) -> None:
     _clear_cookie(response, setting_prefix="MFA_TEMP_TOKEN_COOKIE", name=get_mfa_temp_cookie_name())
+
+
+def set_pending_oauth_link_cookie(response, grant: str) -> None:
+    _set_cookie(
+        response,
+        setting_prefix="PENDING_OAUTH_LINK_COOKIE",
+        name=get_pending_oauth_link_cookie_name(),
+        value=grant,
+        max_age=_pending_oauth_link_cookie_max_age(),
+    )
+
+
+def clear_pending_oauth_link_cookie(response) -> None:
+    _clear_cookie(
+        response,
+        setting_prefix="PENDING_OAUTH_LINK_COOKIE",
+        name=get_pending_oauth_link_cookie_name(),
+    )

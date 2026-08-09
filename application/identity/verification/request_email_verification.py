@@ -33,13 +33,14 @@ class RequestEmailVerificationUseCase:
         email_verification_sender: EmailVerificationSender,
         event_outbox: EventOutbox,
         verification_policy: VerificationPolicy | None = None,
+        code_hmac_key: bytes | None = None,
     ) -> None:
         self.account_repository = account_repository
         self.verification_challenge_repository = verification_challenge_repository
         self.token_service = token_service
         self.email_verification_sender = email_verification_sender
         self.event_outbox = event_outbox
-        self.verification_policy = verification_policy or VerificationPolicy()
+        self.verification_policy = verification_policy or VerificationPolicy(code_key=code_hmac_key)
 
     def execute(self, *, user_id: uuid.UUID) -> EmailVerificationToken:
         user = self.account_repository.get_by_id(user_id)

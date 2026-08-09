@@ -9,7 +9,7 @@ from application.identity.shared.ports import (
     MfaEnrollmentState,
     TotpService,
 )
-from domain.identity.mfa import MfaMethod, MfaPolicy
+from domain.identity.mfa import MfaChallengePolicy, MfaMethod
 from domain.shared.utils import utc_now
 
 
@@ -20,12 +20,12 @@ class BeginMfaEnrollmentUseCase:
         account_repository: AccountRepository,
         mfa_enrollment_repository: MfaEnrollmentRepository,
         totp_service: TotpService,
-        mfa_policy: MfaPolicy | None = None,
+        mfa_policy: MfaChallengePolicy | None = None,
     ) -> None:
         self.account_repository = account_repository
         self.mfa_enrollment_repository = mfa_enrollment_repository
         self.totp_service = totp_service
-        self.mfa_policy = mfa_policy or MfaPolicy()
+        self.mfa_policy = mfa_policy or MfaChallengePolicy()
 
     def execute(self, cmd: EnableTwoFactorCommand) -> TwoFactorSetupDTO:
         user = self.account_repository.get_by_id(cmd.user_id)

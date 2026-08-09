@@ -1,7 +1,7 @@
 """Disable MFA for an account."""
 
 from application.identity.mfa.disable_mfa_command import DisableMfaCommand
-from application.identity.errors import UserNotFoundError
+from application.identity.errors import StepUpRequiredError, UserNotFoundError
 from application.identity.shared.ports import (
     AccountRepository,
     Clock,
@@ -28,6 +28,8 @@ class DisableMfaUseCase:
         self.unit_of_work = unit_of_work
 
     def execute(self, cmd: DisableMfaCommand) -> None:
+        if not cmd.step_up_verified:
+            raise StepUpRequiredError("Disabling MFA requires step-up verification")
         user = self.account_repository.get_by_id(cmd.user_id)
         if not user:
             raise UserNotFoundError("User not found")

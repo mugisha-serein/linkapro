@@ -51,16 +51,17 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
         django_token.provider_user_id = domain_token.provider_user_id
         dek = secrets.token_bytes(32)
         wrapped_dek = self.key_provider.wrap_dek(dek)
-        encrypted_access = encrypt_field(domain_token.access_token.raw_value.encode("utf-8"), dek)
+        encrypted_access = encrypt_field(domain_token.access_token.reveal_for_provider_sync().encode("utf-8"), dek)
         django_token.encrypted_access_token = json.dumps(encrypted_field_to_json(encrypted_access))
         if domain_token.refresh_token:
-            encrypted_refresh = encrypt_field(domain_token.refresh_token.raw_value.encode("utf-8"), dek)
+            encrypted_refresh = encrypt_field(domain_token.refresh_token.reveal_for_provider_sync().encode("utf-8"), dek)
             django_token.encrypted_refresh_token = json.dumps(encrypted_field_to_json(encrypted_refresh))
         else:
             django_token.encrypted_refresh_token = None
         django_token.dek_encrypted = wrapped_dek
         django_token.expires_at = domain_token.expires_at
         django_token.created_at = domain_token.created_at
+        django_token.linked_at = domain_token.linked_at
         django_token.save()
         return self._to_domain(django_token)
 
@@ -98,6 +99,7 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
             ),
             expires_at=model.expires_at,
             created_at=model.created_at,
+            linked_at=model.linked_at,
         )
 
     def _decrypt_token(self, model: DjangoToken, field_name: str) -> Optional[str]:

@@ -13,7 +13,7 @@ from application.identity.shared.ports import (
     PasswordHasher,
 )
 from domain.identity.account import User
-from domain.identity.credentials import PasswordHash
+from domain.identity.credentials import PasswordHash, PasswordPolicy
 
 
 class RegisterAccountUseCase:
@@ -35,6 +35,10 @@ class RegisterAccountUseCase:
         self.unit_of_work = unit_of_work
 
     def execute(self, cmd: RegisterUserCommand) -> UserDTO:
+        # Enforce the domain password policy in the same layer as the other
+        # credential flows (change/setup/reset). The serializer also checks,
+        # but a direct use-case caller must not bypass it.
+        PasswordPolicy.validate(cmd.plain_password, email=str(cmd.email))
         with self.unit_of_work as unit_of_work:
             existing = self.account_repository.get_by_email(cmd.email)
             if existing:

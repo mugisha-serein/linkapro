@@ -11,7 +11,7 @@ from application.identity.shared.ports import (
     IdentityUnitOfWork,
     PasswordHasher,
 )
-from domain.identity.credentials import PasswordHash, PasswordPolicy
+from domain.identity.credentials import PasswordChangePolicy, PasswordHash, PasswordPolicy
 
 
 class SetupPasswordUseCase:
@@ -35,24 +35,29 @@ class SetupPasswordUseCase:
         if not user:
             raise UserNotFoundError("User not found")
 
-        PasswordPolicy.validate(cmd.plain_password)
+        PasswordPolicy.validate(cmd.plain_password, email=str(user.email))
         password_history = self.account_repository.get_password_history(user.id)
         password_hash = PasswordHash(self.password_hasher.hash(cmd.plain_password))
         with self.unit_of_work as unit_of_work:
             user.change_password(
                 password_hash,
-                plain_password=cmd.plain_password,
-                password_history=password_history,
-                password_verifier=self.password_hasher.verify,
+                policy=PasswordChangePolicy(
+                    history=password_history,
+                    candidate=cmd.plain_password,
+                    verifier=self.password_hasher.verify,
+                ),
             )
             saved_user = self.account_repository.save(user)
-            self.revoke_all_sessions_use_case.execute(
-                user_id=user.id,
-                reason="password_setup",
-            )
             for event in user.pull_events():
                 self.event_outbox.dispatch(event)
             unit_of_work.commit()
+        # Post-commit side effect — see ChangePasswordUseCase: revocation
+        # writes Redis family blacklists that cannot roll back, so it runs
+        # only after the DB transaction commits.
+        self.revoke_all_sessions_use_case.execute(
+            user_id=user.id,
+            reason="password_setup",
+        )
         return to_user_dto(saved_user)
 
 

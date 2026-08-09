@@ -9,7 +9,7 @@ from application.identity.account.register_account_command import RegisterUserCo
 from application.identity.errors import DuplicateUserError
 from application.identity.shared.ports import NullIdentityUnitOfWork
 from domain.identity.account import AccountRole, User, UserRegistered, UserRole
-from domain.identity.credentials import Email, PasswordHash, PlainPassword
+from domain.identity.credentials import Email, PasswordHash, PlainPassword, WeakPasswordError
 
 
 class FixedClock:
@@ -146,6 +146,50 @@ def test_register_account_rolls_back_unit_of_work_when_event_dispatch_fails():
     assert unit_of_work.entered is True
     assert unit_of_work.committed is False
     assert unit_of_work.rolled_back is True
+
+
+def test_register_account_rejects_weak_password_before_any_write():
+    account_repository = Mock()
+    password_hasher = Mock()
+    event_outbox = Mock()
+
+    with pytest.raises(WeakPasswordError, match="at least 8 characters"):
+        _use_case(account_repository, password_hasher, event_outbox).execute(
+            RegisterUserCommand(
+                email=Email("weak@example.com"),
+                plain_password=PlainPassword("short"),
+                first_name="Weak",
+                last_name="Pass",
+                role=AccountRole.PLANNER,
+            )
+        )
+
+    account_repository.get_by_email.assert_not_called()
+    password_hasher.hash.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
+def test_register_account_rejects_password_containing_email_local_part():
+    account_repository = Mock()
+    password_hasher = Mock()
+    event_outbox = Mock()
+
+    with pytest.raises(WeakPasswordError, match="email"):
+        _use_case(account_repository, password_hasher, event_outbox).execute(
+            RegisterUserCommand(
+                email=Email("alice@example.com"),
+                # Contains the local part "alice".
+                plain_password=PlainPassword("Alice2024!"),
+                first_name="A",
+                last_name="User",
+                role=AccountRole.PLANNER,
+            )
+        )
+
+    account_repository.get_by_email.assert_not_called()
+    password_hasher.hash.assert_not_called()
+    account_repository.save.assert_not_called()
 
 
 def test_register_account_rejects_duplicate_email():

@@ -2,11 +2,13 @@ import uuid
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
+import pytest
+
 from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
 from application.identity.authentication import AuthenticationStatus, AuthenticatedSessionIssuer
 from application.identity.authentication import LoginWithPasswordUseCase
 from application.identity.authentication.login_with_password_command import LoginUserCommand
-from domain.identity.account import User, UserRole
+from domain.identity.account import AccountStatus, User, UserRole
 from domain.identity.authentication import FailedAttemptCounter
 from domain.identity.authentication import UserLoggedIn
 from domain.identity.credentials import Email, PasswordHash, PlainPassword
@@ -130,6 +132,71 @@ def test_login_with_password_locks_after_invalid_credentials_threshold():
     assert password_hasher.verify_against_dummy.call_count == 2
 
 
+def test_login_with_password_locked_account_returns_locked():
+    account_repository = Mock()
+    password_hasher = Mock()
+    event_outbox = Mock()
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("locked@example.com"),
+        password_hash=PasswordHash("hashed"),
+        first_name="Locked",
+        last_name="User",
+        role=UserRole.PLANNER,
+        status=AccountStatus.LOCKED,
+    )
+    account_repository.get_by_email.return_value = user
+
+    decision = _use_case(account_repository, password_hasher, event_outbox).execute(
+        LoginUserCommand(
+            email=user.email,
+            plain_password=PlainPassword("StrongPass1!"),
+        )
+    )
+
+    assert decision.status is AuthenticationStatus.LOCKED
+    password_hasher.verify.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "status",
+    [
+        AccountStatus.SUSPENDED,
+        AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+        AccountStatus.PENDING_VERIFICATION,
+        AccountStatus.DEACTIVATED,
+    ],
+)
+def test_login_with_password_ineligible_account_returns_inactive(status):
+    account_repository = Mock()
+    password_hasher = Mock()
+    event_outbox = Mock()
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("inactive@example.com"),
+        password_hash=PasswordHash("hashed"),
+        first_name="Inactive",
+        last_name="User",
+        role=UserRole.PLANNER,
+        status=status,
+    )
+    account_repository.get_by_email.return_value = user
+
+    decision = _use_case(account_repository, password_hasher, event_outbox).execute(
+        LoginUserCommand(
+            email=user.email,
+            plain_password=PlainPassword("StrongPass1!"),
+        )
+    )
+
+    assert decision.status is AuthenticationStatus.INACTIVE
+    password_hasher.verify.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
 def test_login_with_password_distinguishes_password_mismatch():
     account_repository = Mock()
     password_hasher = Mock()
@@ -187,6 +254,40 @@ def test_login_with_password_authenticates_admin_vendor_and_planner_roles():
         assert decision.status is AuthenticationStatus.AUTHENTICATED
         assert decision.user.role is role
         account_repository.save.assert_called_once_with(user)
+
+
+def test_login_with_password_mfa_required_without_temp_token_raises():
+    account_repository = Mock()
+    password_hasher = Mock()
+    password_hasher.verify.return_value = True
+    event_outbox = Mock()
+    token_service = _token_service()
+    token_service.create_temp_token.return_value = ""
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("mfa@example.com"),
+        password_hash=PasswordHash("hashed"),
+        first_name="Mfa",
+        last_name="User",
+        role=UserRole.PLANNER,
+        is_active=True,
+        is_verified=True,
+        two_factor_enabled=True,
+    )
+    account_repository.get_by_email.return_value = user
+
+    with pytest.raises(RuntimeError, match="temp token"):
+        _use_case(
+            account_repository,
+            password_hasher,
+            event_outbox,
+            token_service=token_service,
+        ).execute(
+            LoginUserCommand(
+                email=user.email,
+                plain_password=PlainPassword("StrongPass1!"),
+            )
+        )
 
 
 def test_login_with_password_persists_login_event_after_success():

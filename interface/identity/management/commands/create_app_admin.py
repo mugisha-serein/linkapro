@@ -57,6 +57,7 @@ class Command(BaseCommand):
         user.is_superuser = False
         user.is_active = True
         user.is_verified = True
+        user.status = "active"
         user.set_password(password)
         user.save()
 

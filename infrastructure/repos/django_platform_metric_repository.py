@@ -11,7 +11,6 @@ from interface.identity.models import User
 from interface.vendors.models import VendorProfile
 from interface.events.models import Event
 from interface.vendors.models import Inquiry
-from fastapi_app.marketplace.models import ReviewModel  # adjust import as needed
 
 
 class DjangoPlatformMetricRepository(IPlatformMetricRepository):
@@ -52,7 +51,13 @@ class DjangoPlatformMetricRepository(IPlatformMetricRepository):
         pending_approvals = VendorProfile.objects.filter(status="pending_review").count()
         total_events = Event.objects.count()
         total_inquiries = Inquiry.objects.count()
-        total_reviews = ReviewModel.objects.count() if hasattr(ReviewModel, 'objects') else 0
+        # Marketplace reviews live in the FastAPI service database and are not
+        # reachable from the Django process. Importing fastapi_app here breaks
+        # Django/Celery startup (its database module hard-requires
+        # FASTAPI_DATABASE_URL), so the review count stays 0 in the Django-side
+        # platform metric. Populate it from the marketplace sync pipeline if a
+        # review count projection is needed.
+        total_reviews = 0
 
         return DomainMetric(
             date=today,

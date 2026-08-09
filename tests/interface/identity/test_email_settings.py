@@ -23,6 +23,7 @@ def _production_env(**overrides):
             "FRONTEND_URL": "https://www.linkapro.rw",
             "PASSWORD_RESET_HASH_KEY": "password-reset-hash-key",
             "MFA_REPLAY_HMAC_KEY": "mfa-replay-hmac-key",
+            "EMAIL_VERIFICATION_CODE_HASH_KEY": "email-verification-code-hash-key",
             "VAULT_ADDR": "https://vault:8200",
             "VAULT_ROLE_ID": "role-id",
             "VAULT_SECRET_ID": "secret-id",
@@ -257,6 +258,16 @@ def test_production_settings_raise_if_mfa_replay_hmac_key_missing():
 
     assert result.returncode != 0
     assert "MFA_REPLAY_HMAC_KEY must be set" in result.stderr
+
+
+def test_production_settings_raise_if_email_verification_code_hash_key_missing():
+    result = _import_settings(
+        "interface.settings.production",
+        _production_env(EMAIL_VERIFICATION_CODE_HASH_KEY=None),
+    )
+
+    assert result.returncode != 0
+    assert "EMAIL_VERIFICATION_CODE_HASH_KEY must be set" in result.stderr
 
 
 def test_production_settings_default_token_env_is_production():

@@ -8,7 +8,7 @@ from domain.identity.oauth import (
     OAuthToken,
 )
 from application.identity.authentication import AuthenticationStatus, AuthenticatedSessionIssuer
-from application.identity.errors import OAuthRelinkRequiresStepUp
+from application.identity.errors import OAuthAccountLinkRequiresConfirmation, OAuthRelinkRequiresStepUp
 from application.identity.oauth.google_login_command import GoogleLoginCommand
 from application.identity.shared.mappers import session_bootstrap_payload
 from application.identity.shared.ports import (
@@ -56,8 +56,8 @@ class GoogleLoginUseCase:
             mfa_policy=mfa_policy,
         )
 
-    def _dispatch_recorded_events(self, user: User) -> None:
-        for event in user.pull_events():
+    def _dispatch_events(self, events) -> None:
+        for event in events:
             self.event_dispatcher.dispatch(event)
 
     def execute(self, cmd: GoogleLoginCommand) -> GoogleLoginResult:
@@ -86,6 +86,11 @@ class GoogleLoginUseCase:
         linked_now = False
         oauth_token_to_save = None
         now = self.clock.now()
+        # Events are collected across the flow and published through a single
+        # dispatch site once the outcome is decided (register -> link -> login
+        # order is preserved by pull order). A failed/rolled-back unit of work
+        # never publishes anything.
+        pending_events: list = []
 
         if linking_decision.action is OAuthLinkingAction.CREATE_ACCOUNT:
             new_user = User.register_new(
@@ -99,7 +104,7 @@ class GoogleLoginUseCase:
                 now=now,
             )
             user = self.user_repo.save(new_user)
-            self._dispatch_recorded_events(new_user)
+            pending_events.extend(new_user.pull_events())
 
             oauth_token = OAuthToken(
                 id=self.id_generator.new_id(),
@@ -124,6 +129,10 @@ class GoogleLoginUseCase:
                 )
                 oauth_token_to_save = existing_user_link
             elif linking_decision.action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT:
+                if linking_decision.step_up_required and not cmd.step_up_password_verified:
+                    raise OAuthAccountLinkRequiresConfirmation(
+                        "OAuth account linking requires password confirmation"
+                    )
                 oauth_token = provider_identity_link or OAuthToken(
                     id=self.id_generator.new_id(),
                     user_id=user.id,
@@ -145,7 +154,7 @@ class GoogleLoginUseCase:
         if linked_now:
             user.link_oauth_provider(identity.provider, now=now)
             self.user_repo.save(user)
-            self._dispatch_recorded_events(user)
+            pending_events.extend(user.pull_events())
 
         decision = self.session_issuer.evaluate_oauth_login(user)
         if oauth_token_to_save and decision.status in (
@@ -155,19 +164,22 @@ class GoogleLoginUseCase:
             self.oauth_repo.save(oauth_token_to_save)
 
         if decision.status is AuthenticationStatus.MFA_REQUIRED:
-            return GoogleLoginResult(requires_2fa=True, temp_token=decision.temp_token)
-        if decision.status is not AuthenticationStatus.AUTHENTICATED:
+            result = GoogleLoginResult(requires_2fa=True, temp_token=decision.temp_token)
+        elif decision.status is not AuthenticationStatus.AUTHENTICATED:
             raise ValueError(f"Authentication failed: {decision.status.value}")
+        else:
+            user.record_login(now=self.clock.now())
+            self.user_repo.save(user)
+            pending_events.extend(user.pull_events())
+            result = GoogleLoginResult(
+                requires_2fa=False,
+                access=decision.access_token,
+                refresh=decision.refresh_token,
+                bootstrap_user=decision.bootstrap_user or session_bootstrap_payload(user),
+            )
 
-        user.record_login(now=self.clock.now())
-        self.user_repo.save(user)
-        self._dispatch_recorded_events(user)
-        return GoogleLoginResult(
-            requires_2fa=False,
-            access=decision.access_token,
-            refresh=decision.refresh_token,
-            bootstrap_user=decision.bootstrap_user or session_bootstrap_payload(user),
-        )
+        self._dispatch_events(pending_events)
+        return result
 
     @staticmethod
     def _update_oauth_token(

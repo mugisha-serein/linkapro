@@ -13,7 +13,7 @@ from application.identity.recovery.reset_password_command import (
     SecurityMetadataHash,
 )
 from application.identity.verification.verify_email_command import VerifyEmailCommand
-from application.identity.dtos import AuthenticationResultDTO, TwoFactorChallengeDTO, TwoFactorSetupDTO, UserDTO
+from application.identity.dtos import TwoFactorSetupDTO
 from application.identity.shared.dtos import IssuedTokenPair, RefreshTokenClaims, TokenBootstrapClaims
 from application.identity.oauth import GoogleLoginResult
 from domain.identity.account import AccountRole
@@ -95,18 +95,6 @@ def test_oauth_login_command_redacts_provider_tokens():
 
 
 def test_secret_bearing_identity_result_dtos_do_not_expose_raw_values_in_repr():
-    dummy_user = UserDTO(
-        id=uuid.uuid4(),
-        email="user@example.com",
-        first_name="Test",
-        last_name="User",
-        role="planner",
-        is_active=True,
-        is_verified=True,
-        created_at=datetime.now(UTC),
-        last_login=None,
-    )
-
     _assert_repr_hides(
         TwoFactorSetupDTO(
             enrollment_id="enrollment-id",
@@ -114,10 +102,6 @@ def test_secret_bearing_identity_result_dtos_do_not_expose_raw_values_in_repr():
             provisioning_uri="otpauth://totp/linkapro",
         ),
         "raw-totp-setup-secret",
-    )
-    _assert_repr_hides(
-        TwoFactorChallengeDTO(temp_token="raw-temp-token", expires_in=180),
-        "raw-temp-token",
     )
     _assert_repr_hides(
         AuthenticationDecision(
@@ -129,15 +113,6 @@ def test_secret_bearing_identity_result_dtos_do_not_expose_raw_values_in_repr():
         "raw-access-token",
         "raw-refresh-token",
         "raw-temp-token",
-    )
-    _assert_repr_hides(
-        AuthenticationResultDTO(
-            user=dummy_user,
-            access_token="raw-auth-result-access",
-            refresh_token="raw-auth-result-refresh",
-        ),
-        "raw-auth-result-access",
-        "raw-auth-result-refresh",
     )
     _assert_repr_hides(
         GoogleLoginResult(

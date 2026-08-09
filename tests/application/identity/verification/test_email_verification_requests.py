@@ -20,6 +20,9 @@ from domain.identity.verification import (
 )
 
 
+_CODE_KEY = b"test-verification-code-hmac-key"
+
+
 def _user() -> User:
     return User(
         id=uuid.uuid4(),
@@ -49,6 +52,7 @@ def test_request_email_verification_persists_challenge_and_sends_signed_token():
         token_service=token_service,
         email_verification_sender=sender,
         event_outbox=event_outbox,
+        code_hmac_key=_CODE_KEY,
     ).execute(user_id=user.id)
 
     challenge = challenge_repository.save.call_args.args[0]
@@ -68,6 +72,7 @@ def test_resend_email_verification_respects_cooldown():
     user = _user()
     challenge = VerificationPolicy(
         resend_cooldown=timedelta(minutes=10),
+        code_key=_CODE_KEY,
     ).issue_challenge(
         user_id=user.id,
         purpose="email",
@@ -91,7 +96,7 @@ def test_resend_email_verification_respects_cooldown():
 
 def test_resend_email_verification_persists_resend_and_sends_token():
     user = _user()
-    policy = VerificationPolicy(resend_cooldown=timedelta(seconds=0))
+    policy = VerificationPolicy(resend_cooldown=timedelta(seconds=0), code_key=_CODE_KEY)
     challenge = policy.issue_challenge(
         user_id=user.id,
         purpose="email",

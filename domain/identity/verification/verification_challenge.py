@@ -17,6 +17,7 @@ from .verification_errors import (
     VerificationExpired,
 )
 from .verification_events import (
+    VerificationAttemptFailed,
     VerificationChallengeExpired as VerificationChallengeExpiredEvent,
     VerificationChallengeIssued,
     VerificationChallengeResent,
@@ -56,6 +57,7 @@ class VerificationChallenge(AggregateRoot):
         ttl: timedelta,
         resend_cooldown: timedelta,
         max_attempts: int = 5,
+        code_key: bytes,
         now: datetime | None = None,
     ) -> "VerificationChallenge":
         occurred_at = _now_or_system(now)
@@ -68,7 +70,7 @@ class VerificationChallenge(AggregateRoot):
         challenge = cls(
             user_id=user_id,
             purpose=VerificationPurpose(purpose),
-            code_digest=code.digest,
+            code_digest=code.digest(key=code_key),
             issued_at=occurred_at,
             expires_at=occurred_at + ttl,
             resend_available_at=occurred_at + resend_cooldown,
@@ -102,11 +104,20 @@ class VerificationChallenge(AggregateRoot):
         if self.failed_attempts >= self.max_attempts:
             raise VerificationAttemptsExhausted("Verification challenge attempt limit exceeded")
 
-    def verify(self, code: VerificationCode, now: datetime | None = None) -> None:
+    def verify(self, code: VerificationCode, now: datetime | None = None, *, code_key: bytes) -> None:
         occurred_at = _now_or_system(now)
         self.ensure_usable(occurred_at)
-        if not code.matches_digest(self.code_digest):
+        if not code.matches_digest(self.code_digest, key=code_key):
             self.failed_attempts += 1
+            self._record_event(
+                VerificationAttemptFailed(
+                    user_id=self.user_id,
+                    challenge_id=self.id,
+                    purpose=self.purpose,
+                    failed_attempts=self.failed_attempts,
+                    occurred_at=occurred_at,
+                )
+            )
             raise InvalidVerificationCode("Invalid verification code")
         self.consume(now=occurred_at)
 

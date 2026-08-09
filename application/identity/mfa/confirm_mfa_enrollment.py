@@ -13,7 +13,7 @@ from application.identity.shared.ports import (
     IdentityUnitOfWork,
 )
 from domain.identity.mfa import (
-    MfaPolicy,
+    MfaChallengePolicy,
     TOTPSecret,
 )
 from domain.shared.utils import utc_now
@@ -30,7 +30,7 @@ class ConfirmMfaEnrollmentUseCase:
         totp_service: TotpService,
         event_outbox: EventOutbox,
         unit_of_work: IdentityUnitOfWork,
-        mfa_policy: MfaPolicy | None = None,
+        mfa_policy: MfaChallengePolicy | None = None,
     ) -> None:
         self.account_repository = account_repository
         self.totp_secret_repository = totp_secret_repository
@@ -39,7 +39,7 @@ class ConfirmMfaEnrollmentUseCase:
         self.totp_service = totp_service
         self.event_outbox = event_outbox
         self.unit_of_work = unit_of_work
-        self.mfa_policy = mfa_policy or MfaPolicy()
+        self.mfa_policy = mfa_policy or MfaChallengePolicy()
 
     def execute(self, cmd: VerifyTwoFactorSetupCommand) -> None:
         user = self.account_repository.get_by_id(cmd.user_id)
