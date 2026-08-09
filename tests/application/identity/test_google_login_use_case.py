@@ -4,12 +4,16 @@ from unittest.mock import Mock
 
 import pytest
 
-from application.identity.errors import OAuthRelinkRequiresStepUp
+from application.identity.errors import (
+    OAuthAccountLinkRequiresConfirmation,
+    OAuthRelinkRequiresStepUp,
+)
 from application.identity.oauth import GoogleLoginCommand, GoogleLoginUseCase, ProviderIdentity
 from application.identity.shared.ports import NullIdentityUnitOfWork
-from domain.identity.account import AccountRole, User, UserRole
-from domain.identity.oauth import OAuthAccessToken, OAuthRefreshToken, OAuthToken
-from domain.identity.credentials import Email
+from domain.identity.account import AccountRole, AccountStatus, User, UserRole, UserRegistered
+from domain.identity.authentication import UserLoggedIn
+from domain.identity.oauth import OAuthAccessToken, OAuthRefreshToken, OAuthToken, UserOAuthLinked
+from domain.identity.credentials import Email, PasswordHash
 from domain.identity.oauth import OAuthProvider
 from domain.shared.utils import utc_now
 
@@ -69,6 +73,7 @@ def _google_command(
     expires_in=3600,
     signup_role=None,
     email_verified=True,
+    step_up_password_verified=False,
 ):
     if first_name is None or last_name is None:
         parts = name.split(maxsplit=1)
@@ -87,6 +92,7 @@ def _google_command(
         refresh_token=OAuthRefreshToken(refresh_token) if refresh_token else None,
         expires_at=utc_now() + timedelta(seconds=expires_in),
         signup_role=signup_role,
+        step_up_password_verified=step_up_password_verified,
     )
 
 
@@ -226,6 +232,37 @@ class TestGoogleLoginUseCase:
         mock_token_service.create_access_token.assert_not_called()
         mock_token_service.create_refresh_token.assert_not_called()
 
+    def test_dispatches_registered_linked_and_logged_in_events_once(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_event_dispatcher,
+    ):
+        mock_user_repo.get_by_email.return_value = None
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+
+        use_case.execute(
+            _google_command(
+                email="events.oauth@example.com",
+                name="Event OAuth",
+                google_id="google-events",
+                signup_role=AccountRole.PLANNER,
+                refresh_token=None,
+            )
+        )
+
+        dispatched = [call.args[0] for call in mock_event_dispatcher.dispatch.call_args_list]
+        # One event per lifecycle stage, published once, in flow order
+        # (register -> link -> login) through the single dispatch site.
+        assert [type(event).__name__ for event in dispatched] == [
+            "UserRegistered",
+            "UserOAuthLinked",
+            "UserLoggedIn",
+        ]
+        assert len(dispatched) == 3
+
     def test_creates_vendor_when_signup_role_is_vendor(
         self,
         use_case,
@@ -277,6 +314,63 @@ class TestGoogleLoginUseCase:
 
         mock_user_repo.save.assert_not_called()
         mock_oauth_repo.save.assert_not_called()
+
+    @pytest.mark.parametrize(
+        "status,expected_status",
+        [
+            (AccountStatus.LOCKED, "locked"),
+            (AccountStatus.SUSPENDED, "inactive"),
+            (AccountStatus.DEACTIVATED, "inactive"),
+        ],
+    )
+    def test_restricted_account_google_login_fails_with_specific_status(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        status,
+        expected_status,
+    ):
+        # Restricted accounts are rejected by the unified eligibility policy;
+        # the raised message carries the wire-level status so the failure
+        # reason (locked vs inactive) is not swallowed.
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("restricted@example.com"),
+            password_hash=None,
+            first_name="Restricted",
+            last_name="User",
+            role=UserRole.PLANNER,
+            status=status,
+        )
+        existing_user_link = OAuthToken(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="google-restricted",
+            access_token="old_access",
+            refresh_token=None,
+            expires_at=utc_now() + timedelta(hours=1),
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = existing_user_link
+        mock_oauth_repo.get_by_user_and_provider.return_value = existing_user_link
+
+        with pytest.raises(ValueError, match=expected_status):
+            use_case.execute(
+                _google_command(
+                    email="restricted@example.com",
+                    name="Restricted User",
+                    google_id="google-restricted",
+                    refresh_token=None,
+                )
+            )
+
+        mock_oauth_repo.save.assert_not_called()
+        mock_token_service = use_case.session_issuer.token_service
+        mock_token_service.create_access_token.assert_not_called()
+        mock_token_service.create_refresh_token.assert_not_called()
 
     def test_existing_user_with_2fa_gets_temp_token(
         self,
@@ -395,5 +489,121 @@ class TestGoogleLoginUseCase:
             )
 
         assert linked_elsewhere.user_id != canonical_user.id
+        mock_oauth_repo.save.assert_not_called()
+        mock_user_repo.save.assert_not_called()
+
+    def test_existing_password_account_auto_link_requires_step_up(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+    ):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("password@example.com"),
+            password_hash=PasswordHash("pbkdf2_sha256$fake-hash"),
+            first_name="Pass",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+        mock_oauth_repo.get_by_user_and_provider.return_value = None
+
+        with pytest.raises(OAuthAccountLinkRequiresConfirmation, match="password confirmation"):
+            use_case.execute(
+                _google_command(
+                    email="password@example.com",
+                    name="Pass User",
+                    google_id="google-new",
+                    refresh_token="r",
+                )
+            )
+
+        mock_oauth_repo.save.assert_not_called()
+        mock_user_repo.save.assert_not_called()
+
+    def test_password_confirmed_google_login_links_existing_password_account(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+        mock_session_store,
+    ):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("password@example.com"),
+            password_hash=PasswordHash("pbkdf2_sha256$fake-hash"),
+            first_name="Pass",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+        mock_oauth_repo.get_by_user_and_provider.return_value = None
+
+        result = use_case.execute(
+            _google_command(
+                email="password@example.com",
+                name="Pass User",
+                google_id="google-new",
+                refresh_token="r",
+                step_up_password_verified=True,
+            )
+        )
+
+        assert result.requires_2fa is False
+        assert result.access == "access_token"
+        saved_token = mock_oauth_repo.save.call_args.args[0]
+        assert saved_token.user_id == user.id
+        assert saved_token.provider_user_id == "google-new"
+        assert saved_token.access_token.reveal_for_provider_sync() == "google_access"
+
+    def test_relink_still_requires_step_up_even_when_password_confirmed(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+    ):
+        canonical_user = User(
+            id=uuid.uuid4(),
+            email=Email("canonical@example.com"),
+            password_hash=PasswordHash("pbkdf2_sha256$fake-hash"),
+            first_name="Canon",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        linked_elsewhere = OAuthToken(
+            id=uuid.uuid4(),
+            user_id=uuid.uuid4(),
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="google-merge",
+            access_token="old_access",
+            refresh_token=None,
+            expires_at=utc_now() + timedelta(hours=1),
+        )
+        mock_user_repo.get_by_email.return_value = canonical_user
+        mock_oauth_repo.get_by_provider_and_user.return_value = linked_elsewhere
+        mock_oauth_repo.get_by_user_and_provider.return_value = None
+
+        # Password confirmation only authorizes linking a *new* identity to the
+        # account; claiming an identity owned by another account still requires
+        # the dedicated cross-account relink flow.
+        with pytest.raises(OAuthRelinkRequiresStepUp, match="step-up"):
+            use_case.execute(
+                _google_command(
+                    email="canonical@example.com",
+                    name="Canon User",
+                    google_id="google-merge",
+                    refresh_token="r",
+                    step_up_password_verified=True,
+                )
+            )
+
         mock_oauth_repo.save.assert_not_called()
         mock_user_repo.save.assert_not_called()

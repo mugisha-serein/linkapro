@@ -3,12 +3,13 @@ from datetime import timedelta
 from unittest.mock import Mock
 
 import pyotp
+import pytest
 
 from application.identity.authentication import AuthenticationStatus, AuthenticatedSessionIssuer
 from application.identity.authentication import CompleteMfaLoginUseCase
 from application.identity.authentication.complete_mfa_login_command import LoginTwoFactorCommand
 from application.identity.shared.dtos import MfaLoginGrant
-from domain.identity.account import User, UserRole
+from domain.identity.account import AccountStatus, User, UserRole
 from domain.identity.authentication import UserLoggedIn
 from domain.identity.credentials import Email, PasswordHash
 from domain.identity.mfa import MfaMethod, MfaPolicy, TOTPSecret
@@ -129,8 +130,68 @@ def test_complete_mfa_login_blacklists_consumed_temp_token():
     assert 1 <= replay_ttl <= 180
     assert mfa_challenge_repository.save.call_args.args[0].consumed_at is not None
     account_repository.save.assert_called_once_with(user)
+    # A completed MFA challenge via a live TOTP code is a step-up: the issued
+    # access token must carry the step_up claim so the user can manage
+    # MFA/recovery codes. (Recovery-code logins do NOT get this claim — see
+    # test_complete_mfa_login_accepts_recovery_code_when_totp_fails.)
+    assert token_service.create_access_token.call_args.kwargs["step_up"] is True
+    # The refresh token must NOT carry step-up so the grant does not persist
+    # through rotation.
+    assert token_service.create_refresh_token.call_args.kwargs.get("step_up", False) is False
     event = event_outbox.dispatch.call_args.args[0]
     assert isinstance(event, UserLoggedIn)
+
+
+@pytest.mark.parametrize(
+    "status,expected",
+    [
+        (AccountStatus.LOCKED, AuthenticationStatus.LOCKED),
+        (AccountStatus.SUSPENDED, AuthenticationStatus.INACTIVE),
+        (AccountStatus.DEACTIVATED, AuthenticationStatus.INACTIVE),
+    ],
+)
+def test_complete_mfa_login_rejects_account_restricted_since_challenge_issuance(status, expected):
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("mfa-restricted@example.com"),
+        password_hash=PasswordHash("hash"),
+        first_name="MFA",
+        last_name="Restricted",
+        role=UserRole.PLANNER,
+        status=status,
+    )
+    grant = MfaLoginGrant(
+        grant_id="temp-jti",
+        account_id=user.id,
+        expires_at=utc_now(),
+        challenge_id=uuid.uuid4(),
+    )
+    token_service = _token_service()
+    token_service.inspect_mfa_login_grant.return_value = grant
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    token_blacklist = Mock()
+    token_blacklist.is_mfa_grant_blacklisted.return_value = False
+    totp_secret_repository = Mock()
+    mfa_challenge_repository = Mock()
+    event_outbox = Mock()
+
+    result = _use_case(
+        account_repository=account_repository,
+        totp_secret_repository=totp_secret_repository,
+        token_service=token_service,
+        token_blacklist=token_blacklist,
+        mfa_challenge_repository=mfa_challenge_repository,
+        mfa_replay_store=Mock(),
+        totp_service=Mock(),
+        event_outbox=event_outbox,
+    ).execute(LoginTwoFactorCommand(temp_token="temp", token=VerificationCode("000000")))
+
+    assert result.status is expected
+    totp_secret_repository.get_totp_secret.assert_not_called()
+    mfa_challenge_repository.get.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
 
 
 def test_complete_mfa_login_rejects_replayed_totp_token():
@@ -245,3 +306,9 @@ def test_complete_mfa_login_accepts_recovery_code_when_totp_fails():
     mfa_replay_store.has_been_used.assert_not_called()
     mfa_replay_store.mark_used.assert_not_called()
     assert mfa_challenge_repository.save.call_args.args[0].consumed_at is not None
+    # Recovery codes are static long-lived secrets: completing MFA login with
+    # one must NOT grant step-up. The access token carries no step_up claim, so
+    # disabling MFA / regenerating codes still requires a fresh password
+    # re-authentication via the step-up endpoint.
+    assert token_service.create_access_token.call_args.kwargs["step_up"] is False
+    assert token_service.create_refresh_token.call_args.kwargs.get("step_up", False) is False

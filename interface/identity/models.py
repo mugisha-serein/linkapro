@@ -39,6 +39,11 @@ class User(AbstractBaseUser, PermissionsMixin):
     auth_token_version = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     is_verified = models.BooleanField(default=False)
+    # Full domain account status (AccountStatus.value), e.g. "suspended",
+    # "suspended_pending_verification", "locked". Blank for legacy rows created
+    # before this column existed; the repository falls back to the
+    # is_active/is_verified flags when reading those rows.
+    status = models.CharField(max_length=40, blank=True, default="")
     is_staff = models.BooleanField(default=False)
     is_superuser = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
@@ -92,6 +97,9 @@ class OAuthToken(models.Model):
     dek_encrypted = models.BinaryField(blank=True, null=True)
     expires_at = models.DateTimeField()
     created_at = models.DateTimeField(default=timezone.now)
+    # When the link was last (re)assigned to its current account via the
+    # cross-account relink flow. Null for legacy rows and never-relinked links.
+    linked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = [["provider", "provider_user_id"]]

@@ -104,5 +104,5 @@ def test_new_google_email_creates_user_and_returns_session_tokens():
     token_repo = DjangoOAuthTokenRepository(key_provider=key_provider)
     decrypted = token_repo.get_by_provider_and_user(OAuthProvider.GOOGLE, "google-new-123")
     assert decrypted is not None
-    assert decrypted.access_token.raw_value == "google-access-token"
-    assert decrypted.refresh_token.raw_value == "google-refresh-token"
+    assert decrypted.access_token.reveal_for_provider_sync() == "google-access-token"
+    assert decrypted.refresh_token.reveal_for_provider_sync() == "google-refresh-token"

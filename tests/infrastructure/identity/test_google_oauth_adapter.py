@@ -196,3 +196,34 @@ class TestGoogleOAuthAdapter:
 
         with pytest.raises(GoogleOAuthAdapterError, match="not verified"):
             adapter.get_user_info("access")
+
+    def test_get_user_info_rejects_missing_email_verified_claim(self, monkeypatch):
+        adapter = GoogleOAuthAdapter()
+
+        def fake_get(*args, **kwargs):
+            return _Response(
+                True,
+                {
+                    "sub": "google-123",
+                    "email": "user@example.com",
+                },
+            )
+
+        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+
+        # Fail closed: an absent email_verified claim is not treated as verified.
+        with pytest.raises(GoogleOAuthAdapterError, match="not verified"):
+            adapter.get_user_info("access")
+
+    def test_to_login_command_rejects_missing_email_verified_claim(self):
+        adapter = GoogleOAuthAdapter()
+
+        with pytest.raises(GoogleOAuthAdapterError, match="not verified"):
+            adapter._to_login_command(
+                user_data={
+                    "google_id": "google-123",
+                    "email": "user@example.com",
+                },
+                token_data={"access_token": "access", "expires_in": 3600},
+                signup_role=AccountRole.PLANNER,
+            )

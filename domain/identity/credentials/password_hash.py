@@ -15,15 +15,6 @@ class PasswordHash:
         if _contains_control_character(self.value):
             raise ValueError("Password hash contains unsafe control characters")
 
-    @property
-    def raw_value(self) -> str:
-        """Deprecated compatibility accessor; prefer reveal_for_password_verification()."""
-        return self.value
-
-    def reveal(self) -> str:
-        """Deprecated compatibility accessor; prefer reveal_for_password_verification()."""
-        return self.value
-
     def reveal_for_password_verification(self) -> str:
         return self.value
 

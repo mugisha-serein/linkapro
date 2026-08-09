@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 import uuid
 
 from application.identity.shared.ports import Clock, MfaRecoveryCodeRepository, RecoveryCodeHasher
-from domain.identity.mfa import MfaPolicy
+from domain.identity.mfa import RecoveryCodePolicy
 from domain.identity.verification import VerificationCode
 
 
@@ -21,18 +21,18 @@ class ConsumeRecoveryCodeUseCase:
         recovery_code_repository: MfaRecoveryCodeRepository,
         recovery_code_hasher: RecoveryCodeHasher,
         clock: Clock,
-        mfa_policy: MfaPolicy | None = None,
+        recovery_code_policy: RecoveryCodePolicy | None = None,
     ) -> None:
         self.recovery_code_repository = recovery_code_repository
         self.recovery_code_hasher = recovery_code_hasher
         self.clock = clock
-        self.mfa_policy = mfa_policy or MfaPolicy()
+        self.recovery_code_policy = recovery_code_policy or RecoveryCodePolicy()
 
     def execute(self, cmd: ConsumeRecoveryCodeCommand) -> bool:
         recovery_codes = self.recovery_code_repository.get_for_user(cmd.user_id)
         if not recovery_codes:
             return False
-        result = self.mfa_policy.consume_recovery_code(
+        result = self.recovery_code_policy.consume_recovery_code(
             recovery_codes=recovery_codes,
             presented_code=cmd.code.value,
             hash_code=self.recovery_code_hasher.hash_recovery_code,

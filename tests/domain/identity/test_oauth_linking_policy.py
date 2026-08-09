@@ -14,10 +14,15 @@ def _link(*, user_id, provider_user_id="google-123"):
     return SimpleNamespace(user_id=user_id, provider_user_id=provider_user_id)
 
 
-def test_google_email_verification_is_trusted_unless_explicitly_unverified():
+def test_google_email_verification_is_trusted_only_when_explicitly_verified():
     policy = OAuthLinkingPolicy()
 
     assert policy.is_provider_email_verification_trusted(
+        provider=OAuthProvider.GOOGLE,
+        provider_email_verified=True,
+    )
+    # Fail closed: a missing claim is never trusted.
+    assert not policy.is_provider_email_verification_trusted(
         provider=OAuthProvider.GOOGLE,
         provider_email_verified=None,
     )
@@ -27,7 +32,7 @@ def test_google_email_verification_is_trusted_unless_explicitly_unverified():
     )
 
 
-def test_existing_password_account_can_auto_link_when_provider_email_is_trusted():
+def test_existing_password_account_requires_step_up_before_auto_link():
     account = _account(password_hash="hash")
     decision = OAuthLinkingPolicy().decide(
         provider=OAuthProvider.GOOGLE,
@@ -39,8 +44,41 @@ def test_existing_password_account_can_auto_link_when_provider_email_is_trusted(
     )
 
     assert decision.action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT
-    assert decision.can_existing_password_account_auto_link is True
+    assert decision.step_up_required is True
+    assert decision.can_existing_password_account_auto_link is False
+
+
+def test_social_only_account_can_auto_link_without_step_up():
+    account = _account(password_hash=None)
+    decision = OAuthLinkingPolicy().decide(
+        provider=OAuthProvider.GOOGLE,
+        provider_user_id="google-123",
+        account=account,
+        provider_identity_link=None,
+        existing_account_link=None,
+        provider_email_verified=True,
+    )
+
+    assert decision.action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT
     assert decision.step_up_required is False
+    assert decision.can_existing_password_account_auto_link is True
+
+
+@pytest.mark.parametrize("unverified", [None, False])
+def test_unverified_email_never_allows_auto_link(unverified):
+    account = _account(password_hash=None)
+    decision = OAuthLinkingPolicy().decide(
+        provider=OAuthProvider.GOOGLE,
+        provider_user_id="google-123",
+        account=account,
+        provider_identity_link=None,
+        existing_account_link=None,
+        provider_email_verified=unverified,
+    )
+
+    assert decision.action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT
+    assert decision.provider_email_verification_trusted is False
+    assert decision.can_existing_password_account_auto_link is False
 
 
 def test_provider_identity_owned_by_another_account_is_explicit_decision():

@@ -27,6 +27,24 @@ class UserVerified(DomainEvent):
 
 
 @dataclass(frozen=True)
+class VerificationAttemptFailed(DomainEvent):
+    """A submitted verification code did not match the challenge digest.
+
+    Carries the running ``failed_attempts`` count so consumers can observe
+    brute-force pressure on a single challenge (the challenge itself also
+    enforces the attempt limit).
+    """
+
+    user_id: uuid.UUID
+    challenge_id: uuid.UUID
+    purpose: VerificationPurpose | str
+    failed_attempts: int
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "purpose", VerificationPurpose(self.purpose))
+
+
+@dataclass(frozen=True)
 class VerificationChallengeIssued(DomainEvent):
     user_id: uuid.UUID
     challenge_id: uuid.UUID

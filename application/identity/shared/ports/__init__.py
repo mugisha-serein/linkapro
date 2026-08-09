@@ -14,6 +14,7 @@ from .oauth_identity_repository import OAuthIdentityRepository
 from .password_history_repository import PasswordHistoryRepository
 from .password_hasher import PasswordHasher
 from .password_reset_repository import PasswordResetRepository, PasswordResetVerification
+from .pending_oauth_link_store import PendingOAuthLinkStore
 from .recovery_code_generator import RecoveryCodeGenerator
 from .recovery_code_hasher import RecoveryCodeHasher
 from .session_bootstrap_reader import SessionBootstrapReader
@@ -65,6 +66,7 @@ __all__ = [
     "PasswordHasher",
     "PasswordResetRepository",
     "PasswordResetVerification",
+    "PendingOAuthLinkStore",
     "RefreshTokenClaims",
     "RecoveryCodeGenerator",
     "RecoveryCodeHasher",

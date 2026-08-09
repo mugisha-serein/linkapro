@@ -7,9 +7,10 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from application.identity.credentials.setup_password_command import SetupPasswordCommand
-from domain.identity.credentials import PasswordReuseNotAllowed, PlainPassword
+from domain.identity.credentials import InvalidEmailError, PasswordReuseNotAllowed, PlainPassword
 from domain.identity.recovery import InvalidPasswordResetToken, PasswordResetUserInactive
 from interface.common.api_responses import api_error, api_success
+from application.identity.recovery import NO_ACTIVE_ACCOUNT_REASON
 from interface.identity.password_reset_email import GENERIC_FORGOT_PASSWORD_DETAIL
 from interface.identity.services import (
     get_request_password_reset_use_case,
@@ -29,6 +30,11 @@ from interface.identity.throttles import (
     PasswordResetRateLimited,
     ResetPasswordIPThrottle,
     ResetPasswordTokenThrottle,
+)
+from interface.identity.token_throttles import (
+    PasswordChangeIPThrottle,
+    PasswordChangeRateLimited,
+    PasswordChangeUserThrottle,
 )
 from infrastructure.identity.jwt_token_service import password_reset_value_hash
 
@@ -64,6 +70,10 @@ def _client_ip(request):
 
 class SetupPasswordView(APIView):
     permission_classes = [IsAuthenticated]
+    throttle_classes = [PasswordChangeIPThrottle, PasswordChangeUserThrottle]
+
+    def throttled(self, request, wait):
+        raise PasswordChangeRateLimited(wait=wait, request=request)
 
     def post(self, request):
         serializer = SetupPasswordSerializer(data=request.data)
@@ -123,13 +133,36 @@ class ForgotPasswordView(APIView):
             )
         email = serializer.validated_data["email"].strip().lower()
         try:
-            get_request_password_reset_use_case().execute(email=email)
+            result = get_request_password_reset_use_case().execute(email=email)
+        except InvalidEmailError:
+            # Unreachable through this view (the serializer 400s first), but a
+            # direct caller passing garbage must not be mislabeled as a
+            # dispatch failure — it is the same generic skip as no account.
+            logger.info(
+                "forgot_password_email_skipped",
+                extra={
+                    "email_domain": email.rsplit("@", 1)[-1],
+                    "reason": NO_ACTIVE_ACCOUNT_REASON,
+                },
+            )
         except Exception as exc:
             logger.error(
                 "forgot_password_email_dispatch_deferred",
                 extra={"email_domain": email.rsplit("@", 1)[-1], "error_type": exc.__class__.__name__},
                 exc_info=True,
             )
+        else:
+            if result.reason == NO_ACTIVE_ACCOUNT_REASON:
+                # Restore the skip telemetry that used to live in the delivery
+                # function: the decision now sits in the use case, so the view
+                # reports the no-active-account skip for abuse monitoring.
+                logger.info(
+                    "forgot_password_email_skipped",
+                    extra={
+                        "email_domain": email.rsplit("@", 1)[-1],
+                        "reason": NO_ACTIVE_ACCOUNT_REASON,
+                    },
+                )
 
         return api_success(
             code="password_reset_email_queued",

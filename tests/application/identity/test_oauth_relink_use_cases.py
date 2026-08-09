@@ -138,6 +138,8 @@ def test_confirm_oauth_relink_persists_binding_and_dispatches_after_step_up():
     )
 
     assert oauth_identity.user_id == account.id
+    # The relink timestamp is persisted on the token (T6).
+    assert oauth_identity.linked_at == datetime(2026, 1, 1, tzinfo=UTC)
     account_repository.save.assert_called_once_with(account)
     oauth_repository.save.assert_called_once_with(oauth_identity)
     step_up_grant_verifier.consume.assert_called_once_with(

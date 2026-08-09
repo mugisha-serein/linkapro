@@ -16,8 +16,5 @@ class MfaRecoveryCodeRepository(Protocol):
     def replace_for_user(self, user_id: uuid.UUID, recovery_codes: tuple[RecoveryCode, ...]) -> None:
         ...
 
-    def clear_for_user(self, user_id: uuid.UUID) -> None:
-        ...
-
 
 __all__ = ["MfaRecoveryCodeRepository"]

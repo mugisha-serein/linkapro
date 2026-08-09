@@ -4,6 +4,9 @@ import pytest
 
 from domain.identity.account import UserRole
 from domain.identity.authorization import (
+    AccountAdministrationDenied,
+    AccountAdministrationPolicy,
+    AccountAdministrationRequiresActor,
     Permission,
     RoleAssignmentContext,
     RoleAssignmentDenied,
@@ -65,3 +68,44 @@ def test_policy_requires_admin_assignment_permission_for_escalation():
                 permissions={Permission.ASSIGN_USER_ROLE},
             )
         )
+
+
+class _AdministerTarget:
+    """Minimal target-shaped stub: the policy only needs the object's existence."""
+
+    def __init__(self):
+        self.id = uuid.uuid4()
+
+
+class _Actor:
+    def __init__(self, role):
+        self.id = uuid.uuid4()
+        self.role = role
+
+
+def test_administer_account_permission_granted_only_to_admin():
+    assert Permission.ADMINISTER_ACCOUNT in permissions_for_role(UserRole.ADMIN)
+    assert Permission.ADMINISTER_ACCOUNT not in permissions_for_role(UserRole.PLANNER)
+    assert Permission.ADMINISTER_ACCOUNT not in permissions_for_role(UserRole.VENDOR)
+
+
+def test_account_administration_policy_allows_admin():
+    policy = AccountAdministrationPolicy()
+    assert policy.can_administer_account(_Actor(UserRole.ADMIN), _AdministerTarget())
+    policy.ensure_can_administer(_Actor(UserRole.ADMIN), _AdministerTarget())
+
+
+def test_account_administration_policy_denies_non_admin_roles():
+    policy = AccountAdministrationPolicy()
+    target = _AdministerTarget()
+    for role in (UserRole.PLANNER, UserRole.VENDOR):
+        assert policy.can_administer_account(_Actor(role), target) is False
+        with pytest.raises(AccountAdministrationDenied):
+            policy.ensure_can_administer(_Actor(role), target)
+
+
+def test_account_administration_policy_requires_actor():
+    policy = AccountAdministrationPolicy()
+    assert policy.can_administer_account(None, _AdministerTarget()) is False
+    with pytest.raises(AccountAdministrationRequiresActor):
+        policy.ensure_can_administer(None, _AdministerTarget())

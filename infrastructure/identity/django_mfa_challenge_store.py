@@ -15,7 +15,7 @@ from application.identity.shared.ports import (
     MfaEnrollmentState,
     MfaReplayStore,
 )
-from domain.identity.mfa import MfaChallenge, MfaMethod, MfaPolicy
+from domain.identity.mfa import MfaChallenge, MfaChallengePolicy, MfaMethod
 from domain.identity.verification import VerificationCode
 from domain.shared.utils import utc_now
 
@@ -104,7 +104,7 @@ def _deserialize_enrollment_state(value, *, user_id: uuid.UUID) -> MfaEnrollment
         return value
     if isinstance(value, str):
         return MfaEnrollmentState(
-            challenge=MfaPolicy().issue_challenge(
+            challenge=MfaChallengePolicy().issue_challenge(
                 user_id=user_id,
                 method=MfaMethod.TOTP,
                 now=utc_now(),

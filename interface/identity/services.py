@@ -5,6 +5,7 @@ from infrastructure.identity.jwt_token_service import JWTTokenService
 from infrastructure.identity.google_oauth_adapter import GoogleOAuthAdapter
 from infrastructure.identity.django_identity_event_outbox import DjangoIdentityEventOutboxDispatcher
 from infrastructure.identity.django_identity_session_store import DjangoIdentitySessionStore
+from infrastructure.identity.django_pending_oauth_link_store import DjangoPendingOAuthLinkStore
 from infrastructure.identity.django_mfa_challenge_store import (
     DjangoMfaChallengeRepository,
     DjangoMfaEnrollmentStore,
@@ -16,7 +17,10 @@ from infrastructure.identity.django_mfa_recovery_codes import (
     SecureRecoveryCodeGenerator,
 )
 from infrastructure.identity.django_authentication_attempt_repository import DjangoAuthenticationAttemptRepository
-from infrastructure.identity.django_verification_challenge_repository import DjangoVerificationChallengeRepository
+from infrastructure.identity.django_verification_challenge_repository import (
+    DjangoVerificationChallengeRepository,
+    verification_code_hmac_key,
+)
 from infrastructure.identity.email_verification_sender import DjangoEmailVerificationSender
 from infrastructure.identity.pyotp_totp_service import PyotpTotpService
 from infrastructure.identity.clock import SystemClock
@@ -34,6 +38,7 @@ from application.identity.authentication import (
 from application.identity.authorization import (
     AssignRoleUseCase,
     ReactivateAccountUseCase,
+    RestoreAccountUseCase,
     SuspendAccountUseCase,
     UnlockAccountUseCase,
 )
@@ -54,15 +59,15 @@ from application.identity.verification import (
 from application.identity.authentication import AuthenticatedSessionIssuer
 from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
 from application.identity.queries import GetAccountQueryUseCase
-from application.identity.oauth import GoogleLoginUseCase
+from application.identity.oauth import ConfirmOAuthLinkUseCase, GoogleLoginUseCase
 from application.identity.sessions import (
-    IssueStepUpTokenUseCase,
     ListActiveSessionsUseCase,
     RefreshSessionUseCase,
     RevokeAllSessionsUseCase,
     RevokeCurrentSessionUseCase,
     RevokeOtherSessionsUseCase,
     RevokeSessionUseCase,
+    StepUpAccessUseCase,
 )
 from application.identity.recovery import RequestPasswordResetUseCase
 from application.identity.recovery.reset_password import ResetPasswordCommandHandler
@@ -87,6 +92,7 @@ class IdentityCommandFacade:
         verify_email_use_case,
         assign_role_use_case,
         suspend_account_use_case,
+        restore_account_use_case,
         reactivate_account_use_case,
         unlock_account_use_case,
     ) -> None:
@@ -101,6 +107,7 @@ class IdentityCommandFacade:
         self.verify_email_use_case = verify_email_use_case
         self.assign_role_use_case = assign_role_use_case
         self.suspend_account_use_case = suspend_account_use_case
+        self.restore_account_use_case = restore_account_use_case
         self.reactivate_account_use_case = reactivate_account_use_case
         self.unlock_account_use_case = unlock_account_use_case
 
@@ -137,6 +144,9 @@ class IdentityCommandFacade:
     def suspend_account(self, cmd) -> None:
         self.suspend_account_use_case.execute(cmd)
 
+    def restore_account(self, cmd) -> None:
+        self.restore_account_use_case.execute(cmd)
+
     def reactivate_account(self, cmd) -> None:
         self.reactivate_account_use_case.execute(cmd)
 
@@ -145,116 +155,24 @@ class IdentityCommandFacade:
 
 
 def get_command_handlers():
-    user_repo = DjangoUserRepository()
-    password_hasher = DjangoPasswordHasher()
-    token_service = JWTTokenService()
-    session_store = DjangoIdentitySessionStore()
-    event_outbox = DjangoIdentityEventOutboxDispatcher()
-    mfa_challenge_repository = DjangoMfaChallengeRepository()
-    session_issuer = AuthenticatedSessionIssuer(
-        token_service,
-        session_store,
-        mfa_challenge_repository=mfa_challenge_repository,
-    )
-    token_blacklist = RedisTokenBlacklist()
-    mfa_enrollment_store = DjangoMfaEnrollmentStore()
-    mfa_replay_store = DjangoMfaReplayStore()
-    recovery_code_repository = DjangoMfaRecoveryCodeRepository()
-    recovery_code_hasher = HmacRecoveryCodeHasher()
-    totp_service = PyotpTotpService()
-    account_lockout_service = AccountLockoutService(
-        repository=DjangoAuthenticationAttemptRepository(),
-        config=_login_lockout_config(),
-    )
+    # Single construction site: every use case is built by its own factory, so
+    # the facade is a pure composition — there is no second place where a use
+    # case can be wired differently from the views.
     return IdentityCommandFacade(
-        register_account_use_case=RegisterAccountUseCase(
-            account_repository=user_repo,
-            password_hasher=password_hasher,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-            id_generator=UuidGenerator(),
-            unit_of_work=DjangoIdentityUnitOfWork(),
-        ),
-        update_account_profile_use_case=UpdateAccountProfileUseCase(
-            account_repository=user_repo,
-        ),
-        deactivate_account_use_case=DeactivateAccountUseCase(
-            account_repository=user_repo,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-            revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
-        ),
-        login_with_password_use_case=LoginWithPasswordUseCase(
-            account_repository=user_repo,
-            password_hasher=password_hasher,
-            event_outbox=event_outbox,
-            account_lockout_service=account_lockout_service,
-            session_issuer=session_issuer,
-        ),
-        complete_mfa_login_use_case=CompleteMfaLoginUseCase(
-            account_repository=user_repo,
-            totp_secret_repository=user_repo,
-            token_service=token_service,
-            token_blacklist=token_blacklist,
-            mfa_challenge_repository=mfa_challenge_repository,
-            mfa_replay_store=mfa_replay_store,
-            totp_service=totp_service,
-            consume_recovery_code_use_case=ConsumeRecoveryCodeUseCase(
-                recovery_code_repository=recovery_code_repository,
-                recovery_code_hasher=recovery_code_hasher,
-                clock=SystemClock(),
-            ),
-            event_outbox=event_outbox,
-            session_issuer=session_issuer,
-        ),
-        begin_mfa_enrollment_use_case=BeginMfaEnrollmentUseCase(
-            account_repository=user_repo,
-            mfa_enrollment_repository=mfa_enrollment_store,
-            totp_service=totp_service,
-        ),
-        confirm_mfa_enrollment_use_case=ConfirmMfaEnrollmentUseCase(
-            account_repository=user_repo,
-            totp_secret_repository=user_repo,
-            mfa_enrollment_repository=mfa_enrollment_store,
-            mfa_replay_store=mfa_replay_store,
-            totp_service=totp_service,
-            event_outbox=event_outbox,
-            unit_of_work=DjangoIdentityUnitOfWork(),
-        ),
-        disable_mfa_use_case=DisableMfaUseCase(
-            account_repository=user_repo,
-            totp_secret_repository=user_repo,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-            unit_of_work=DjangoIdentityUnitOfWork(),
-        ),
-        verify_email_use_case=VerifyEmailUseCase(
-            account_repository=user_repo,
-            verification_challenge_repository=DjangoVerificationChallengeRepository(),
-            token_service=token_service,
-            event_outbox=event_outbox,
-        ),
-        assign_role_use_case=AssignRoleUseCase(
-            account_repository=user_repo,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-        ),
-        suspend_account_use_case=SuspendAccountUseCase(
-            account_repository=user_repo,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-            revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
-        ),
-        reactivate_account_use_case=ReactivateAccountUseCase(
-            account_repository=user_repo,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-        ),
-        unlock_account_use_case=UnlockAccountUseCase(
-            account_repository=user_repo,
-            event_outbox=event_outbox,
-            clock=SystemClock(),
-        ),
+        register_account_use_case=get_register_account_use_case(),
+        update_account_profile_use_case=get_update_account_profile_use_case(),
+        deactivate_account_use_case=get_deactivate_account_use_case(),
+        login_with_password_use_case=get_login_with_password_use_case(),
+        complete_mfa_login_use_case=get_complete_mfa_login_use_case(),
+        begin_mfa_enrollment_use_case=get_begin_mfa_enrollment_use_case(),
+        confirm_mfa_enrollment_use_case=get_confirm_mfa_enrollment_use_case(),
+        disable_mfa_use_case=get_disable_mfa_use_case(),
+        verify_email_use_case=get_verify_email_use_case(),
+        assign_role_use_case=get_assign_role_use_case(),
+        suspend_account_use_case=get_suspend_account_use_case(),
+        restore_account_use_case=get_restore_account_use_case(),
+        reactivate_account_use_case=get_reactivate_account_use_case(),
+        unlock_account_use_case=get_unlock_account_use_case(),
     )
 
 
@@ -267,6 +185,112 @@ def _login_lockout_config() -> AccountLockoutConfig:
         ),
         lock_duration_seconds=lockout_seconds,
     )
+
+
+def _account_lockout_service() -> AccountLockoutService:
+    return AccountLockoutService(
+        repository=DjangoAuthenticationAttemptRepository(),
+        config=_login_lockout_config(),
+    )
+
+
+def _session_issuer() -> AuthenticatedSessionIssuer:
+    return AuthenticatedSessionIssuer(
+        JWTTokenService(),
+        DjangoIdentitySessionStore(),
+        mfa_challenge_repository=DjangoMfaChallengeRepository(),
+    )
+
+
+def get_register_account_use_case() -> RegisterAccountUseCase:
+    return RegisterAccountUseCase(
+        account_repository=DjangoUserRepository(),
+        password_hasher=DjangoPasswordHasher(),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        clock=SystemClock(),
+        id_generator=UuidGenerator(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
+    )
+
+
+def get_update_account_profile_use_case() -> UpdateAccountProfileUseCase:
+    return UpdateAccountProfileUseCase(
+        account_repository=DjangoUserRepository(),
+    )
+
+
+def get_deactivate_account_use_case() -> DeactivateAccountUseCase:
+    return DeactivateAccountUseCase(
+        account_repository=DjangoUserRepository(),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        clock=SystemClock(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
+        revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
+    )
+
+
+def get_login_with_password_use_case() -> LoginWithPasswordUseCase:
+    return LoginWithPasswordUseCase(
+        account_repository=DjangoUserRepository(),
+        password_hasher=DjangoPasswordHasher(),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        account_lockout_service=_account_lockout_service(),
+        session_issuer=_session_issuer(),
+    )
+
+
+def get_complete_mfa_login_use_case() -> CompleteMfaLoginUseCase:
+    recovery_code_repository = DjangoMfaRecoveryCodeRepository()
+    return CompleteMfaLoginUseCase(
+        account_repository=DjangoUserRepository(),
+        totp_secret_repository=DjangoUserRepository(),
+        token_service=JWTTokenService(),
+        token_blacklist=RedisTokenBlacklist(),
+        mfa_challenge_repository=DjangoMfaChallengeRepository(),
+        mfa_replay_store=DjangoMfaReplayStore(),
+        totp_service=PyotpTotpService(),
+        consume_recovery_code_use_case=ConsumeRecoveryCodeUseCase(
+            recovery_code_repository=recovery_code_repository,
+            recovery_code_hasher=HmacRecoveryCodeHasher(),
+            clock=SystemClock(),
+        ),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        session_issuer=_session_issuer(),
+    )
+
+
+def get_begin_mfa_enrollment_use_case() -> BeginMfaEnrollmentUseCase:
+    return BeginMfaEnrollmentUseCase(
+        account_repository=DjangoUserRepository(),
+        mfa_enrollment_repository=DjangoMfaEnrollmentStore(),
+        totp_service=PyotpTotpService(),
+    )
+
+
+def get_confirm_mfa_enrollment_use_case() -> ConfirmMfaEnrollmentUseCase:
+    return ConfirmMfaEnrollmentUseCase(
+        account_repository=DjangoUserRepository(),
+        totp_secret_repository=DjangoUserRepository(),
+        mfa_enrollment_repository=DjangoMfaEnrollmentStore(),
+        mfa_replay_store=DjangoMfaReplayStore(),
+        totp_service=PyotpTotpService(),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
+    )
+
+
+def get_verify_email_use_case() -> VerifyEmailUseCase:
+    return VerifyEmailUseCase(
+        account_repository=DjangoUserRepository(),
+        verification_challenge_repository=DjangoVerificationChallengeRepository(),
+        token_service=JWTTokenService(),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        # Same server-side pepper the issuance flow hashes codes with — a
+        # keyless verify policy would be a mismatch (fail-closed only when
+        # codes are checked, silent inconsistency otherwise).
+        code_hmac_key=verification_code_hmac_key(),
+    )
+
 
 def get_query_handlers():
     return GetAccountQueryUseCase(
@@ -292,6 +316,20 @@ def get_google_login_use_case() -> GoogleLoginUseCase:
     )
 
 
+def get_pending_oauth_link_store() -> DjangoPendingOAuthLinkStore:
+    return DjangoPendingOAuthLinkStore()
+
+
+def get_confirm_oauth_link_use_case() -> ConfirmOAuthLinkUseCase:
+    return ConfirmOAuthLinkUseCase(
+        pending_link_store=get_pending_oauth_link_store(),
+        google_login_use_case=get_google_login_use_case(),
+        account_repository=DjangoUserRepository(),
+        password_hasher=DjangoPasswordHasher(),
+        clock=SystemClock(),
+    )
+
+
 def get_refresh_session_use_case() -> RefreshSessionUseCase:
     session_store = DjangoIdentitySessionStore()
     return RefreshSessionUseCase(
@@ -311,8 +349,10 @@ def get_revoke_session_use_case() -> RevokeCurrentSessionUseCase:
     )
 
 
-def get_issue_step_up_token_use_case() -> IssueStepUpTokenUseCase:
-    return IssueStepUpTokenUseCase(
+def get_step_up_access_use_case() -> StepUpAccessUseCase:
+    return StepUpAccessUseCase(
+        account_repository=DjangoUserRepository(),
+        password_hasher=DjangoPasswordHasher(),
         token_service=JWTTokenService(),
     )
 
@@ -331,7 +371,12 @@ def get_reset_password_handler() -> ResetPasswordCommandHandler:
 
 
 def get_request_password_reset_use_case() -> RequestPasswordResetUseCase:
-    return RequestPasswordResetUseCase(gateway=DjangoPasswordResetRequestGateway())
+    # The use case owns the request-time decision (does an active account
+    # exist for this email?) through the repository; the gateway only delivers.
+    return RequestPasswordResetUseCase(
+        account_repository=DjangoUserRepository(),
+        gateway=DjangoPasswordResetRequestGateway(),
+    )
 
 
 def get_request_email_verification_use_case() -> RequestEmailVerificationUseCase:
@@ -341,6 +386,7 @@ def get_request_email_verification_use_case() -> RequestEmailVerificationUseCase
         token_service=JWTTokenService(),
         email_verification_sender=DjangoEmailVerificationSender(),
         event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        code_hmac_key=verification_code_hmac_key(),
     )
 
 
@@ -381,20 +427,23 @@ def get_generate_recovery_codes_use_case() -> GenerateRecoveryCodesUseCase:
         recovery_code_generator=SecureRecoveryCodeGenerator(),
         recovery_code_hasher=HmacRecoveryCodeHasher(),
         id_generator=UuidGenerator(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
     )
 
 
 def get_regenerate_recovery_codes_use_case() -> RegenerateRecoveryCodesUseCase:
     recovery_code_repository = DjangoMfaRecoveryCodeRepository()
     return RegenerateRecoveryCodesUseCase(
-        recovery_code_repository=recovery_code_repository,
+        account_repository=DjangoUserRepository(),
         generate_recovery_codes_use_case=GenerateRecoveryCodesUseCase(
             account_repository=DjangoUserRepository(),
             recovery_code_repository=recovery_code_repository,
             recovery_code_generator=SecureRecoveryCodeGenerator(),
             recovery_code_hasher=HmacRecoveryCodeHasher(),
             id_generator=UuidGenerator(),
+            unit_of_work=DjangoIdentityUnitOfWork(),
         ),
+        unit_of_work=DjangoIdentityUnitOfWork(),
     )
 
 
@@ -440,6 +489,7 @@ def get_assign_role_use_case() -> AssignRoleUseCase:
         account_repository=DjangoUserRepository(),
         event_outbox=DjangoIdentityEventOutboxDispatcher(),
         clock=SystemClock(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
     )
 
 
@@ -448,6 +498,7 @@ def get_suspend_account_use_case() -> SuspendAccountUseCase:
         account_repository=DjangoUserRepository(),
         event_outbox=DjangoIdentityEventOutboxDispatcher(),
         clock=SystemClock(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
         revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
     )
 
@@ -457,6 +508,7 @@ def get_reactivate_account_use_case() -> ReactivateAccountUseCase:
         account_repository=DjangoUserRepository(),
         event_outbox=DjangoIdentityEventOutboxDispatcher(),
         clock=SystemClock(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
     )
 
 
@@ -465,4 +517,14 @@ def get_unlock_account_use_case() -> UnlockAccountUseCase:
         account_repository=DjangoUserRepository(),
         event_outbox=DjangoIdentityEventOutboxDispatcher(),
         clock=SystemClock(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
+    )
+
+
+def get_restore_account_use_case() -> RestoreAccountUseCase:
+    return RestoreAccountUseCase(
+        account_repository=DjangoUserRepository(),
+        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        clock=SystemClock(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
     )
