@@ -321,6 +321,7 @@ class TestGoogleLoginUseCase:
             (AccountStatus.LOCKED, "locked"),
             (AccountStatus.SUSPENDED, "inactive"),
             (AccountStatus.DEACTIVATED, "inactive"),
+            (AccountStatus.PENDING_VERIFICATION, "email_verification_required"),
         ],
     )
     def test_restricted_account_google_login_fails_with_specific_status(

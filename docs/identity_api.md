@@ -164,7 +164,8 @@ Authenticate with email/password. Public. Starts an MFA challenge when 2FA is en
   Sets the httpOnly `mfa_temp_token` cookie; the client should now call `POST /2fa/login`.
 
 - `400` — `login_validation_failed`
-- `401` — `invalid_credentials` (also returned for unknown email, bad password, inactive/suspended accounts, and social-only accounts — the message is deliberately generic to prevent enumeration).
+- `401` — `invalid_credentials` (unknown email, bad password, inactive/suspended accounts, and social-only accounts — the message is deliberately generic to prevent enumeration).
+- `401` — `email_verification_required` — the account exists and the presented password is correct, but the email has not been verified yet. This code is only returned *after* a correct password, so it cannot be used to enumerate registered addresses. The login page should route on this code to the verify/resend-verification screen (`POST /email-verification/request` is public and accepts `{"email": ...}`; the token can be completed at `POST/GET /email-verification/verify`).
 - `423` — `account_locked` (after repeated failures; `LOGIN_FAILURE_LOCKOUT_THRESHOLD` = 8, window/lock `LOGIN_FAILURE_LOCKOUT_SECONDS` = 900 by default).
 - `429` — `login_rate_limited`
 - `500` — `mfa_challenge_failed` (MFA challenge could not be started)
@@ -402,9 +403,21 @@ Complete a password reset with the token from the reset email. Consumes the toke
 
 ### POST `/email-verification/request`
 
-Send the verification email for the authenticated user's address.
+Send the verification email for an account's address.
 
-**Auth:** Bearer access token required.
+**Auth:** Optional. Two modes:
+
+- **Public (by email):** pass `{"email": "..."}` in the body. Answers a generic
+  `202` whether or not an unverified account owns the address (anti-enumeration).
+  This is the recovery path for new accounts whose verification email was missed
+  or failed to dispatch — such accounts cannot obtain a session until verified.
+- **Authenticated:** no body needed; verifies the session user's address.
+
+**Body parameters**
+
+| Parameter | Type | Notes |
+|---|---|---|
+| `email` | string | Optional. Address to send the verification email to (public mode). |
 
 **Responses**
 
@@ -433,6 +446,30 @@ Resend the verification email for a specific challenge.
 - `202` — `email_verification_resent`
 - `404` — `email_verification_not_found`
 - `429` — `email_verification_resend_too_soon` (per-challenge cooldown) or `email_verification_rate_limited`
+
+---
+
+### POST/GET `/email-verification/verify`
+
+Complete email verification using the signed token delivered in the
+verification email. **No auth required** — newly registered accounts are
+unverified and cannot obtain a session until their email is verified, so this
+endpoint is the only way an unverified account can reach the `ACTIVE` status
+that login requires. The token is accepted either in the POST JSON body
+(`{"token": "..."}`) or as a GET query parameter (`?token=...`) so a plain
+email link works in a browser.
+
+**Body/query parameters**
+
+| Parameter | Type | Notes |
+|---|---|---|
+| `token` | string | Signed email-verification token from the email. |
+
+**Responses**
+
+- `200` — `email_verified`
+- `400` — `email_verification_invalid` (missing, expired, or invalid token)
+- `429` — `email_verification_rate_limited`
 
 ---
 
@@ -734,7 +771,8 @@ Google redirects here after the user authorizes. Handles the full login/link dec
 | `{FRONTEND_URL}/auth/success` | New signup or successful login. Sets `refresh_token` cookie. |
 | `{FRONTEND_URL}/auth/2fa` | Account requires 2FA. Sets `mfa_temp_token` cookie; continue with `POST /2fa/login`. |
 | `{FRONTEND_URL}/auth/confirm-google-link` | Linking a brand-new Google identity to an existing password account requires the account owner's password. Sets `oauth_pending_link` cookie; continue with `POST /auth/google/confirm-link`. |
-| `{FRONTEND_URL}/auth/error?reason=...` | Any failure (e.g. `oauth_failed`, `oauth_step_up_required`, `missing_code`, Google `error`). |
+| `{FRONTEND_URL}/auth/error?reason=email_verification_required` | The matched account has not verified its email yet. The frontend should route on this reason to the verify/resend-verification screen (same as the `email_verification_required` login error). |
+| `{FRONTEND_URL}/auth/error?reason=...` | Any other failure (e.g. `oauth_failed`, `oauth_step_up_required`, `missing_code`, Google `error`). |
 
 **Rate limits:** `GOOGLE_OAUTH_IP_RATE` (default `20/min`) per IP.
 

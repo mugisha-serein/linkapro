@@ -15,7 +15,11 @@ from application.identity.errors import DuplicateUserError, UserNotFoundError
 from application.identity.queries import GetUserByIdQuery
 from application.identity.shared.mappers import account_derived_fields
 from interface.common.api_responses import api_error, api_success
-from interface.identity.services import get_command_handlers, get_query_handlers
+from interface.identity.services import (
+    get_command_handlers,
+    get_query_handlers,
+    get_request_email_verification_use_case,
+)
 from interface.identity.shared.cookies import (
     clear_auth_cookies,
     get_mfa_temp_cookie_max_age,
@@ -58,6 +62,15 @@ def _auth_error_contract(auth_status):
         AuthenticationStatus.INACTIVE: (
             "invalid_credentials",
             "Invalid email or password.",
+            {},
+        ),
+        # Only revealed when the presented password is correct, so the login
+        # response cannot be used to probe which addresses belong to
+        # unverified accounts. The login page routes on this code to the
+        # verify/resend-verification screen.
+        AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED: (
+            "email_verification_required",
+            "Please verify your email address to sign in.",
             {},
         ),
         AuthenticationStatus.SOCIAL_LOGIN_ONLY: (
@@ -112,6 +125,7 @@ def _auth_failure_event(auth_status) -> str:
         AuthenticationStatus.USER_NOT_FOUND: "user_not_found",
         AuthenticationStatus.PASSWORD_MISMATCH: "password_mismatch",
         AuthenticationStatus.INACTIVE: "account_inactive",
+        AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED: "email_verification_required",
         AuthenticationStatus.SOCIAL_LOGIN_ONLY: "social_login_only",
     }
     val = getattr(auth_status, "value", str(auth_status))
@@ -255,26 +269,6 @@ class RegisterView(APIView):
         handlers = get_command_handlers()
         try:
             user_dto = handlers.register_user(cmd)
-            logger.info(
-                "registration_completed",
-                extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
-            )
-            return api_success(
-                code="registration_completed",
-                message="Account created successfully.",
-                data={
-                    "user": {
-                        "id": str(user_dto.id),
-                        "email": user_dto.email,
-                        "first_name": user_dto.first_name,
-                        "last_name": user_dto.last_name,
-                        "role": user_dto.role,
-                        "is_verified": getattr(user_dto, "is_verified", False),
-                    }
-                },
-                status=status.HTTP_201_CREATED,
-                request=request,
-            )
         except DuplicateUserError:
             return api_error(
                 code="registration_validation_failed",
@@ -283,6 +277,44 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
                 request=request,
             )
+
+        # New accounts are created unverified (PENDING_VERIFICATION) and the
+        # login policy denies unverified accounts, so the email-verification
+        # challenge must be issued right after registration — otherwise the
+        # user can never log in (requesting verification later requires an
+        # authenticated session, which an unverified account cannot obtain).
+        # A dispatch failure must not fail registration: the account exists
+        # and the user can still retry verification.
+        verification_sent = True
+        try:
+            get_request_email_verification_use_case().execute(user_id=user_dto.id)
+        except Exception:
+            verification_sent = False
+            logger.exception(
+                "registration_verification_email_failed",
+                extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
+            )
+        logger.info(
+            "registration_completed",
+            extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
+        )
+        return api_success(
+            code="registration_completed",
+            message="Account created successfully.",
+            data={
+                "user": {
+                    "id": str(user_dto.id),
+                    "email": user_dto.email,
+                    "first_name": user_dto.first_name,
+                    "last_name": user_dto.last_name,
+                    "role": user_dto.role,
+                    "is_verified": getattr(user_dto, "is_verified", False),
+                    "email_verification_sent": verification_sent,
+                }
+            },
+            status=status.HTTP_201_CREATED,
+            request=request,
+        )
 
 
 @method_decorator(csrf_exempt, name="dispatch")

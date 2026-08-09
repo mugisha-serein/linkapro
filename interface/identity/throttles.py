@@ -357,11 +357,16 @@ class EmailVerificationEmailThrottle(EmailVerificationEndpointThrottle):
     scope = "email_verification_email"
 
     def get_cache_key(self, request, view):
-        email = getattr(getattr(request, "user", None), "email", "")
+        # Authenticated requests key on the session user's address; the public
+        # (by-email) mode has no session, so fall back to the address in the
+        # request body — otherwise every anonymous request would share one key
+        # and the per-email rate limit would never apply to the public path.
+        email = getattr(getattr(request, "user", None), "email", "") or _normalized_email(request)
         return self._cache_key(rate_limit_hash(str(email).strip().lower()))
 
     def get_safe_metadata(self, request) -> dict:
-        email = str(getattr(getattr(request, "user", None), "email", "") or "").strip().lower()
+        email = getattr(getattr(request, "user", None), "email", "") or _normalized_email(request)
+        email = str(email or "").strip().lower()
         return {
             "email_hash": rate_limit_hash(email),
             "email_domain": _email_domain(email),

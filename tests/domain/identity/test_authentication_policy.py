@@ -5,9 +5,11 @@ import pytest
 
 from domain.identity.account import AccountStatus, AccountSuspended, AccountTemporarilyLocked, User, UserRole
 from domain.identity.authentication import (
+    AccountEmailUnverified,
     AccountLockoutPolicy,
     AuthenticationNotAllowed,
     FailedAttemptCounter,
+    REASON_EMAIL_UNVERIFIED,
     REASON_INACTIVE,
     REASON_LOCKED,
     REASON_SUSPENDED,
@@ -34,7 +36,7 @@ def _user(*, status: AccountStatus, two_factor_enabled: bool = False) -> User:
 @pytest.mark.parametrize(
     "status,reason",
     [
-        (AccountStatus.PENDING_VERIFICATION, REASON_INACTIVE),
+        (AccountStatus.PENDING_VERIFICATION, REASON_EMAIL_UNVERIFIED),
         (AccountStatus.DEACTIVATED, REASON_INACTIVE),
         (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, REASON_INACTIVE),
         (AccountStatus.SUSPENDED, REASON_SUSPENDED),
@@ -78,8 +80,10 @@ def test_authentication_policy_raises_specific_domain_errors():
         ensure_authentication_allowed(_user(status=AccountStatus.LOCKED))
     with pytest.raises(AccountTemporarilyLocked):
         ensure_authentication_allowed(_user(status=AccountStatus.LOCKED_PENDING_VERIFICATION))
-    with pytest.raises(AuthenticationNotAllowed):
+    with pytest.raises(AccountEmailUnverified):
         ensure_authentication_allowed(_user(status=AccountStatus.PENDING_VERIFICATION))
+    with pytest.raises(AuthenticationNotAllowed):
+        ensure_authentication_allowed(_user(status=AccountStatus.DEACTIVATED))
 
 
 def test_account_lockout_policy_locks_after_max_failures():

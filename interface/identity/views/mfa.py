@@ -15,6 +15,7 @@ from application.identity.authentication.complete_mfa_login_command import Login
 from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
 from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
 from application.identity.errors import (
+    EmailVerificationRequiredError,
     InvalidCredentialsError,
     InvalidTwoFactorCodeError,
     OAuthAccountLinkRequiresConfirmation,
@@ -332,6 +333,19 @@ class GoogleCallbackView(APIView):
                 extra={"signup_role": state_result.role},
             )
             response = _redirect_error("oauth_step_up_required")
+            clear_oauth_state_cookie(response)
+            clear_auth_cookies(response)
+            clear_mfa_temp_cookie(response)
+            return response
+        except EmailVerificationRequiredError:
+            # An unverified account cannot complete sign-in; hand the browser
+            # back to the frontend so it can route to the verify/resend screen
+            # instead of showing a generic OAuth failure.
+            logger.info(
+                "google_oauth_email_verification_required",
+                extra={"signup_role": state_result.role},
+            )
+            response = _redirect_error("email_verification_required")
             clear_oauth_state_cookie(response)
             clear_auth_cookies(response)
             clear_mfa_temp_cookie(response)

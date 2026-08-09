@@ -34,7 +34,7 @@ from .views.security import (
     RegenerateRecoveryCodesView,
     StepUpAccessView,
 )
-from .views.verification import RequestEmailVerificationView, ResendEmailVerificationView
+from .views.verification import RequestEmailVerificationView, ResendEmailVerificationView, VerifyEmailView
 from .token_throttles import (
     TokenRefreshFingerprintThrottle,
     TokenRefreshIPThrottle,
@@ -88,6 +88,7 @@ urlpatterns = [
         ResendEmailVerificationView.as_view(),
         name="resend-email-verification",
     ),
+    re_path(r"^email-verification/verify/?$", VerifyEmailView.as_view(), name="verify-email"),
     re_path(r"^refresh/?$", ThrottledTokenRefreshView.as_view(), name="refresh"),
     re_path(r"^revoke/?$", ThrottledTokenRevokeView.as_view(), name="revoke"),
     re_path(r"^sessions/?$", ActiveSessionsView.as_view(), name="active-sessions"),
