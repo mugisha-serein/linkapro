@@ -370,6 +370,43 @@ class TestGoogleOAuthViews:
         assert response.url == "http://localhost:3000/auth/error?reason=oauth_step_up_required"
         assert "oauth_pending_link" not in response.cookies
 
+    def test_google_callback_unverified_account_redirects_to_verification(self, monkeypatch, settings, caplog):
+        from interface.identity.views import mfa as google_mfa_views
+        from application.identity.errors import EmailVerificationRequiredError
+
+        settings.DEBUG = True
+        settings.FRONTEND_URL = "http://localhost:3000"
+        use_case = _GoogleLoginUseCaseRaisingStub(
+            EmailVerificationRequiredError(
+                "Authentication failed: email_verification_required"
+            )
+        )
+        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub())
+        monkeypatch.setattr(google_mfa_views, "get_google_login_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views,
+            "consume_oauth_state",
+            lambda state, nonce: SimpleNamespace(role="planner"),
+        )
+
+        with caplog.at_level(logging.INFO):
+            response = self.client.get(
+                reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+            )
+
+        assert response.status_code == 302
+        assert response.url == "http://localhost:3000/auth/error?reason=email_verification_required"
+        assert response["Cache-Control"] == "no-store"
+        assert response["Pragma"] == "no-cache"
+        assert response.cookies["refresh_token"].value == ""
+        assert "oauth_pending_link" not in response.cookies
+
+        records = [
+            r for r in caplog.records if r.message == "google_oauth_email_verification_required"
+        ]
+        assert len(records) == 1
+        assert records[0].signup_role == "planner"
+
     def test_google_callback_cross_account_relink_still_redirects_error(self, monkeypatch, settings):
         from interface.identity.views import mfa as google_mfa_views
         from application.identity.errors import OAuthRelinkRequiresStepUp

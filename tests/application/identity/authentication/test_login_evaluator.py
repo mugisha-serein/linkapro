@@ -44,6 +44,7 @@ def test_authentication_status_is_the_closed_live_set():
         "user_not_found",
         "password_mismatch",
         "inactive",
+        "email_verification_required",
         "social_login_only",
         "invalid_temp_token",
         "invalid_mfa_code",
@@ -66,7 +67,7 @@ def test_rejection_decision_collapses_other_denials_to_inactive():
     for status in (
         AccountStatus.SUSPENDED,
         AccountStatus.DEACTIVATED,
-        AccountStatus.PENDING_VERIFICATION,
+        AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
     ):
         user = _user(status=status)
         from domain.identity.authentication import evaluate_authentication_eligibility
@@ -76,6 +77,51 @@ def test_rejection_decision_collapses_other_denials_to_inactive():
         )
         assert decision is not None
         assert decision.status is AuthenticationStatus.INACTIVE
+
+
+def test_rejection_decision_maps_email_unverified_status():
+    user = _user(status=AccountStatus.PENDING_VERIFICATION)
+    from domain.identity.authentication import evaluate_authentication_eligibility
+
+    decision = LoginEvaluator.rejection_decision(
+        user, evaluate_authentication_eligibility(user)
+    )
+    assert decision is not None
+    assert decision.status is AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED
+
+
+def test_evaluate_password_login_defer_email_unverified_until_password_confirmed():
+    user = _user(status=AccountStatus.PENDING_VERIFICATION)
+    token_session_issuer = Mock(spec=TokenSessionIssuer)
+    password_hasher = Mock()
+    password_hasher.verify.return_value = True
+
+    decision = _evaluator(token_session_issuer).evaluate_password_login(
+        user,
+        PlainPassword("StrongPass1!"),
+        password_hasher,
+    )
+
+    assert decision.status is AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED
+    password_hasher.verify.assert_called_once()
+    token_session_issuer.finalize_login.assert_not_called()
+
+
+def test_evaluate_password_login_wrong_password_on_unverified_account_is_generic():
+    # Anti-enumeration: without the correct password the unverified state is
+    # never revealed — the response is a plain password mismatch.
+    user = _user(status=AccountStatus.PENDING_VERIFICATION)
+    password_hasher = Mock()
+    password_hasher.verify.return_value = False
+
+    decision = _evaluator(Mock(spec=TokenSessionIssuer)).evaluate_password_login(
+        user,
+        PlainPassword("WrongPass1!"),
+        password_hasher,
+    )
+
+    assert decision.status is AuthenticationStatus.PASSWORD_MISMATCH
+    password_hasher.verify.assert_called_once()
 
 
 def test_evaluate_password_login_delegates_finalize_to_issuer():

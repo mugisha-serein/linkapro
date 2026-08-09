@@ -41,6 +41,13 @@ class StepUpRequiredError(ValueError):
     pass
 
 
+class EmailVerificationRequiredError(ValueError):
+    """Raised when a login attempt (e.g. OAuth) hits an account that must
+    verify its email address before it may authenticate."""
+
+    pass
+
+
 class MfaNotEnabledError(ValueError):
     """Raised when a flow requires two-factor authentication to be enabled."""
 

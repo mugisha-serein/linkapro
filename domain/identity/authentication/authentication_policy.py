@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from domain.identity.account import AccountSuspended, AccountTemporarilyLocked
 from domain.identity.account.account_status_policy import AccountStatus
 from domain.identity.shared import DomainError
-from .authentication_errors import AuthenticationNotAllowed
+from .authentication_errors import AccountEmailUnverified, AuthenticationNotAllowed
 
 # Stable failure codes returned by evaluate_authentication_eligibility() so
 # callers can react to the specific reason an account may not authenticate
@@ -12,6 +12,7 @@ from .authentication_errors import AuthenticationNotAllowed
 REASON_SUSPENDED = "suspended"
 REASON_LOCKED = "locked"
 REASON_INACTIVE = "inactive"
+REASON_EMAIL_UNVERIFIED = "email_unverified"
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,8 @@ def evaluate_authentication_eligibility(account) -> AuthenticationEligibility:
     """
     try:
         ensure_authentication_allowed(account)
+    except AccountEmailUnverified:
+        return AuthenticationEligibility(allowed=False, reason=REASON_EMAIL_UNVERIFIED)
     except AccountSuspended:
         return AuthenticationEligibility(allowed=False, reason=REASON_SUSPENDED)
     except AccountTemporarilyLocked:
@@ -61,5 +64,7 @@ def ensure_authentication_allowed(account) -> None:
         AccountStatus.LOCKED_PENDING_VERIFICATION,
     }:
         raise AccountTemporarilyLocked("Account is temporarily locked")
+    if account.status is AccountStatus.PENDING_VERIFICATION:
+        raise AccountEmailUnverified("Account email is not verified")
     if account.status is not AccountStatus.ACTIVE or not account.is_active or not account.is_verified:
         raise AuthenticationNotAllowed("Account is not allowed to authenticate")
