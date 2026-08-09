@@ -78,6 +78,10 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         django_user.auth_token_version = domain_user.auth_token_version
         django_user.is_active = domain_user.is_active
         django_user.is_verified = domain_user.is_verified
+        # Persist the full domain status so restricted statuses (suspended,
+        # locked, and their *_PENDING_VERIFICATION variants) survive the
+        # save/reload round-trip instead of collapsing to deactivated.
+        django_user.status = domain_user.status.value
         django_user.save()
         if next_password and next_password != previous_password:
             self._remember_password_hash(django_user, next_password)
@@ -106,14 +110,39 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         user_model().objects.filter(id=user_id).delete()
 
     def deactivate(self, user_id: uuid.UUID) -> None:
-        user_model().objects.filter(id=user_id).update(is_active=False)
+        DjangoUser = user_model()
+        try:
+            user = DjangoUser.objects.get(id=user_id)
+        except DjangoUser.DoesNotExist:
+            return
+        next_status = (
+            AccountStatus.DEACTIVATED
+            if user.is_verified
+            else AccountStatus.DEACTIVATED_PENDING_VERIFICATION
+        )
+        DjangoUser.objects.filter(id=user_id).update(
+            is_active=False,
+            status=next_status.value,
+        )
 
     def _to_domain(self, model: Any) -> DomainUser:
+        # Role-shape guard: every rehydrated user must carry a valid role (the
+        # column is non-null with choices), so a missing/corrupt role is a data
+        # integrity failure, not a login outcome. Fail closed here, at the
+        # persistence boundary, instead of surfacing a shapeless user into the
+        # auth flow.
         try:
             role = DomainRole(model.role) if model.role else None
         except (ValueError, TypeError):
             role = None
+        if role is None:
+            raise ValueError(f"User {model.id} has no valid role; refusing to rehydrate")
 
+        status = self._status_from_model(model)
+        # status is authoritative on the read path: DomainUser.__init__ uses it
+        # directly and derives is_active/is_verified from it. The flag kwargs
+        # below are only consulted when status is None (which never happens
+        # here) and are passed for symmetry with rehydrate().
         return DomainUser(
             id=model.id,
             email=Email(model.email),
@@ -123,7 +152,7 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             role=role,
             two_factor_enabled=model.two_factor_enabled,
             auth_token_version=model.auth_token_version,
-            status=self._status_from_model(model),
+            status=status,
             is_active=model.is_active,
             is_verified=model.is_verified,
             created_at=model.created_at,
@@ -147,6 +176,16 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         )
 
     def _status_from_model(self, model: DjangoUser) -> AccountStatus:
+        raw_status = (model.status or "").strip()
+        if raw_status:
+            try:
+                return AccountStatus(raw_status)
+            except ValueError:
+                logger.warning(
+                    "user_status_unrecognized_value",
+                    extra={"user_id": str(model.id), "status": raw_status},
+                )
+        # Legacy fallback for rows created before the status column existed.
         if model.is_active and model.is_verified:
             return AccountStatus.ACTIVE
         if model.is_active:

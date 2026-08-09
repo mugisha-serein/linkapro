@@ -3,11 +3,21 @@
 from datetime import datetime
 import uuid
 
+from django.conf import settings
 from django.core.cache import cache
+from django.core.exceptions import ImproperlyConfigured
 
 from application.identity.shared.ports import VerificationChallengeRepository
 from domain.identity.verification import VerificationChallenge, VerificationPurpose
 from domain.shared.utils import utc_now
+
+
+def verification_code_hmac_key() -> bytes:
+    """Server-side pepper used to hash verification codes at rest."""
+    key = str(getattr(settings, "EMAIL_VERIFICATION_CODE_HASH_KEY", "") or "").strip()
+    if not key:
+        raise ImproperlyConfigured("EMAIL_VERIFICATION_CODE_HASH_KEY must be set")
+    return key.encode("utf-8")
 
 
 def _verification_challenge_key(challenge_id: uuid.UUID) -> str:

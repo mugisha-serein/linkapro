@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import uuid
+
 from interface.identity.password_reset_email import request_password_reset_email
 
 
 class DjangoPasswordResetRequestGateway:
-    def request_password_reset(self, email: str) -> bool:
-        return request_password_reset_email(email)
+    def request_password_reset(self, user_id: uuid.UUID) -> bool:
+        return request_password_reset_email(user_id)
 
 
 __all__ = ["DjangoPasswordResetRequestGateway"]

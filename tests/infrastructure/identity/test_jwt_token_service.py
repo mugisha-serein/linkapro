@@ -43,6 +43,37 @@ def test_access_token_includes_environment_claim():
     assert decoded["env"] == settings.TOKEN_ENV
 
 
+def test_access_token_can_carry_step_up_claim():
+    service = JWTTokenService()
+    regular = AccessToken(service.create_access_token("user-123", "planner"))
+    stepped_up = AccessToken(
+        service.create_access_token("user-123", "planner", step_up=True)
+    )
+
+    assert regular["step_up"] is False
+    assert stepped_up["step_up"] is True
+
+
+def test_issue_step_up_token_carries_step_up_claim_and_short_lifetime():
+    from application.identity.shared.dtos import StepUpTokenRequest
+    from infrastructure.identity.jwt_token_service import STEP_UP_TOKEN_LIFETIME_SECONDS
+
+    service = JWTTokenService()
+    claims = service.inspect_access_token(
+        service.create_access_token("user-123", "planner", family_id="family-1"),
+        context="test",
+    )
+    token = service.issue_step_up_token(
+        StepUpTokenRequest(claims=claims, jti="step-up-jti")
+    )
+    decoded = AccessToken(token)
+
+    assert decoded["step_up"] is True
+    assert decoded["jti"] == "step-up-jti"
+    lifetime_seconds = decoded["exp"] - decoded["iat"]
+    assert lifetime_seconds == STEP_UP_TOKEN_LIFETIME_SECONDS
+
+
 def test_session_tokens_share_family():
     service = JWTTokenService()
     access, refresh = service.create_session_tokens("user-123", "planner")

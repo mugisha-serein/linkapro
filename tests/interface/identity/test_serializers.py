@@ -1,7 +1,10 @@
 import uuid
 
+import pytest
+
 from interface.identity.shared.serializers import (
     AssignRoleSerializer,
+    RegisterSerializer,
     ResetPasswordSerializer,
     SuspendAccountSerializer,
 )
@@ -48,6 +51,32 @@ def test_suspend_account_serializer_builds_typed_reason_at_boundary():
     assert command.reason.value == "terms violation"
 
 
+def test_register_serializer_rejects_common_and_email_similar_passwords():
+    common = RegisterSerializer(
+        data={
+            "email": "test@example.com",
+            "password": "Password123!",
+            "first_name": "A",
+            "last_name": "B",
+            "role": "planner",
+        }
+    )
+    email_similar = RegisterSerializer(
+        data={
+            "email": "test@example.com",
+            "password": "TestPass1!",
+            "first_name": "A",
+            "last_name": "B",
+            "role": "planner",
+        }
+    )
+
+    assert not common.is_valid()
+    assert not email_similar.is_valid()
+    assert "password" in common.errors
+    assert "password" in email_similar.errors
+
+
 def test_account_administration_serializers_reject_secret_like_reasons():
     assign_serializer = AssignRoleSerializer(
         data={
@@ -60,6 +89,21 @@ def test_account_administration_serializers_reject_secret_like_reasons():
     assert not assign_serializer.is_valid()
     assert not suspend_serializer.is_valid()
     assert "reason" in assign_serializer.errors
+    assert "reason" in suspend_serializer.errors
+
+
+@pytest.mark.parametrize(
+    "reason",
+    [
+        "recovery code leaked",
+        "otp shared with vendor",
+        "backup grant details",
+    ],
+)
+def test_account_administration_serializers_reject_new_secret_like_fragments(reason):
+    suspend_serializer = SuspendAccountSerializer(data={"reason": reason})
+
+    assert not suspend_serializer.is_valid()
     assert "reason" in suspend_serializer.errors
 
 

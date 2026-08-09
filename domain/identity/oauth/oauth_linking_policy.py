@@ -54,10 +54,6 @@ class OAuthLinkingPolicy:
         owned_by_other_account = bool(
             provider_identity_link and provider_identity_link.user_id != account.id
         )
-        can_auto_link = self.can_existing_password_account_auto_link(
-            account=account,
-            provider_email_verification_trusted=email_trusted,
-        )
 
         if owned_by_other_account:
             action = OAuthLinkingAction.RELINK_PROVIDER_IDENTITY
@@ -66,11 +62,24 @@ class OAuthLinkingPolicy:
         else:
             action = OAuthLinkingAction.LINK_EXISTING_ACCOUNT
 
+        # Linking a brand-new provider identity to an account that already has
+        # a password grants that identity a full login path to the account.
+        # That must not happen on the strength of a verified provider email
+        # alone; the account owner has to re-authenticate (step-up) first.
+        step_up_required = (
+            action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT
+            and bool(account.password_hash)
+        )
+
         return OAuthLinkingDecision(
             action=action,
             provider_email_verification_trusted=email_trusted,
-            can_existing_password_account_auto_link=can_auto_link,
-            step_up_required=False,
+            can_existing_password_account_auto_link=(
+                action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT
+                and not step_up_required
+                and email_trusted
+            ),
+            step_up_required=step_up_required,
             provider_identity_owned_by_another_account=owned_by_other_account,
         )
 
@@ -80,17 +89,15 @@ class OAuthLinkingPolicy:
         provider: OAuthProvider,
         provider_email_verified: bool | None,
     ) -> bool:
+        """Whether a provider-claimed email address may be trusted for linking.
+
+        Fail closed: only an explicitly ``True`` claim is trusted. A missing
+        claim (``None``) is indistinguishable from an unverifiable one and must
+        never be the basis for auto-linking an account.
+        """
         if provider is not OAuthProvider.GOOGLE:
             return False
-        return provider_email_verified is not False
-
-    @staticmethod
-    def can_existing_password_account_auto_link(
-        *,
-        account: Any,
-        provider_email_verification_trusted: bool,
-    ) -> bool:
-        return bool(account.password_hash) and provider_email_verification_trusted
+        return provider_email_verified is True
 
 
 __all__ = ["OAuthLinkingAction", "OAuthLinkingDecision", "OAuthLinkingPolicy"]

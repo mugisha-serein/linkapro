@@ -100,7 +100,10 @@ class GoogleOAuthAdapter:
         if not google_id or not email:
             raise GoogleOAuthAdapterError("Google userinfo missing required identity fields")
         email_verified = data.get("email_verified")
-        if email_verified is False or str(email_verified).lower() == "false":
+        if email_verified is not True:
+            # Fail closed: a missing or falsy email_verified claim must never be
+            # treated as proof of ownership. Google always sends this claim with
+            # the email scope; its absence or falseness ends the flow here.
             raise GoogleOAuthAdapterError("Google email is not verified")
 
         return {
@@ -110,7 +113,7 @@ class GoogleOAuthAdapter:
             "given_name": data.get("given_name", ""),
             "family_name": data.get("family_name", ""),
             "picture": data.get("picture", ""),
-            "email_verified": True,
+            "email_verified": email_verified,
         }
 
     @staticmethod
@@ -124,6 +127,10 @@ class GoogleOAuthAdapter:
         email = Email(str(user_data.get("email") or "").strip().lower())
         if not google_id:
             raise GoogleOAuthAdapterError("Google userinfo missing required identity fields")
+        if user_data.get("email_verified") is not True:
+            # Fail closed even when _to_login_command is invoked directly with
+            # hand-built userinfo; only an explicit True claim is trusted.
+            raise GoogleOAuthAdapterError("Google email is not verified")
 
         access_token_raw = str(token_data.get("access_token") or "")
         if not access_token_raw:
@@ -138,7 +145,7 @@ class GoogleOAuthAdapter:
                 email=email,
                 first_name=first_name,
                 last_name=last_name,
-                email_verified=bool(user_data.get("email_verified", True)),
+                email_verified=user_data["email_verified"],
             ),
             access_token=OAuthAccessToken(access_token_raw),
             refresh_token=(

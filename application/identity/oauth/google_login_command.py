@@ -25,6 +25,10 @@ class GoogleLoginCommand:
     expires_at: datetime
     refresh_token: OAuthRefreshToken | None = field(default=None, repr=False)
     signup_role: AccountRole | None = None
+    # Internal authorization flag. Only the password-confirmation flow
+    # (ConfirmOAuthLinkUseCase) sets this; the Google adapter never does, so
+    # the public OAuth login path stays fail-closed.
+    step_up_password_verified: bool = field(default=False, repr=False)
 
 
 OAuthLoginCommand = GoogleLoginCommand

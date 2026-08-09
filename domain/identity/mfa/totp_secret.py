@@ -29,15 +29,6 @@ class TOTPSecret:
         if len(unpadded) < 16:
             raise ValueError("TOTP secret must be at least 16 characters long")
 
-    @property
-    def raw_value(self) -> str:
-        """Deprecated compatibility accessor; prefer reveal_for_totp_verification()."""
-        return self.value
-
-    def reveal(self) -> str:
-        """Deprecated compatibility accessor; prefer reveal_for_totp_verification()."""
-        return self.value
-
     def reveal_for_totp_verification(self) -> str:
         return self.value
 

@@ -1,6 +1,10 @@
 """Recovery-focused identity application use cases."""
 
-from .request_password_reset import RequestPasswordResetResult, RequestPasswordResetUseCase
+from .request_password_reset import (
+    NO_ACTIVE_ACCOUNT_REASON,
+    RequestPasswordResetResult,
+    RequestPasswordResetUseCase,
+)
 from .reset_password_command import (
     PasswordResetTokenInput,
     ResetPasswordCommand,
@@ -13,6 +17,7 @@ from .reset_password import (
 )
 
 __all__ = [
+    "NO_ACTIVE_ACCOUNT_REASON",
     "PasswordResetResult",
     "PasswordResetVerification",
     "RequestPasswordResetResult",

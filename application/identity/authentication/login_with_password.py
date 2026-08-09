@@ -32,9 +32,9 @@ class LoginWithPasswordUseCase:
             self.password_hasher.verify_against_dummy(cmd.plain_password)
             return self._record_invalid_credentials(account_key, status=AuthenticationStatus.USER_NOT_FOUND)
 
-        if not hasattr(user, "role") or not user.role:
-            return self._record_invalid_credentials(account_key, user=user, status=AuthenticationStatus.ROLE_CHECK_FAILED)
-
+        # No role-shape guard here: the repository/rehydrator contract is that
+        # every user it returns carries a valid role, so a shapeless user is a
+        # persistence failure, not a login outcome.
         decision = self.session_issuer.evaluate_password_login(
             user=user,
             plain_password=cmd.plain_password,
@@ -43,8 +43,6 @@ class LoginWithPasswordUseCase:
         if decision.status in {
             AuthenticationStatus.INVALID_CREDENTIALS,
             AuthenticationStatus.PASSWORD_MISMATCH,
-            AuthenticationStatus.PROFILE_JOIN_FAILED,
-            AuthenticationStatus.ROLE_CHECK_FAILED,
         }:
             return self._record_invalid_credentials(account_key, user=user, status=decision.status)
         if decision.status is AuthenticationStatus.MFA_REQUIRED:

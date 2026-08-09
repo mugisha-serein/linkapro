@@ -16,7 +16,12 @@ from application.identity.queries import GetUserByIdQuery
 from application.identity.shared.mappers import account_derived_fields
 from interface.common.api_responses import api_error, api_success
 from interface.identity.services import get_command_handlers, get_query_handlers
-from interface.identity.shared.cookies import clear_auth_cookies, set_refresh_cookie
+from interface.identity.shared.cookies import (
+    clear_auth_cookies,
+    get_mfa_temp_cookie_max_age,
+    set_mfa_temp_cookie,
+    set_refresh_cookie,
+)
 from interface.identity.shared.serializers import LoginSerializer, RegisterSerializer, UpdateProfileSerializer
 from interface.identity.throttles import (
     AuthRateLimited,
@@ -50,16 +55,6 @@ def _auth_error_contract(auth_status):
             "Invalid email or password.",
             {},
         ),
-        AuthenticationStatus.PROFILE_JOIN_FAILED: (
-            "invalid_credentials",
-            "Invalid email or password.",
-            {},
-        ),
-        AuthenticationStatus.ROLE_CHECK_FAILED: (
-            "invalid_credentials",
-            "Invalid email or password.",
-            {},
-        ),
         AuthenticationStatus.INACTIVE: (
             "invalid_credentials",
             "Invalid email or password.",
@@ -80,9 +75,13 @@ def _auth_error_contract(auth_status):
             "Your verification session has expired. Please sign in again.",
             {"temp_token": ["Verification session expired."]},
         ),
+        # Neutral wording covers both the repeated-failures lockout and an
+        # admin/automated account lock (AuthenticationStatus.LOCKED is emitted
+        # by the lockout service and by the eligibility policy for
+        # AccountStatus.LOCKED).
         AuthenticationStatus.LOCKED: (
             "account_locked",
-            "Too many sign-in attempts. Please try again later.",
+            "Account is locked. Please try again later.",
             {},
         ),
     }
@@ -112,8 +111,6 @@ def _auth_failure_event(auth_status) -> str:
     mapping = {
         AuthenticationStatus.USER_NOT_FOUND: "user_not_found",
         AuthenticationStatus.PASSWORD_MISMATCH: "password_mismatch",
-        AuthenticationStatus.PROFILE_JOIN_FAILED: "profile_join_failed",
-        AuthenticationStatus.ROLE_CHECK_FAILED: "role_check_failed",
         AuthenticationStatus.INACTIVE: "account_inactive",
         AuthenticationStatus.SOCIAL_LOGIN_ONLY: "social_login_only",
     }
@@ -145,6 +142,20 @@ def _safe_auth_log_metadata(request, *, email=None, temp_token=None, user_id=Non
     if user_id:
         metadata["user_id"] = str(user_id)
     return metadata
+
+
+def _log_mfa_required_without_temp_token(request, *, email=None, signup_role=None, user_id=None) -> None:
+    """Log the MFA challenge invariant violation with consistent, hashed metadata.
+
+    Every view that would emit an ``mfa_required`` response without a usable
+    temp token reports through this helper so the event name and metadata shape
+    stay uniform (request id, hashed client IP, hashed email when known, and
+    optional signup role / user id).
+    """
+    metadata = _safe_auth_log_metadata(request, email=email, user_id=user_id)
+    if signup_role:
+        metadata["signup_role"] = str(signup_role)
+    logger.error("mfa_required_without_temp_token", extra=metadata)
 
 
 def _frontend_url() -> str:
@@ -296,18 +307,30 @@ class LoginView(APIView):
         cmd = serializer.to_command()
         auth_result = get_command_handlers().login_user(cmd)
         if auth_result.status is AuthenticationStatus.MFA_REQUIRED:
+            if not auth_result.temp_token:
+                _log_mfa_required_without_temp_token(
+                    request,
+                    email=email,
+                    user_id=getattr(auth_result.user, "id", None),
+                )
+                return api_error(
+                    code="mfa_challenge_failed",
+                    message="Unable to start two-factor authentication. Please try again.",
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    request=request,
+                )
             clear_login_failures(request, email, user_id=getattr(auth_result.user, "id", None))
             response = api_success(
                 code="mfa_required",
                 message="Two-factor authentication is required.",
                 data={
                     "requires_2fa": True,
-                    "temp_token": auth_result.temp_token,
-                    "expires_in": 180,
+                    "expires_in": get_mfa_temp_cookie_max_age(),
                 },
                 request=request,
             )
             clear_auth_cookies(response)
+            set_mfa_temp_cookie(response, auth_result.temp_token)
             return response
 
         if auth_result.status is not AuthenticationStatus.AUTHENTICATED:

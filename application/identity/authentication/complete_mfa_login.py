@@ -12,7 +12,8 @@ from application.identity.shared.ports import (
     TotpSecretRepository,
     TotpService,
 )
-from domain.identity.mfa import MfaChallengeExpired, MfaPolicy
+from domain.identity.authentication import evaluate_authentication_eligibility
+from domain.identity.mfa import MfaChallengeExpired, MfaChallengePolicy
 from domain.shared.utils import utc_now
 
 
@@ -30,7 +31,7 @@ class CompleteMfaLoginUseCase:
         consume_recovery_code_use_case: ConsumeRecoveryCodeUseCase,
         event_outbox: EventOutbox,
         session_issuer: AuthenticatedSessionIssuer,
-        mfa_policy: MfaPolicy | None = None,
+        mfa_policy: MfaChallengePolicy | None = None,
     ) -> None:
         self.account_repository = account_repository
         self.totp_secret_repository = totp_secret_repository
@@ -42,7 +43,7 @@ class CompleteMfaLoginUseCase:
         self.consume_recovery_code_use_case = consume_recovery_code_use_case
         self.session_issuer = session_issuer
         self.event_outbox = event_outbox
-        self.mfa_policy = mfa_policy or MfaPolicy()
+        self.mfa_policy = mfa_policy or MfaChallengePolicy()
 
     def execute(self, cmd: LoginTwoFactorCommand) -> AuthenticationDecision:
         grant = self.token_service.inspect_mfa_login_grant(cmd.temp_token)
@@ -53,12 +54,17 @@ class CompleteMfaLoginUseCase:
             return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
 
         user = self.account_repository.get_by_id(grant.account_id)
-        if not user or not user.is_active:
-            return AuthenticationDecision(
-                status=AuthenticationStatus.INACTIVE
-                if user and not user.is_active
-                else AuthenticationStatus.INVALID_TEMP_TOKEN
-            )
+        if not user:
+            return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
+        # The account may have been restricted between the MFA challenge being
+        # issued and this code submission; re-check eligibility through the
+        # same policy as the login step (single source of truth).
+        rejection = self.session_issuer.rejection_decision(
+            user,
+            evaluate_authentication_eligibility(user),
+        )
+        if rejection is not None:
+            return rejection
 
         secret = self.totp_secret_repository.get_totp_secret(user.id)
         if not secret:
@@ -98,7 +104,20 @@ class CompleteMfaLoginUseCase:
         for event in user.pull_events():
             self.event_outbox.dispatch(event)
 
-        decision = self.session_issuer.issue_authenticated_login(user)
+        # A fresh TOTP code proves possession of the authenticator secret right
+        # now, which is a strong step-up signal: the access token carries the
+        # step_up claim so the user can immediately manage MFA and recovery
+        # codes without a second password prompt. A recovery code is a static,
+        # long-lived secret and must NOT confer step-up the way a live TOTP
+        # code does — an attacker holding a leaked recovery code would
+        # otherwise be able to disable MFA / regenerate codes outright. So a
+        # recovery-code login gets a plain access token and the user must
+        # re-authenticate with their password (step-up) before MFA management.
+        # The refresh token stays non-step-up either way so the grant does not
+        # propagate through rotation.
+        decision = self.session_issuer.issue_authenticated_login(
+            user, step_up=not recovery_accepted
+        )
         self.token_blacklist.blacklist_mfa_grant(grant)
         return decision
 

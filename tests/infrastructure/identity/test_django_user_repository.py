@@ -2,7 +2,7 @@ import uuid
 import pytest
 from datetime import datetime
 
-from domain.identity.account import User, UserRole
+from domain.identity.account import AccountStatus, User, UserRole
 from domain.identity.credentials import Email, PasswordHash
 from domain.identity.mfa import TOTPSecret
 from domain.identity.verification import VerificationCode, VerificationPolicy, VerificationPurpose
@@ -27,14 +27,17 @@ class _KeyProvider:
         return wrapped[len(self._PREFIX):]
 
 
+_CODE_KEY = b"test-verification-code-hmac-key"
+
+
 def _succeeded_email_challenge(user_id: uuid.UUID):
     code = VerificationCode("123456")
-    challenge = VerificationPolicy().issue_challenge(
+    challenge = VerificationPolicy(code_key=_CODE_KEY).issue_challenge(
         user_id=user_id,
         purpose=VerificationPurpose.EMAIL,
         code=code,
     )
-    VerificationPolicy().verify_challenge(challenge, code)
+    VerificationPolicy(code_key=_CODE_KEY).verify_challenge(challenge, code)
     challenge.pull_events()
     return challenge
 
@@ -116,6 +119,150 @@ class TestDjangoUserRepository:
         updated = repo.get_by_id(domain_user.id)
         assert updated.first_name == "New"
         assert updated.is_verified is True
+
+    def test_suspended_status_survives_round_trip(self):
+        repo = DjangoUserRepository()
+        domain_user = User(
+            id=uuid.uuid4(),
+            email=Email("suspended@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="Suspended",
+            last_name="User",
+            role=UserRole.PLANNER,
+            status=AccountStatus.ACTIVE,
+        )
+        repo.save(domain_user)
+        domain_user.suspend("policy review")
+        repo.save(domain_user)
+
+        retrieved = repo.get_by_id(domain_user.id)
+
+        assert retrieved is not None
+        assert retrieved.status is AccountStatus.SUSPENDED
+        assert retrieved.is_active is False
+        assert retrieved.is_verified is True
+
+    def test_suspended_pending_verification_survives_round_trip(self):
+        repo = DjangoUserRepository()
+        domain_user = User(
+            id=uuid.uuid4(),
+            email=Email("suspended-pending@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="Suspended",
+            last_name="Pending",
+            role=UserRole.PLANNER,
+        )
+        repo.save(domain_user)
+        assert domain_user.status is AccountStatus.PENDING_VERIFICATION
+        domain_user.suspend("spam signup")
+        assert domain_user.status is AccountStatus.SUSPENDED_PENDING_VERIFICATION
+        repo.save(domain_user)
+
+        retrieved = repo.get_by_id(domain_user.id)
+
+        assert retrieved is not None
+        assert retrieved.status is AccountStatus.SUSPENDED_PENDING_VERIFICATION
+        assert retrieved.is_active is False
+        assert retrieved.is_verified is False
+
+    def test_locked_status_survives_round_trip(self):
+        repo = DjangoUserRepository()
+        domain_user = User(
+            id=uuid.uuid4(),
+            email=Email("locked@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="Locked",
+            last_name="User",
+            role=UserRole.PLANNER,
+            status=AccountStatus.ACTIVE,
+        )
+        repo.save(domain_user)
+        domain_user.lock()
+        repo.save(domain_user)
+
+        retrieved = repo.get_by_id(domain_user.id)
+
+        assert retrieved is not None
+        assert retrieved.status is AccountStatus.LOCKED
+        assert retrieved.is_active is False
+
+    def test_locked_pending_verification_survives_round_trip(self):
+        repo = DjangoUserRepository()
+        domain_user = User(
+            id=uuid.uuid4(),
+            email=Email("locked-pending@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="Locked",
+            last_name="Pending",
+            role=UserRole.PLANNER,
+        )
+        repo.save(domain_user)
+        domain_user.lock()
+        repo.save(domain_user)
+
+        retrieved = repo.get_by_id(domain_user.id)
+
+        assert retrieved is not None
+        assert retrieved.status is AccountStatus.LOCKED_PENDING_VERIFICATION
+        assert retrieved.is_active is False
+        assert retrieved.is_verified is False
+
+    def test_legacy_row_without_status_falls_back_to_flags(self):
+        repo = DjangoUserRepository()
+        cases = [
+            ("legacy-active@example.com", True, True, AccountStatus.ACTIVE),
+            ("legacy-pending@example.com", True, False, AccountStatus.PENDING_VERIFICATION),
+            ("legacy-deactivated@example.com", False, True, AccountStatus.DEACTIVATED),
+            (
+                "legacy-deactivated-pending@example.com",
+                False,
+                False,
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+            ),
+        ]
+        for email, is_active, is_verified, expected in cases:
+            django_user = DjangoUser.objects.create(
+                email=email,
+                first_name="Legacy",
+                last_name="Row",
+                role="planner",
+                is_active=is_active,
+                is_verified=is_verified,
+                status="",
+            )
+            assert repo.get_by_id(django_user.id).status is expected
+
+    def test_unrecognized_status_value_falls_back_to_flags(self):
+        repo = DjangoUserRepository()
+        django_user = DjangoUser.objects.create(
+            email="bogus-status@example.com",
+            first_name="Bogus",
+            last_name="Status",
+            role="planner",
+            is_active=True,
+            is_verified=True,
+            status="not-a-real-status",
+        )
+
+        assert repo.get_by_id(django_user.id).status is AccountStatus.ACTIVE
+
+    def test_role_less_row_fails_closed_at_rehydration(self):
+        repo = DjangoUserRepository()
+        django_user = DjangoUser.objects.create(
+            email="no-role@example.com",
+            first_name="No",
+            last_name="Role",
+            role="",
+            is_active=True,
+            is_verified=True,
+        )
+
+        # A user without a valid role is a data-integrity failure; the
+        # rehydrator must fail closed rather than surface a shapeless user
+        # into the auth flow (the role-shape guard lives here, not in the
+        # login use case).
+        with pytest.raises(ValueError, match="no valid role"):
+            repo.get_by_id(django_user.id)
 
     def test_delete(self):
         repo = DjangoUserRepository()

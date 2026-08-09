@@ -211,6 +211,94 @@ class SessionManagementUserThrottle(TokenEndpointThrottle):
         return {"user_id": str(user_id) if user_id else None}
 
 
+class StepUpAccessRateLimited(APIException):
+    status_code = 429
+    default_code = "step_up_access_rate_limited"
+
+    def __init__(self, wait=None, request=None):
+        self.wait = math.ceil(wait) if wait else None
+        super().__init__("Too many re-authentication attempts. Please try again later.")
+        self.detail = api_error_payload(
+            code=self.default_code,
+            message="Too many re-authentication attempts. Please try again later.",
+            request=request,
+        )
+
+
+class StepUpAccessIPThrottle(TokenEndpointThrottle):
+    scope = "step_up_access_ip"
+    env_rate_name = "STEP_UP_ACCESS_IP_RATE"
+    default_rate = "10/min"
+    rate_limited_event = "step_up_access_rate_limited"
+
+    def get_fingerprint(self, request) -> str | None:
+        return rate_limit_hash(get_client_ip(request))
+
+    def get_safe_metadata(self, request) -> dict:
+        return {"client_ip_hash": rate_limit_hash(get_client_ip(request))}
+
+
+class StepUpAccessUserThrottle(TokenEndpointThrottle):
+    scope = "step_up_access_user"
+    env_rate_name = "STEP_UP_ACCESS_USER_RATE"
+    default_rate = "5/hour"
+    rate_limited_event = "step_up_access_rate_limited"
+
+    def get_fingerprint(self, request) -> str | None:
+        user_id = getattr(getattr(request, "user", None), "id", None)
+        if not user_id:
+            return None
+        return rate_limit_hash(str(user_id))
+
+    def get_safe_metadata(self, request) -> dict:
+        user_id = getattr(getattr(request, "user", None), "id", None)
+        return {"user_id": str(user_id) if user_id else None}
+
+
+class PasswordChangeRateLimited(APIException):
+    status_code = 429
+    default_code = "password_change_rate_limited"
+
+    def __init__(self, wait=None, request=None):
+        self.wait = math.ceil(wait) if wait else None
+        super().__init__("Too many password change attempts. Please try again later.")
+        self.detail = api_error_payload(
+            code=self.default_code,
+            message="Too many password change attempts. Please try again later.",
+            request=request,
+        )
+
+
+class PasswordChangeIPThrottle(TokenEndpointThrottle):
+    scope = "password_change_ip"
+    env_rate_name = "PASSWORD_CHANGE_IP_RATE"
+    default_rate = "10/min"
+    rate_limited_event = "password_change_rate_limited"
+
+    def get_fingerprint(self, request) -> str | None:
+        return rate_limit_hash(get_client_ip(request))
+
+    def get_safe_metadata(self, request) -> dict:
+        return {"client_ip_hash": rate_limit_hash(get_client_ip(request))}
+
+
+class PasswordChangeUserThrottle(TokenEndpointThrottle):
+    scope = "password_change_user"
+    env_rate_name = "PASSWORD_CHANGE_USER_RATE"
+    default_rate = "5/hour"
+    rate_limited_event = "password_change_rate_limited"
+
+    def get_fingerprint(self, request) -> str | None:
+        user_id = getattr(getattr(request, "user", None), "id", None)
+        if not user_id:
+            return None
+        return rate_limit_hash(str(user_id))
+
+    def get_safe_metadata(self, request) -> dict:
+        user_id = getattr(getattr(request, "user", None), "id", None)
+        return {"user_id": str(user_id) if user_id else None}
+
+
 def _refresh_token_fingerprint(request) -> str | None:
     token = extract_refresh_token(request)
     if not token:
