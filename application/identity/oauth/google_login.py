@@ -8,7 +8,11 @@ from domain.identity.oauth import (
     OAuthToken,
 )
 from application.identity.authentication import AuthenticationStatus, AuthenticatedSessionIssuer
-from application.identity.errors import OAuthAccountLinkRequiresConfirmation, OAuthRelinkRequiresStepUp
+from application.identity.errors import (
+    EmailVerificationRequiredError,
+    OAuthAccountLinkRequiresConfirmation,
+    OAuthRelinkRequiresStepUp,
+)
 from application.identity.oauth.google_login_command import GoogleLoginCommand
 from application.identity.shared.mappers import session_bootstrap_payload
 from application.identity.shared.ports import (
@@ -165,6 +169,10 @@ class GoogleLoginUseCase:
 
         if decision.status is AuthenticationStatus.MFA_REQUIRED:
             result = GoogleLoginResult(requires_2fa=True, temp_token=decision.temp_token)
+        elif decision.status is AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED:
+            raise EmailVerificationRequiredError(
+                f"Authentication failed: {decision.status.value}"
+            )
         elif decision.status is not AuthenticationStatus.AUTHENTICATED:
             raise ValueError(f"Authentication failed: {decision.status.value}")
         else:

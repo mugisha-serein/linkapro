@@ -13,6 +13,11 @@ from application.identity.shared.ports import SESSION_ID_CLAIM
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email, PasswordHash, PlainPassword
 from domain.identity.mfa import MfaMethod, MfaPolicy, TOTPSecret
+from domain.identity.verification import VerificationCode, VerificationPolicy, VerificationPurpose
+from infrastructure.identity.django_verification_challenge_repository import (
+    DjangoVerificationChallengeRepository,
+    verification_code_hmac_key,
+)
 from infrastructure.identity.django_mfa_challenge_store import DjangoMfaChallengeRepository
 from infrastructure.identity.django_authentication_attempt_repository import DjangoAuthenticationAttemptRepository
 from infrastructure.identity.django_user_repository import DjangoUserRepository
@@ -260,7 +265,11 @@ class TestIdentityViews:
             format="json",
         )
         assert register_response.status_code == 201
-        DjangoUser.objects.filter(email="fresh@example.com").update(is_verified=True)
+        # The repository treats the status column as authoritative, so flipping
+        # only the legacy is_verified flag would leave the account stuck in
+        # pending_verification (login denied as account_inactive). Mirror what
+        # mark_verified() does: update the status alongside the flag.
+        DjangoUser.objects.filter(email="fresh@example.com").update(is_verified=True, status="active")
 
         login_response = self.client.post(
             login_url,
@@ -365,6 +374,62 @@ class TestIdentityViews:
         assert response.data["success"] is False
         assert response.data["code"] == "account_locked"
         assert response.data["message"] == "Account is locked. Please try again later."
+
+    def test_login_unverified_account_returns_email_verification_required(self, caplog):
+        # An unverified account with the CORRECT password surfaces the distinct
+        # code so the login page can route to the verify/resend screen.
+        DjangoUser.objects.create_user(
+            email="unverified-login@example.com",
+            password="StrongPass1!",
+            first_name="Unverified",
+            last_name="Login",
+            role="planner",
+            is_active=True,
+            is_verified=False,
+            status="pending_verification",
+        )
+
+        with caplog.at_level(logging.INFO):
+            response = self.client.post(
+                reverse("login"),
+                {"email": "unverified-login@example.com", "password": "StrongPass1!"},
+                format="json",
+            )
+
+        assert response.status_code == 401
+        assert response.data["success"] is False
+        assert response.data["code"] == "email_verification_required"
+        assert response.data["message"] == "Please verify your email address to sign in."
+        assert any(record.message == "email_verification_required" for record in caplog.records)
+
+    def test_login_unverified_account_wrong_password_is_generic(self, caplog):
+        # Anti-enumeration: without the correct password the unverified state is
+        # never revealed — the response stays a generic credentials failure.
+        DjangoUser.objects.create_user(
+            email="unverified-wrong@example.com",
+            password="StrongPass1!",
+            first_name="Unverified",
+            last_name="Wrong",
+            role="planner",
+            is_active=True,
+            is_verified=False,
+            status="pending_verification",
+        )
+
+        with caplog.at_level(logging.INFO):
+            response = self.client.post(
+                reverse("login"),
+                {"email": "unverified-wrong@example.com", "password": "WrongPass1!"},
+                format="json",
+            )
+
+        assert response.status_code == 401
+        assert response.data["code"] == "invalid_credentials"
+        assert response.data["message"] == "Invalid email or password."
+        assert any(record.message == "password_mismatch" for record in caplog.records)
+        assert not any(
+            record.message == "email_verification_required" for record in caplog.records
+        )
 
     def test_login_suspended_account_returns_generic_invalid_credentials(self):
         DjangoUser.objects.create_user(
@@ -1949,6 +2014,90 @@ class TestIdentityViews:
         assert responses[2].data["data"]["codes"] == ["alpha-code", "bravo-code"]
         assert responses[3].data["data"]["codes"] == ["alpha-code", "bravo-code"]
 
+    def test_email_verification_request_public_by_email_is_generic(self, monkeypatch):
+        requested = []
+
+        class UseCase:
+            def execute(self, *, email):
+                requested.append(str(email))
+
+        monkeypatch.setattr(
+            "interface.identity.views.verification.get_request_email_verification_by_email_use_case",
+            lambda: UseCase(),
+        )
+
+        response = self.client.post(
+            reverse("request-email-verification"),
+            {"email": "public-verify@example.com"},
+            format="json",
+        )
+
+        assert response.status_code == 202
+        assert response.data["success"] is True
+        assert response.data["code"] == "email_verification_requested"
+        assert requested == ["public-verify@example.com"]
+
+    def test_email_verification_request_unknown_email_still_returns_generic(self, monkeypatch):
+        # Anti-enumeration: the public path answers 202 even when no unverified
+        # account owns the address (the use case returns False for unknown or
+        # already-verified addresses, and the view must not leak that).
+        class UseCase:
+            def execute(self, *, email):
+                return False
+
+        monkeypatch.setattr(
+            "interface.identity.views.verification.get_request_email_verification_by_email_use_case",
+            lambda: UseCase(),
+        )
+
+        response = self.client.post(
+            reverse("request-email-verification"),
+            {"email": "nobody@example.com"},
+            format="json",
+        )
+
+        assert response.status_code == 202
+        assert response.data["code"] == "email_verification_requested"
+
+    def test_email_verification_request_anonymous_without_email_returns_400(self):
+        response = self.client.post(reverse("request-email-verification"), {}, format="json")
+
+        assert response.status_code == 400
+        assert response.data["success"] is False
+        assert response.data["code"] == "email_verification_request_failed"
+
+    def test_email_verification_request_invalid_email_format_returns_400(self):
+        response = self.client.post(
+            reverse("request-email-verification"),
+            {"email": "not-an-email"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.data["code"] == "email_verification_request_failed"
+
+    def test_email_verification_request_by_email_handles_sender_configuration_error(self, monkeypatch):
+        # A missing/misconfigured FRONTEND_URL surfaces as ValueError from the
+        # sender; the public request endpoint must degrade to the standard 400
+        # contract instead of a 500.
+        class FailingUseCase:
+            def execute(self, *, email):
+                raise ValueError("FRONTEND_URL is not configured")
+
+        monkeypatch.setattr(
+            "interface.identity.views.verification.get_request_email_verification_by_email_use_case",
+            lambda: FailingUseCase(),
+        )
+
+        response = self.client.post(
+            reverse("request-email-verification"),
+            {"email": "config-error@example.com"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.data["code"] == "email_verification_request_failed"
+
     def test_email_verification_request_is_ip_and_email_throttled(self, monkeypatch, settings):
         cache.clear()
         user = DjangoUser.objects.create_user(
@@ -1994,3 +2143,136 @@ class TestIdentityViews:
 
         assert response.status_code == 429
         assert response.data["code"] == "email_verification_resend_too_soon"
+
+    def _issue_email_verification_token(self, user: DjangoUser) -> str:
+        challenge = VerificationPolicy(code_key=verification_code_hmac_key()).issue_challenge(
+            user_id=user.id,
+            purpose=VerificationPurpose.EMAIL,
+            code=VerificationCode(str(uuid.uuid4())),
+        )
+        DjangoVerificationChallengeRepository().save(challenge)
+        return JWTTokenService().create_email_verification_token(str(user.id), str(challenge.id))
+
+    def test_verify_email_consumes_token_and_allows_login(self):
+        # Regression: new accounts are unverified (PENDING_VERIFICATION) and
+        # cannot log in until the email is verified. The public verify endpoint
+        # is the only way to reach ACTIVE, so a verified account must log in.
+        user = DjangoUser.objects.create_user(
+            email="verify-login@example.com",
+            password="StrongPass1!",
+            first_name="Verify",
+            last_name="Login",
+            role="planner",
+        )
+        token = self._issue_email_verification_token(user)
+
+        response = self.client.post(reverse("verify-email"), {"token": token}, format="json")
+
+        assert response.status_code == 200
+        assert response.data["success"] is True
+        assert response.data["code"] == "email_verified"
+        user.refresh_from_db()
+        assert user.is_verified is True
+        assert user.status == "active"
+
+        login_response = self.client.post(
+            reverse("login"),
+            {"email": "verify-login@example.com", "password": "StrongPass1!"},
+            format="json",
+        )
+        assert login_response.status_code == 200
+        assert login_response.data["code"] == "login_completed"
+
+    def test_verify_email_get_query_param_completes_verification(self):
+        user = DjangoUser.objects.create_user(
+            email="verify-get@example.com",
+            password="StrongPass1!",
+            first_name="Verify",
+            last_name="Get",
+            role="planner",
+        )
+        token = self._issue_email_verification_token(user)
+
+        response = self.client.get(reverse("verify-email"), {"token": token})
+
+        assert response.status_code == 200
+        assert response.data["code"] == "email_verified"
+        user.refresh_from_db()
+        assert user.is_verified is True
+
+    def test_verify_email_invalid_token_returns_controlled_error(self):
+        response = self.client.post(
+            reverse("verify-email"),
+            {"token": "not-a-valid-token"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.data["success"] is False
+        assert response.data["code"] == "email_verification_invalid"
+
+    def test_verify_email_missing_token_returns_controlled_error(self):
+        response = self.client.post(reverse("verify-email"), {}, format="json")
+
+        assert response.status_code == 400
+        assert response.data["code"] == "email_verification_invalid"
+
+    def test_register_dispatches_email_verification(self, monkeypatch):
+        requested = []
+
+        class UseCase:
+            def execute(self, *, user_id):
+                requested.append(user_id)
+
+        monkeypatch.setattr(
+            "interface.identity.views.auth.get_request_email_verification_use_case",
+            lambda: UseCase(),
+        )
+
+        response = self.client.post(
+            reverse("register"),
+            {
+                "email": "verify-dispatch@example.com",
+                "password": "StrongPass1!",
+                "first_name": "Verify",
+                "last_name": "Dispatch",
+                "role": "planner",
+            },
+            format="json",
+        )
+
+        assert response.status_code == 201
+        assert response.data["success"] is True
+        assert response.data["data"]["user"]["email_verification_sent"] is True
+        assert len(requested) == 1
+        user = DjangoUser.objects.get(email="verify-dispatch@example.com")
+        assert requested[0] == user.id
+
+    def test_register_verification_email_failure_keeps_registration(self, monkeypatch, caplog):
+        class FailingUseCase:
+            def execute(self, *, user_id):
+                raise RuntimeError("sender down")
+
+        monkeypatch.setattr(
+            "interface.identity.views.auth.get_request_email_verification_use_case",
+            lambda: FailingUseCase(),
+        )
+        caplog.set_level(logging.ERROR, logger="interface.identity.views.auth")
+
+        response = self.client.post(
+            reverse("register"),
+            {
+                "email": "verify-fail@example.com",
+                "password": "StrongPass1!",
+                "first_name": "Verify",
+                "last_name": "Fail",
+                "role": "planner",
+            },
+            format="json",
+        )
+
+        assert response.status_code == 201
+        assert response.data["success"] is True
+        assert response.data["data"]["user"]["email_verification_sent"] is False
+        assert DjangoUser.objects.filter(email="verify-fail@example.com").exists()
+        assert any(record.message == "registration_verification_email_failed" for record in caplog.records)
