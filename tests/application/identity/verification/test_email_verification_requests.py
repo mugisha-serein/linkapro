@@ -4,7 +4,9 @@ from unittest.mock import Mock
 
 import pytest
 
+from application.identity.errors import UserNotFoundError
 from application.identity.verification import (
+    RequestEmailVerificationByEmailUseCase,
     RequestEmailVerificationUseCase,
     ResendEmailVerificationUseCase,
 )
@@ -34,6 +36,77 @@ def _user() -> User:
         is_active=True,
         is_verified=False,
     )
+
+
+def test_request_email_verification_by_email_dispatches_for_unverified_account():
+    user = _user()
+    account_repository = Mock()
+    account_repository.get_by_email.return_value = user
+    requester = Mock()
+
+    dispatched = RequestEmailVerificationByEmailUseCase(
+        account_repository=account_repository,
+        request_verification=requester,
+    ).execute(email=Email("verify@example.com"))
+
+    assert dispatched is True
+    requester.execute.assert_called_once_with(user_id=user.id)
+
+
+def test_request_email_verification_by_email_skips_verified_account():
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("verify@example.com"),
+        password_hash=PasswordHash("hash"),
+        first_name="Verify",
+        last_name="User",
+        role=UserRole.PLANNER,
+        is_active=True,
+        is_verified=True,
+    )
+    account_repository = Mock()
+    account_repository.get_by_email.return_value = user
+    requester = Mock()
+
+    dispatched = RequestEmailVerificationByEmailUseCase(
+        account_repository=account_repository,
+        request_verification=requester,
+    ).execute(email=Email("verify@example.com"))
+
+    assert dispatched is False
+    requester.execute.assert_not_called()
+
+
+def test_request_email_verification_by_email_handles_account_deleted_race():
+    # The account vanished between the address lookup and the dispatch: treat
+    # it like an unknown address (False) instead of surfacing a 500.
+    user = _user()
+    account_repository = Mock()
+    account_repository.get_by_email.return_value = user
+    requester = Mock()
+    requester.execute.side_effect = UserNotFoundError("User not found")
+
+    dispatched = RequestEmailVerificationByEmailUseCase(
+        account_repository=account_repository,
+        request_verification=requester,
+    ).execute(email=Email("verify@example.com"))
+
+    assert dispatched is False
+    requester.execute.assert_called_once_with(user_id=user.id)
+
+
+def test_request_email_verification_by_email_skips_unknown_address():
+    account_repository = Mock()
+    account_repository.get_by_email.return_value = None
+    requester = Mock()
+
+    dispatched = RequestEmailVerificationByEmailUseCase(
+        account_repository=account_repository,
+        request_verification=requester,
+    ).execute(email=Email("unknown@example.com"))
+
+    assert dispatched is False
+    requester.execute.assert_not_called()
 
 
 def test_request_email_verification_persists_challenge_and_sends_signed_token():

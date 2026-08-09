@@ -15,6 +15,7 @@ class AuthenticationStatus(str, Enum):
     USER_NOT_FOUND = "user_not_found"
     PASSWORD_MISMATCH = "password_mismatch"
     INACTIVE = "inactive"
+    EMAIL_VERIFICATION_REQUIRED = "email_verification_required"
     SOCIAL_LOGIN_ONLY = "social_login_only"
     INVALID_TEMP_TOKEN = "invalid_temp_token"
     INVALID_MFA_CODE = "invalid_mfa_code"

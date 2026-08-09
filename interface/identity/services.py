@@ -53,6 +53,7 @@ from application.identity.mfa import (
 from application.identity.credentials import ChangePasswordUseCase, SetupPasswordUseCase
 from application.identity.verification import (
     RequestEmailVerificationUseCase,
+    RequestEmailVerificationByEmailUseCase,
     ResendEmailVerificationUseCase,
     VerifyEmailUseCase,
 )
@@ -387,6 +388,13 @@ def get_request_email_verification_use_case() -> RequestEmailVerificationUseCase
         email_verification_sender=DjangoEmailVerificationSender(),
         event_outbox=DjangoIdentityEventOutboxDispatcher(),
         code_hmac_key=verification_code_hmac_key(),
+    )
+
+
+def get_request_email_verification_by_email_use_case() -> RequestEmailVerificationByEmailUseCase:
+    return RequestEmailVerificationByEmailUseCase(
+        account_repository=DjangoUserRepository(),
+        request_verification=get_request_email_verification_use_case(),
     )
 
 

@@ -165,7 +165,6 @@ def test_login_with_password_locked_account_returns_locked():
     [
         AccountStatus.SUSPENDED,
         AccountStatus.SUSPENDED_PENDING_VERIFICATION,
-        AccountStatus.PENDING_VERIFICATION,
         AccountStatus.DEACTIVATED,
     ],
 )
@@ -193,6 +192,65 @@ def test_login_with_password_ineligible_account_returns_inactive(status):
 
     assert decision.status is AuthenticationStatus.INACTIVE
     password_hasher.verify.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
+def test_login_with_password_unverified_account_returns_email_verification_required():
+    # The unverified signal is only revealed after the password is confirmed;
+    # the password is still verified so a wrong password stays generic.
+    account_repository = Mock()
+    password_hasher = Mock()
+    password_hasher.verify.return_value = True
+    event_outbox = Mock()
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("unverified@example.com"),
+        password_hash=PasswordHash("hashed"),
+        first_name="Unverified",
+        last_name="User",
+        role=UserRole.PLANNER,
+        status=AccountStatus.PENDING_VERIFICATION,
+    )
+    account_repository.get_by_email.return_value = user
+
+    decision = _use_case(account_repository, password_hasher, event_outbox).execute(
+        LoginUserCommand(
+            email=user.email,
+            plain_password=PlainPassword("StrongPass1!"),
+        )
+    )
+
+    assert decision.status is AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED
+    password_hasher.verify.assert_called_once()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
+def test_login_with_password_wrong_password_on_unverified_account_is_generic():
+    account_repository = Mock()
+    password_hasher = Mock()
+    password_hasher.verify.return_value = False
+    event_outbox = Mock()
+    user = User(
+        id=uuid.uuid4(),
+        email=Email("unverified@example.com"),
+        password_hash=PasswordHash("hashed"),
+        first_name="Unverified",
+        last_name="User",
+        role=UserRole.PLANNER,
+        status=AccountStatus.PENDING_VERIFICATION,
+    )
+    account_repository.get_by_email.return_value = user
+
+    decision = _use_case(account_repository, password_hasher, event_outbox).execute(
+        LoginUserCommand(
+            email=user.email,
+            plain_password=PlainPassword("WrongPass1!"),
+        )
+    )
+
+    assert decision.status is AuthenticationStatus.PASSWORD_MISMATCH
     account_repository.save.assert_not_called()
     event_outbox.dispatch.assert_not_called()
 

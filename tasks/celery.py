@@ -64,6 +64,7 @@ app.conf.update(
         "tasks.notifications",
         "tasks.payment_domain_events",
         "tasks.vendor_domain_events",
+        "tasks.verification_tasks",
         "payments.tasks",
     )
 )

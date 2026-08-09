@@ -409,6 +409,17 @@ CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES = _positive_int_env(
 CELERY_BEAT_MARKETPLACE_RECONCILE_HOUR = _non_negative_int_env(
     "CELERY_BEAT_MARKETPLACE_RECONCILE_HOUR", "3"
 )
+CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES = _positive_int_env(
+    "CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES", "60"
+)
+
+# Safety-net email reminders for accounts that registered but never verified.
+# VERIFICATION_EMAIL_GRACE_MINUTES skips accounts that registered so recently
+# that the registration-time email may still be in flight, and
+# VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS bounds how often the reminder task
+# may email the same address again.
+VERIFICATION_EMAIL_GRACE_MINUTES = _positive_int_env("VERIFICATION_EMAIL_GRACE_MINUTES", "30")
+VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS = _positive_int_env("VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS", "24")
 
 CELERY_BEAT_SCHEDULE = {
     "expire-stale-payments": {
@@ -422,6 +433,10 @@ CELERY_BEAT_SCHEDULE = {
     "reconcile-marketplace-projection": {
         "task": "tasks.marketplace_sync.reconcile_marketplace_projection_task",
         "schedule": crontab(hour=CELERY_BEAT_MARKETPLACE_RECONCILE_HOUR, minute=0),
+    },
+    "send-missed-verification-emails": {
+        "task": "tasks.verification_tasks.send_missed_verification_emails_task",
+        "schedule": crontab(minute=f"*/{CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES}"),
     },
 }
 
