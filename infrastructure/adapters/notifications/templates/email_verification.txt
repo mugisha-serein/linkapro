@@ -1,5 +1,9 @@
 Subject: Verify your email
 
-Use this verification token to confirm your Linkapro email address:
+Use this link to confirm your Linkapro email address:
 
-{{ token }}
+{{ verify_url }}
+
+This link expires in {{ expiration }}.
+
+If you did not create a Linkapro account, you can safely ignore this email.

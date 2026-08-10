@@ -1,3 +1,5 @@
+import uuid
+
 from rest_framework import status
 from rest_framework.views import APIView
 
@@ -8,12 +10,14 @@ from interface.common.permissions import IsAdmin
 from interface.identity.services import (
     get_assign_role_use_case,
     get_reactivate_account_use_case,
+    get_restore_account_use_case,
     get_suspend_account_use_case,
     get_unlock_account_use_case,
 )
 from interface.identity.shared.serializers import (
     AssignRoleSerializer,
     ReactivateAccountSerializer,
+    RestoreAccountSerializer,
     SuspendAccountSerializer,
     UnlockAccountSerializer,
 )
@@ -61,7 +65,10 @@ class AssignRoleView(APIView):
             return _admin_validation_error(serializer, request)
         try:
             get_assign_role_use_case().execute(
-                serializer.to_command(actor_id=request.user.id, target_user_id=user_id)
+                serializer.to_command(
+                    actor_id=request.user.id,
+                    target_user_id=uuid.UUID(str(user_id)),
+                )
             )
         except Exception as exc:
             return _admin_error(exc, request)
@@ -82,7 +89,10 @@ class SuspendAccountView(APIView):
             return _admin_validation_error(serializer, request)
         try:
             get_suspend_account_use_case().execute(
-                serializer.to_command(actor_id=request.user.id, target_user_id=user_id)
+                serializer.to_command(
+                    actor_id=request.user.id,
+                    target_user_id=uuid.UUID(str(user_id)),
+                )
             )
         except Exception as exc:
             return _admin_error(exc, request)
@@ -103,7 +113,10 @@ class ReactivateAccountView(APIView):
             return _admin_validation_error(serializer, request)
         try:
             get_reactivate_account_use_case().execute(
-                serializer.to_command(actor_id=request.user.id, target_user_id=user_id)
+                serializer.to_command(
+                    actor_id=request.user.id,
+                    target_user_id=uuid.UUID(str(user_id)),
+                )
             )
         except Exception as exc:
             return _admin_error(exc, request)
@@ -124,13 +137,40 @@ class UnlockAccountView(APIView):
             return _admin_validation_error(serializer, request)
         try:
             get_unlock_account_use_case().execute(
-                serializer.to_command(actor_id=request.user.id, target_user_id=user_id)
+                serializer.to_command(
+                    actor_id=request.user.id,
+                    target_user_id=uuid.UUID(str(user_id)),
+                )
             )
         except Exception as exc:
             return _admin_error(exc, request)
         return api_success(
             code="account_unlocked",
             message="Account unlocked.",
+            data={},
+            request=request,
+        )
+
+
+class RestoreAccountView(APIView):
+    permission_classes = [IsAdmin]
+
+    def post(self, request, user_id):
+        serializer = RestoreAccountSerializer(data=request.data)
+        if not serializer.is_valid():
+            return _admin_validation_error(serializer, request)
+        try:
+            get_restore_account_use_case().execute(
+                serializer.to_command(
+                    actor_id=request.user.id,
+                    target_user_id=uuid.UUID(str(user_id)),
+                )
+            )
+        except Exception as exc:
+            return _admin_error(exc, request)
+        return api_success(
+            code="account_restored",
+            message="Account restored.",
             data={},
             request=request,
         )

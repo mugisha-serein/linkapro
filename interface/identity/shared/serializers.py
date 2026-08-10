@@ -5,6 +5,7 @@ from application.identity.account.register_account_command import RegisterUserCo
 from application.identity.authentication.login_with_password_command import LoginUserCommand
 from application.identity.authorization.assign_role_command import AssignRoleCommand
 from application.identity.authorization.reactivate_account_command import ReactivateAccountCommand
+from application.identity.authorization.restore_account_command import RestoreAccountCommand
 from application.identity.authorization.suspend_account_command import SuspendAccountCommand
 from application.identity.authorization.unlock_account_command import UnlockAccountCommand
 from application.identity.credentials.change_password_command import ChangePasswordCommand
@@ -21,10 +22,10 @@ from domain.identity.shared.security_reason import InvalidSecurityReasonError, S
 from domain.identity.verification import VerificationCode
 
 
-def validate_plain_password(value):
+def validate_plain_password(value, *, email=None):
     try:
         plain_password = PlainPassword(value)
-        PasswordPolicy.validate(plain_password)
+        PasswordPolicy.validate(plain_password, email=email)
         validate_password(value)
     except DjangoValidationError as e:
         raise serializers.ValidationError(list(e.messages))
@@ -48,7 +49,11 @@ class RegisterSerializer(serializers.Serializer):
         return value
 
     def validate_password(self, value):
-        return validate_plain_password(value)
+        # Registration is the one serializer that knows the email at the point
+        # of password validation, so pass it through for the account-email
+        # similarity check (other flows run PasswordPolicy with the user's
+        # email in their use cases).
+        return validate_plain_password(value, email=self.initial_data.get("email"))
 
     def to_command(self) -> RegisterUserCommand:
         return RegisterUserCommand(
@@ -155,6 +160,32 @@ class UnlockAccountSerializer(OptionalReasonSerializer):
         )
 
 
+class RestoreAccountSerializer(OptionalReasonSerializer):
+    def to_command(self, *, actor_id, target_user_id) -> RestoreAccountCommand:
+        return RestoreAccountCommand(
+            actor_id=actor_id,
+            target_user_id=target_user_id,
+            reason=self.validated_data.get("reason"),
+        )
+
+
+class StepUpAccessSerializer(serializers.Serializer):
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+
+class ConfirmOAuthLinkSerializer(serializers.Serializer):
+    grant = serializers.CharField(required=False, write_only=True)
+    password = serializers.CharField(write_only=True, trim_whitespace=False)
+
+    def to_command(self):
+        from application.identity.oauth.confirm_oauth_link import ConfirmOAuthLinkCommand
+
+        return ConfirmOAuthLinkCommand(
+            grant=self.validated_data.get("grant") or "",
+            password=PlainPassword(self.validated_data["password"]),
+        )
+
+
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(write_only=True, trim_whitespace=False)
     new_password = serializers.CharField(write_only=True, min_length=8)
@@ -173,16 +204,18 @@ class ChangePasswordSerializer(serializers.Serializer):
 class RecoveryCodesSerializer(serializers.Serializer):
     count = serializers.IntegerField(required=False, min_value=1, max_value=20, default=10)
 
-    def to_generate_command(self, *, user_id) -> GenerateRecoveryCodesCommand:
+    def to_generate_command(self, *, user_id, step_up_verified: bool = False) -> GenerateRecoveryCodesCommand:
         return GenerateRecoveryCodesCommand(
             user_id=user_id,
             count=self.validated_data["count"],
+            step_up_verified=step_up_verified,
         )
 
-    def to_regenerate_command(self, *, user_id) -> RegenerateRecoveryCodesCommand:
+    def to_regenerate_command(self, *, user_id, step_up_verified: bool = False) -> RegenerateRecoveryCodesCommand:
         return RegenerateRecoveryCodesCommand(
             user_id=user_id,
             count=self.validated_data["count"],
+            step_up_verified=step_up_verified,
         )
 
 

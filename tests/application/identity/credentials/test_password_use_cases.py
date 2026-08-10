@@ -135,6 +135,44 @@ def test_change_password_rejects_wrong_current_password():
     event_outbox.dispatch.assert_not_called()
 
 
+def test_change_password_runs_dummy_verify_for_passwordless_account():
+    # A password-less account (e.g. Google-only signup) must not short-circuit
+    # the current-password check faster than a real verification, or the
+    # response timing would leak whether the account has a password at all.
+    user = _user(password_hash=None)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    event_outbox = Mock()
+    hasher = FakeHasher()
+    dummy_calls = []
+    original = hasher.verify_against_dummy
+
+    def _recording_dummy(password):
+        dummy_calls.append(password)
+        return original(password)
+
+    hasher.verify_against_dummy = _recording_dummy
+
+    with pytest.raises(InvalidCredentialsError, match="Invalid credentials"):
+        ChangePasswordUseCase(
+            account_repository=account_repository,
+            password_hasher=hasher,
+            event_outbox=event_outbox,
+            revoke_all_sessions_use_case=FakeRevokeAllSessionsUseCase(),
+            unit_of_work=RecordingUnitOfWork(),
+        ).execute(
+            ChangePasswordCommand(
+                user_id=user.id,
+                current_password=PlainPassword("CurrentPass1!"),
+                new_password=PlainPassword("NextValidPass1!"),
+            )
+        )
+
+    assert dummy_calls == [PlainPassword("CurrentPass1!")]
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
 def test_change_password_rejects_weak_new_password_before_hashing():
     user = _user()
     account_repository = Mock()
@@ -185,6 +223,58 @@ def test_setup_password_rejects_recently_used_password():
     event_outbox.dispatch.assert_not_called()
 
 
+def test_change_password_rejects_password_containing_account_email_local_part():
+    user = _user()
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    event_outbox = Mock()
+
+    with pytest.raises(WeakPasswordError, match="email"):
+        ChangePasswordUseCase(
+            account_repository=account_repository,
+            password_hasher=FakeHasher(),
+            event_outbox=event_outbox,
+            revoke_all_sessions_use_case=FakeRevokeAllSessionsUseCase(),
+            unit_of_work=RecordingUnitOfWork(),
+        ).execute(
+            ChangePasswordCommand(
+                user_id=user.id,
+                current_password=PlainPassword("CurrentPass1!"),
+                # "user" (the email local part) appears inside this password.
+                new_password=PlainPassword("User2024!"),
+            )
+        )
+
+    account_repository.get_password_history.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
+def test_setup_password_rejects_common_password():
+    user = _user(password_hash=None)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    event_outbox = Mock()
+
+    with pytest.raises(WeakPasswordError, match="common"):
+        SetupPasswordUseCase(
+            account_repository=account_repository,
+            password_hasher=FakeHasher(),
+            event_outbox=event_outbox,
+            revoke_all_sessions_use_case=FakeRevokeAllSessionsUseCase(),
+            unit_of_work=RecordingUnitOfWork(),
+        ).execute(
+            SetupPasswordCommand(
+                user_id=user.id,
+                plain_password=PlainPassword("Password123!"),
+            )
+        )
+
+    account_repository.get_password_history.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+
+
 def test_setup_password_persists_and_returns_user_dto():
     user = _user(password_hash=None)
     account_repository = Mock()
@@ -228,6 +318,7 @@ def test_change_password_rolls_back_unit_of_work_when_event_dispatch_fails():
     account_repository.save.side_effect = lambda saved_user: saved_user
     event_outbox = Mock()
     event_outbox.dispatch.side_effect = RuntimeError("outbox unavailable")
+    revoke_all_sessions_use_case = FakeRevokeAllSessionsUseCase()
     unit_of_work = RecordingUnitOfWork()
 
     with pytest.raises(RuntimeError, match="outbox unavailable"):
@@ -235,7 +326,7 @@ def test_change_password_rolls_back_unit_of_work_when_event_dispatch_fails():
             account_repository=account_repository,
             password_hasher=FakeHasher(),
             event_outbox=event_outbox,
-            revoke_all_sessions_use_case=FakeRevokeAllSessionsUseCase(),
+            revoke_all_sessions_use_case=revoke_all_sessions_use_case,
             unit_of_work=unit_of_work,
         ).execute(
             ChangePasswordCommand(
@@ -248,9 +339,12 @@ def test_change_password_rolls_back_unit_of_work_when_event_dispatch_fails():
     assert unit_of_work.entered is True
     assert unit_of_work.committed is False
     assert unit_of_work.rolled_back is True
+    # Revocation is a post-commit side effect: a failed transaction must not
+    # have blacklisted any token families (Redis writes can't roll back).
+    assert revoke_all_sessions_use_case.calls == []
 
 
-def test_setup_password_rolls_back_unit_of_work_when_session_revocation_fails():
+def test_setup_password_commits_before_session_revocation_failure_propagates():
     user = _user(password_hash=None)
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
@@ -274,6 +368,11 @@ def test_setup_password_rolls_back_unit_of_work_when_session_revocation_fails():
             )
         )
 
+    # Revocation runs AFTER the DB commit (it cannot be rolled back), so the
+    # password change itself is durable even though the post-commit side
+    # effect raised. The auth_token_version rotation committed with the
+    # password remains the invalidation backstop.
     assert unit_of_work.entered is True
-    assert unit_of_work.committed is False
-    assert unit_of_work.rolled_back is True
+    assert unit_of_work.committed is True
+    assert unit_of_work.rolled_back is False
+    assert user.password_hash == PasswordHash("hash:SetupValidPass1!")

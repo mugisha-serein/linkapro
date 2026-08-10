@@ -14,6 +14,8 @@ from application.identity.mfa import (
 from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
 from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
 from application.identity.mfa.disable_mfa_command import DisableMfaCommand
+from application.identity.authorization import SuspendAccountUseCase
+from application.identity.authorization.suspend_account_command import SuspendAccountCommand
 from application.identity.recovery.reset_password import ResetPasswordCommandHandler
 from application.identity.recovery.reset_password_command import (
     PasswordResetTokenInput,
@@ -23,6 +25,7 @@ from application.identity.recovery.reset_password_command import (
 from application.identity.sessions import RevokeAllSessionsUseCase
 from domain.identity.credentials import PlainPassword
 from domain.identity.mfa import TOTPSecret
+from domain.identity.shared.security_reason import SecurityReason
 from domain.identity.verification import VerificationCode
 from interface.identity.models import IdentitySession, PasswordHistoryEntry, PasswordResetToken, User
 from infrastructure.identity.clock import SystemClock
@@ -42,14 +45,6 @@ from infrastructure.identity.shared.security_primitives import DjangoPasswordHas
 pytestmark = pytest.mark.django_db(transaction=True)
 
 
-class _KeyProvider:
-    def wrap_dek(self, dek: bytes) -> bytes:
-        return dek
-
-    def unwrap_dek(self, encrypted_dek: bytes) -> bytes:
-        return encrypted_dek
-
-
 class FailingEventOutbox:
     def dispatch(self, event) -> None:
         raise RuntimeError("outbox unavailable")
@@ -61,6 +56,18 @@ class RecordingTokenFamilyRepository:
 
     def blacklist_family(self, family_id: str) -> None:
         self.blacklisted.append(family_id)
+
+
+class _KeyProvider:
+    """Stateless stand-in for the Vault-backed envelope key provider."""
+
+    _PREFIX = b"wrapped:"
+
+    def wrap_dek(self, dek):
+        return self._PREFIX + dek
+
+    def unwrap_dek(self, wrapped):
+        return wrapped[len(self._PREFIX):]
 
 
 def _repo() -> DjangoUserRepository:
@@ -192,13 +199,45 @@ def test_disable_mfa_rolls_back_secret_flag_and_account_version_on_failure():
             event_outbox=FailingEventOutbox(),
             clock=SystemClock(),
             unit_of_work=DjangoIdentityUnitOfWork(),
-        ).execute(DisableMfaCommand(user_id=user.id))
+        ).execute(DisableMfaCommand(user_id=user.id, step_up_verified=True))
 
     user.refresh_from_db()
     assert user.totp_secret == original_secret
     assert user.two_factor_enabled is True
     assert user.auth_token_version == 0
     assert _repo().get_totp_secret(user.id).reveal_for_totp_verification() == "JBSWY3DPEHPK3PXP"
+
+
+def test_suspend_account_rolls_back_hash_status_version_sessions_and_outbox_on_failure():
+    actor = _user(email="admin-suspend@example.com")
+    actor.role = "admin"
+    actor.save(update_fields=["role"])
+    user = _user(email="suspend-rollback@example.com")
+    session = _active_session(user)
+    original_status = user.status
+    token_families = RecordingTokenFamilyRepository()
+
+    with pytest.raises(RuntimeError, match="outbox unavailable"):
+        SuspendAccountUseCase(
+            account_repository=_repo(),
+            event_outbox=FailingEventOutbox(),
+            clock=SystemClock(),
+            unit_of_work=DjangoIdentityUnitOfWork(),
+            revoke_all_sessions_use_case=_revoke_all_sessions_use_case(token_families),
+        ).execute(
+            SuspendAccountCommand(
+                actor_id=actor.id,
+                target_user_id=user.id,
+                reason=SecurityReason("terms violation"),
+            )
+        )
+
+    user.refresh_from_db()
+    session.refresh_from_db()
+    assert user.status == original_status
+    assert user.auth_token_version == 0
+    assert session.revoked_at is None
+    assert token_families.blacklisted == []
 
 
 @override_settings(PASSWORD_RESET_HASH_KEY="password-reset-test-key")

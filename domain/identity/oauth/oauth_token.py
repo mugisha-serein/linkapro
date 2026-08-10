@@ -28,6 +28,10 @@ class OAuthToken:
     refresh_token: Optional[OAuthRefreshToken] = field(repr=False)
     expires_at: datetime
     created_at: datetime = field(default_factory=_system_clock.now)
+    # When the token was last linked (or relinked) to its current account.
+    # ``None`` for tokens created before this field existed or never relinked
+    # through ``link_to()``.
+    linked_at: Optional[datetime] = None
 
     def __post_init__(self) -> None:
         if not self.provider_user_id.strip():
@@ -37,6 +41,7 @@ class OAuthToken:
         if isinstance(self.refresh_token, str):
             self.refresh_token = OAuthRefreshToken(self.refresh_token)
         self._validate_expires_at(self.expires_at)
+        self._validate_tz_aware(self.linked_at, "OAuth token link time")
 
     def update_tokens(
         self,
@@ -71,14 +76,19 @@ class OAuthToken:
             or not policy.provider_identity_owned_by_another_account
         ):
             raise ValueError("OAuth identity reassignment is not authorized")
-        if occurred_at is not None and (occurred_at.tzinfo is None or occurred_at.utcoffset() is None):
-            raise ValueError("OAuth identity relink time must be timezone-aware")
+        self._validate_tz_aware(occurred_at, "OAuth identity relink time")
         self.user_id = account_id
+        self.linked_at = _now_or_system(occurred_at)
 
     @staticmethod
     def _validate_expires_at(expires_at: datetime) -> None:
         if expires_at.tzinfo is None or expires_at.utcoffset() is None:
             raise ValueError("OAuth token expiry must be timezone-aware")
+
+    @staticmethod
+    def _validate_tz_aware(value: datetime | None, field_label: str) -> None:
+        if value is not None and (value.tzinfo is None or value.utcoffset() is None):
+            raise ValueError(f"{field_label} must be timezone-aware")
 
     def is_expired(self, now: datetime | None = None) -> bool:
         return _now_or_system(now) >= self.expires_at

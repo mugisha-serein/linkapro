@@ -9,7 +9,7 @@ from application.identity.shared.ports import (
     IdentityUnitOfWork,
     PasswordHasher,
 )
-from domain.identity.credentials import PasswordHash, PasswordPolicy
+from domain.identity.credentials import PasswordChangePolicy, PasswordHash, PasswordPolicy
 
 
 class ChangePasswordUseCase:
@@ -36,26 +36,40 @@ class ChangePasswordUseCase:
             cmd.current_password,
             user.password_hash,
         ):
+            # Keep timing consistent for password-less accounts: a missing
+            # hash must not short-circuit faster than a real verification
+            # (same defense as step_up_access / confirm_oauth_link).
+            if not user.password_hash:
+                self.password_hasher.verify_against_dummy(cmd.current_password)
             raise InvalidCredentialsError("Invalid credentials")
 
-        PasswordPolicy.validate(cmd.new_password)
+        PasswordPolicy.validate(cmd.new_password, email=str(user.email))
         password_history = self.account_repository.get_password_history(user.id)
         new_password_hash = PasswordHash(self.password_hasher.hash(cmd.new_password))
         with self.unit_of_work as unit_of_work:
             user.change_password(
                 new_password_hash,
-                plain_password=cmd.new_password,
-                password_history=password_history,
-                password_verifier=self.password_hasher.verify,
+                policy=PasswordChangePolicy(
+                    history=password_history,
+                    candidate=cmd.new_password,
+                    verifier=self.password_hasher.verify,
+                ),
             )
             self.account_repository.save(user)
-            self.revoke_all_sessions_use_case.execute(
-                user_id=user.id,
-                reason="password_changed",
-            )
             for event in user.pull_events():
                 self.event_outbox.dispatch(event)
             unit_of_work.commit()
+        # Session revocation is a post-commit side effect: it writes Redis
+        # token-family blacklists that cannot roll back with the database.
+        # Running it only after a successful commit means a failed password
+        # change never strands live tokens (rollback leaves no persistent
+        # blacklists), and the auth_token_version rotation committed with the
+        # password is the authoritative invalidation backstop if revocation
+        # itself fails afterwards.
+        self.revoke_all_sessions_use_case.execute(
+            user_id=user.id,
+            reason="password_changed",
+        )
 
 
 __all__ = ["ChangePasswordUseCase"]

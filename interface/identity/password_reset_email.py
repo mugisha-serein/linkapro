@@ -6,6 +6,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 
+from application.identity.recovery import NO_ACTIVE_ACCOUNT_REASON
 from interface.identity.models import PasswordResetEmailDelivery, User
 from infrastructure.identity.jwt_token_service import JWTTokenService
 from infrastructure.adapters.notifications.resend_email_sender import ResendEmailSender
@@ -15,8 +16,26 @@ logger = logging.getLogger(__name__)
 GENERIC_FORGOT_PASSWORD_DETAIL = "If an account exists for that email, password reset instructions have been sent."
 
 
-def request_password_reset_email(email: str) -> bool:
-    normalized_email = email.strip().lower()
+def request_password_reset_email(user_id) -> bool:
+    # Delivery adapter: the app-layer use case has already decided the account
+    # exists and is active; we re-resolve here so we hold the Django user for
+    # the delivery record and token. The is_active filter stays as a defensive
+    # check for the race where the account is deactivated between the decision
+    # and this delivery attempt.
+    user = User.objects.filter(id=user_id, is_active=True).first()
+    if not user:
+        # Same skip-reason value as the view's decision-path telemetry so
+        # monitoring sees one coherent reason string for the logical event.
+        logger.info(
+            "forgot_password_email_skipped",
+            extra={
+                "reason": NO_ACTIVE_ACCOUNT_REASON,
+                "provider": _email_provider(),
+            },
+        )
+        return False
+
+    normalized_email = user.email.strip().lower()
     email_domain = _email_domain(normalized_email)
     masked_email = _mask_email(normalized_email)
     provider = _email_provider()
@@ -24,20 +43,6 @@ def request_password_reset_email(email: str) -> bool:
         "forgot_password_requested",
         extra={"email_domain": email_domain, "masked_email": masked_email, "provider": provider},
     )
-
-    user = User.objects.filter(email=normalized_email, is_active=True).first()
-
-    if not user:
-        logger.info(
-            "forgot_password_email_skipped",
-            extra={
-                "email_domain": email_domain,
-                "masked_email": masked_email,
-                "provider": provider,
-                "reason": "no_active_user",
-            },
-        )
-        return False
 
     delivery = PasswordResetEmailDelivery.objects.create(
         user=user,

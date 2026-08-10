@@ -5,9 +5,14 @@ import pytest
 
 from domain.identity.account import AccountStatus, AccountSuspended, AccountTemporarilyLocked, User, UserRole
 from domain.identity.authentication import (
+    AccountEmailUnverified,
     AccountLockoutPolicy,
     AuthenticationNotAllowed,
     FailedAttemptCounter,
+    REASON_EMAIL_UNVERIFIED,
+    REASON_INACTIVE,
+    REASON_LOCKED,
+    REASON_SUSPENDED,
     ensure_authentication_allowed,
     evaluate_authentication_eligibility,
 )
@@ -29,20 +34,23 @@ def _user(*, status: AccountStatus, two_factor_enabled: bool = False) -> User:
 
 
 @pytest.mark.parametrize(
-    "status",
+    "status,reason",
     [
-        AccountStatus.PENDING_VERIFICATION,
-        AccountStatus.DEACTIVATED,
-        AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
-        AccountStatus.SUSPENDED,
-        AccountStatus.LOCKED,
+        (AccountStatus.PENDING_VERIFICATION, REASON_EMAIL_UNVERIFIED),
+        (AccountStatus.DEACTIVATED, REASON_INACTIVE),
+        (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, REASON_INACTIVE),
+        (AccountStatus.SUSPENDED, REASON_SUSPENDED),
+        (AccountStatus.SUSPENDED_PENDING_VERIFICATION, REASON_SUSPENDED),
+        (AccountStatus.LOCKED, REASON_LOCKED),
+        (AccountStatus.LOCKED_PENDING_VERIFICATION, REASON_LOCKED),
     ],
 )
-def test_ineligible_account_statuses_cannot_authenticate(status):
+def test_ineligible_account_statuses_cannot_authenticate_with_specific_reason(status, reason):
     decision = evaluate_authentication_eligibility(_user(status=status))
 
     assert decision.allowed is False
     assert decision.requires_mfa is False
+    assert decision.reason == reason
 
 
 def test_active_verified_account_can_authenticate_without_mfa():
@@ -50,6 +58,7 @@ def test_active_verified_account_can_authenticate_without_mfa():
 
     assert decision.allowed is True
     assert decision.requires_mfa is False
+    assert decision.reason is None
 
 
 def test_active_verified_account_can_require_mfa():
@@ -59,15 +68,22 @@ def test_active_verified_account_can_require_mfa():
 
     assert decision.allowed is True
     assert decision.requires_mfa is True
+    assert decision.reason is None
 
 
 def test_authentication_policy_raises_specific_domain_errors():
     with pytest.raises(AccountSuspended):
         ensure_authentication_allowed(_user(status=AccountStatus.SUSPENDED))
+    with pytest.raises(AccountSuspended):
+        ensure_authentication_allowed(_user(status=AccountStatus.SUSPENDED_PENDING_VERIFICATION))
     with pytest.raises(AccountTemporarilyLocked):
         ensure_authentication_allowed(_user(status=AccountStatus.LOCKED))
-    with pytest.raises(AuthenticationNotAllowed):
+    with pytest.raises(AccountTemporarilyLocked):
+        ensure_authentication_allowed(_user(status=AccountStatus.LOCKED_PENDING_VERIFICATION))
+    with pytest.raises(AccountEmailUnverified):
         ensure_authentication_allowed(_user(status=AccountStatus.PENDING_VERIFICATION))
+    with pytest.raises(AuthenticationNotAllowed):
+        ensure_authentication_allowed(_user(status=AccountStatus.DEACTIVATED))
 
 
 def test_account_lockout_policy_locks_after_max_failures():

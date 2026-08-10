@@ -5,8 +5,10 @@ from datetime import datetime, UTC, timedelta
 from freezegun import freeze_time
 
 from domain.identity.account import (
-    AccountStatus,
     AccountCannotBeActivated,
+    AccountMustBeRestoredBeforeActivation,
+    AccountMustBeUnlockedBeforeActivation,
+    AccountStatus,
     User,
     UserActivated,
     UserDeactivated,
@@ -25,23 +27,42 @@ from domain.identity.authorization import (
     RoleCannotBeSelfAssigned,
     UserRoleChanged,
 )
-from domain.identity.credentials import UserPasswordChanged
+from domain.identity.credentials import (
+    PasswordChangePolicy,
+    PasswordHistory,
+    PasswordReuseNotAllowed,
+    PlainPassword,
+    UserPasswordChanged,
+)
 from domain.identity.mfa import UserTwoFactorDisabled, UserTwoFactorEnabled
 from domain.identity.oauth import OAuthToken
 from domain.identity.oauth import UserOAuthLinked
-from domain.identity.verification import UserVerified, VerificationCode, VerificationPolicy, VerificationPurpose
+from domain.identity.verification import (
+    InvalidVerificationCode,
+    UserVerified,
+    VerificationCode,
+    VerificationPolicy,
+    VerificationPurpose,
+)
 from domain.identity.credentials import Email, PasswordHash
 from domain.identity.oauth import OAuthAccessToken, OAuthLinkingPolicy, OAuthProvider, OAuthRefreshToken
 
 
+_CODE_KEY = b"test-verification-code-hmac-key"
+
+
+def _password_verifier(candidate: PlainPassword, hashed: PasswordHash) -> bool:
+    return hashed.reveal_for_password_verification() == f"hash:{candidate.value}"
+
+
 def _succeeded_email_challenge(user_id: uuid.UUID):
     code = VerificationCode("123456")
-    challenge = VerificationPolicy().issue_challenge(
+    challenge = VerificationPolicy(code_key=_CODE_KEY).issue_challenge(
         user_id=user_id,
         purpose=VerificationPurpose.EMAIL,
         code=code,
     )
-    VerificationPolicy().verify_challenge(challenge, code)
+    VerificationPolicy(code_key=_CODE_KEY).verify_challenge(challenge, code)
     challenge.pull_events()
     return challenge
 
@@ -198,6 +219,61 @@ class TestUserEntity:
         assert events[0].user_id == user.id
         assert events[0].auth_token_version == user.auth_token_version
         assert user.pull_events() == []
+
+    def test_change_password_with_policy_rejects_reused_password(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            auth_token_version=4,
+        )
+        original_hash = user.password_hash
+
+        with pytest.raises(PasswordReuseNotAllowed):
+            user.change_password(
+                PasswordHash("hash:new"),
+                policy=PasswordChangePolicy(
+                    history=PasswordHistory([PasswordHash("hash:old")]),
+                    candidate=PlainPassword("old"),
+                    verifier=_password_verifier,
+                ),
+            )
+
+        # Rejection happens before any mutation: hash, token version, and the
+        # event list are untouched.
+        assert user.password_hash == original_hash
+        assert user.auth_token_version == 4
+        assert user.pull_events() == []
+
+    def test_change_password_with_policy_records_event_when_allowed(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash:old"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            auth_token_version=2,
+        )
+
+        user.change_password(
+            PasswordHash("hash:brandnew"),
+            policy=PasswordChangePolicy(
+                history=PasswordHistory([PasswordHash("hash:old")]),
+                candidate=PlainPassword("brandnew"),
+                verifier=_password_verifier,
+            ),
+        )
+
+        assert user.password_hash == PasswordHash("hash:brandnew")
+        assert user.auth_token_version == 3
+        events = user.pull_events()
+        assert len(events) == 1
+        assert isinstance(events[0], UserPasswordChanged)
+        assert events[0].auth_token_version == 3
 
     def test_rotate_auth_token_version_updates_timestamp(self):
         user = User(
@@ -527,6 +603,29 @@ class TestUserEntity:
         assert events[0].user_id == user.id
         assert events[0].auth_token_version == user.auth_token_version
 
+    def test_mark_verified_does_not_rotate_auth_token_version(self):
+        # Documented policy (T7): verification deliberately does NOT rotate
+        # auth_token_version because an unverified account can never hold live
+        # tokens (authentication requires ACTIVE + verified), so there is
+        # nothing to invalidate. This test pins that behavior so the policy
+        # cannot drift silently.
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            auth_token_version=7,
+            is_verified=False,
+        )
+        challenge = _succeeded_email_challenge(user.id)
+
+        user.mark_verified(challenge=challenge)
+
+        assert user.is_verified is True
+        assert user.auth_token_version == 7
+
     def test_activate_records_domain_event_once(self):
         user = User(
             id=uuid.uuid4(),
@@ -565,6 +664,62 @@ class TestUserEntity:
         assert user.status is AccountStatus.DEACTIVATED_PENDING_VERIFICATION
         assert user.is_active is False
         assert user.is_verified is False
+        assert user.pull_events() == []
+
+    @pytest.mark.parametrize(
+        ("status", "expected", "expected_error"),
+        [
+            (AccountStatus.PENDING_VERIFICATION, "unverified", AccountCannotBeActivated),
+            (AccountStatus.ACTIVE, "already_active", None),
+            (AccountStatus.DEACTIVATED, "activated", None),
+            (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, "unverified", AccountCannotBeActivated),
+            (AccountStatus.SUSPENDED, "restore_required", AccountMustBeRestoredBeforeActivation),
+            (
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+                "restore_required",
+                AccountMustBeRestoredBeforeActivation,
+            ),
+            (AccountStatus.LOCKED, "unlock_required", AccountMustBeUnlockedBeforeActivation),
+            (
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+                "unlock_required",
+                AccountMustBeUnlockedBeforeActivation,
+            ),
+        ],
+    )
+    def test_activate_transition_table_covers_every_status(self, status, expected, expected_error):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            status=status,
+        )
+        original_version = user.auth_token_version
+
+        if expected == "already_active":
+            user.activate()
+            assert user.status is AccountStatus.ACTIVE
+            assert user.auth_token_version == original_version
+            assert user.pull_events() == []
+            return
+
+        if expected == "activated":
+            user.activate()
+            assert user.status is AccountStatus.ACTIVE
+            assert user.auth_token_version == original_version
+            events = user.pull_events()
+            assert len(events) == 1
+            assert isinstance(events[0], UserActivated)
+            return
+
+        with pytest.raises(expected_error):
+            user.activate()
+
+        assert user.status is status
+        assert user.auth_token_version == original_version
         assert user.pull_events() == []
 
     def test_account_status_transitions_record_domain_events(self):
@@ -608,6 +763,124 @@ class TestUserEntity:
         ]
         assert str(events[0].reason) == "Policy review"
         assert [event.auth_token_version for event in events] == [3, 4, 5, 6]
+
+    def test_suspend_allows_unverified_account(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        assert user.status is AccountStatus.PENDING_VERIFICATION
+        user.suspend("spam signup")
+        assert user.status is AccountStatus.SUSPENDED_PENDING_VERIFICATION
+        assert user.is_active is False
+        assert user.is_verified is False
+
+    def test_restore_unverified_suspended_account_returns_to_pending(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        user.suspend("spam signup")
+        user.restore()
+        assert user.status is AccountStatus.PENDING_VERIFICATION
+        assert user.is_active is True
+        assert user.is_verified is False
+
+    def test_lock_allows_unverified_account(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        user.lock()
+        assert user.status is AccountStatus.LOCKED_PENDING_VERIFICATION
+        assert user.is_active is False
+        assert user.is_verified is False
+
+    def test_unlock_unverified_locked_account_returns_to_pending(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        user.lock()
+        user.unlock()
+        assert user.status is AccountStatus.PENDING_VERIFICATION
+        assert user.is_active is True
+        assert user.is_verified is False
+
+    def test_suspend_and_lock_are_idempotent_for_unverified_variants(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        user.suspend("one")
+        user.suspend("two")
+        user.restore()
+        user.lock()
+        user.lock()
+        user.unlock()
+        events = user.pull_events()
+        assert [type(event) for event in events] == [
+            UserSuspended,
+            UserRestored,
+            UserLocked,
+            UserUnlocked,
+        ]
+
+    def test_mark_verified_keeps_suspended_account_restricted(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        user.suspend("spam signup")
+        assert user.status is AccountStatus.SUSPENDED_PENDING_VERIFICATION
+
+        user.mark_verified(challenge=_succeeded_email_challenge(user.id))
+
+        assert user.status is AccountStatus.SUSPENDED
+        assert user.is_active is False
+        assert user.is_verified is True
+
+    def test_mark_verified_keeps_locked_account_restricted(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+        )
+        user.lock()
+        assert user.status is AccountStatus.LOCKED_PENDING_VERIFICATION
+
+        user.mark_verified(challenge=_succeeded_email_challenge(user.id))
+
+        assert user.status is AccountStatus.LOCKED
+        assert user.is_active is False
+        assert user.is_verified is True
 
     def test_two_factor_mutations_record_domain_events(self):
         user = User(
@@ -782,6 +1055,138 @@ class TestUserEntity:
         assert all(event.user_id == user.id for event in events)
 
 
+class TestInjectedPolicyCollaborators:
+    """The T1 refactor injects the subdomain policies as collaborators; these
+    tests prove the injected instances are actually used by the aggregate."""
+
+    def test_change_role_uses_injected_role_assignment_policy(self):
+        class DenyAll:
+            def __init__(self):
+                self.calls = 0
+
+            def ensure_can_assign(self, context):
+                self.calls += 1
+                raise RoleAssignmentDenied("denied by stub policy")
+
+        policy = DenyAll()
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            auth_token_version=4,
+            role_assignment_policy=policy,
+        )
+
+        with pytest.raises(RoleAssignmentDenied, match="denied by stub policy"):
+            user.change_role(
+                UserRole.ADMIN,
+                actor_user_id=uuid.uuid4(),
+                actor_role=UserRole.ADMIN,
+            )
+
+        assert policy.calls == 1
+        assert user.role is UserRole.PLANNER
+        assert user.auth_token_version == 4
+        assert user.pull_events() == []
+
+    def test_rehydrate_forwards_injected_role_assignment_policy(self):
+        class DenyAll:
+            def ensure_can_assign(self, context):
+                raise RoleAssignmentDenied("denied by stub policy")
+
+        user = User.rehydrate(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            is_active=True,
+            is_verified=True,
+            created_at=datetime(2024, 1, 1, tzinfo=UTC),
+            updated_at=datetime(2024, 1, 1, tzinfo=UTC),
+            role_assignment_policy=DenyAll(),
+        )
+
+        with pytest.raises(RoleAssignmentDenied, match="denied by stub policy"):
+            user.change_role(
+                UserRole.ADMIN,
+                actor_user_id=uuid.uuid4(),
+                actor_role=UserRole.ADMIN,
+            )
+
+    def test_mark_verified_uses_injected_verification_policy(self):
+        class AlwaysReject:
+            def ensure_terminal_challenge_succeeded(self, challenge, *, purpose):
+                raise InvalidVerificationCode("rejected by stub policy")
+
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            verification_policy=AlwaysReject(),
+        )
+
+        with pytest.raises(InvalidVerificationCode, match="rejected by stub policy"):
+            user.mark_verified(challenge=object())
+
+        assert user.is_verified is False
+        assert user.pull_events() == []
+
+    def test_two_factor_mutations_use_injected_mfa_policy(self):
+        class DenyEnableAllowDisable:
+            def can_enable_method(self, method, *, already_enabled):
+                return False
+
+            def can_disable_method(self, method, *, enabled):
+                return True
+
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            auth_token_version=3,
+            mfa_policy=DenyEnableAllowDisable(),
+        )
+
+        user.enable_two_factor()
+        assert user.two_factor_enabled is False
+        assert user.auth_token_version == 3
+        assert user.pull_events() == []
+
+        # The same injected policy also governs the disable path.
+        class AllowEverything:
+            def can_enable_method(self, method, *, already_enabled):
+                return True
+
+            def can_disable_method(self, method, *, enabled):
+                return True
+
+        user2 = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            two_factor_enabled=True,
+            auth_token_version=3,
+            mfa_policy=AllowEverything(),
+        )
+        user2.disable_two_factor()
+        assert user2.two_factor_enabled is False
+        assert user2.auth_token_version == 4
+
+
 class TestOAuthTokenEntity:
     def test_is_expired_returns_true_when_expired(self):
         token = OAuthToken(
@@ -896,6 +1301,19 @@ class TestOAuthTokenEntity:
         assert token.access_token.reveal_for_provider_sync() == "new-access"
         assert token.refresh_token.reveal_for_provider_sync() == "new-refresh"
 
+    def test_constructor_rejects_naive_linked_at(self):
+        with pytest.raises(ValueError, match="timezone-aware"):
+            OAuthToken(
+                id=uuid.uuid4(),
+                user_id=uuid.uuid4(),
+                provider=OAuthProvider.GOOGLE,
+                provider_user_id="12345",
+                access_token="abc",
+                refresh_token=None,
+                expires_at=datetime(2099, 1, 1, tzinfo=UTC),
+                linked_at=datetime(2026, 1, 1),
+            )
+
     def test_update_tokens_requires_timezone_aware_expiry(self):
         token = OAuthToken(
             id=uuid.uuid4(),
@@ -916,6 +1334,62 @@ class TestOAuthTokenEntity:
     def test_link_to_reassigns_owner_when_policy_authorizes_relink(self):
         original_owner_id = uuid.uuid4()
         new_owner_id = uuid.uuid4()
+        relinked_at = datetime(2026, 2, 1, 12, 0, 0, tzinfo=UTC)
+        token = OAuthToken(
+            id=uuid.uuid4(),
+            user_id=original_owner_id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="12345",
+            access_token="abc",
+            refresh_token=None,
+            expires_at=datetime(2099, 1, 1, tzinfo=UTC),
+        )
+        assert token.linked_at is None
+        policy = OAuthLinkingPolicy().decide(
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="12345",
+            account=type("Account", (), {"id": new_owner_id, "password_hash": None})(),
+            provider_identity_link=token,
+            existing_account_link=None,
+            provider_email_verified=True,
+        )
+
+        token.link_to(new_owner_id, policy, occurred_at=relinked_at)
+
+        assert token.user_id == new_owner_id
+        # The previously-dead occurred_at parameter now records when the link
+        # was (re)assigned.
+        assert token.linked_at == relinked_at
+
+    def test_link_to_noops_for_same_account_without_touching_linked_at(self):
+        owner_id = uuid.uuid4()
+        token = OAuthToken(
+            id=uuid.uuid4(),
+            user_id=owner_id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="12345",
+            access_token="abc",
+            refresh_token=None,
+            expires_at=datetime(2099, 1, 1, tzinfo=UTC),
+            linked_at=datetime(2026, 1, 1, tzinfo=UTC),
+        )
+        policy = OAuthLinkingPolicy().decide(
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="12345",
+            account=type("Account", (), {"id": owner_id, "password_hash": None})(),
+            provider_identity_link=token,
+            existing_account_link=None,
+            provider_email_verified=True,
+        )
+
+        token.link_to(owner_id, policy, occurred_at=datetime(2026, 2, 1, tzinfo=UTC))
+
+        assert token.user_id == owner_id
+        assert token.linked_at == datetime(2026, 1, 1, tzinfo=UTC)
+
+    def test_link_to_rejects_naive_relink_time(self):
+        original_owner_id = uuid.uuid4()
+        new_owner_id = uuid.uuid4()
         token = OAuthToken(
             id=uuid.uuid4(),
             user_id=original_owner_id,
@@ -934,9 +1408,11 @@ class TestOAuthTokenEntity:
             provider_email_verified=True,
         )
 
-        token.link_to(new_owner_id, policy, occurred_at=datetime.now(UTC))
+        with pytest.raises(ValueError, match="timezone-aware"):
+            token.link_to(new_owner_id, policy, occurred_at=datetime(2026, 2, 1))
 
-        assert token.user_id == new_owner_id
+        assert token.user_id == original_owner_id
+        assert token.linked_at is None
 
     def test_link_to_rejects_unauthorized_reassignment(self):
         token = OAuthToken(

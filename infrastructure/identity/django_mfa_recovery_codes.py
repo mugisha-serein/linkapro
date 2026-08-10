@@ -74,9 +74,6 @@ class DjangoMfaRecoveryCodeRepository(MfaRecoveryCodeRepository):
     def replace_for_user(self, user_id: uuid.UUID, recovery_codes: tuple[RecoveryCode, ...]) -> None:
         self.save_for_user(user_id, recovery_codes)
 
-    def clear_for_user(self, user_id: uuid.UUID) -> None:
-        cache.delete(_recovery_codes_key(user_id))
-
 
 class HmacRecoveryCodeHasher(RecoveryCodeHasher):
     def hash_recovery_code(self, code: str) -> str:
@@ -85,7 +82,11 @@ class HmacRecoveryCodeHasher(RecoveryCodeHasher):
 
 class SecureRecoveryCodeGenerator(RecoveryCodeGenerator):
     def generate(self) -> str:
-        return f"{secrets.token_hex(4)}-{secrets.token_hex(4)}"
+        # 8 bytes (16 hex chars) per half = 32 hex chars = 128 bits of entropy,
+        # well above the old 64-bit floor. The HMAC-peppered hashing at rest is
+        # unchanged; online guessing stays bounded by the challenge attempt
+        # limit.
+        return f"{secrets.token_hex(8)}-{secrets.token_hex(8)}"
 
 
 __all__ = [

@@ -1,24 +1,25 @@
-from enum import Enum
+"""Composition facade over the login evaluator and the token/session issuer.
 
+T1: the old ``AuthenticatedSessionIssuer`` god collaborator (password
+evaluation + OAuth evaluation + rejection mapping + MFA challenge issuance +
+token/session issuance) is split into two focused collaborators:
+
+- ``LoginEvaluator`` — decides *whether* an account may authenticate
+  (password/OAuth/rejection) and delegates issuance.
+- ``TokenSessionIssuer`` — *issues* the MFA challenge or the authenticated
+  session/token pair once a login is allowed.
+
+This module keeps the historical public name and constructor so existing
+wiring (``services.py``, ``GoogleLoginUseCase``) and tests keep working
+unchanged; all real logic lives in the collaborators.
+"""
 from application.identity.dtos import AuthenticationResult
-from application.identity.shared.mappers import session_bootstrap_payload
-from application.identity.shared.dtos import TokenClaims
-from application.identity.shared.ports import MfaChallengeRepository, SessionRepository, PasswordHasher
-from domain.identity.authentication import evaluate_authentication_eligibility
-from domain.identity.mfa import MfaMethod, MfaPolicy
-from domain.identity.sessions import TokenFamily
-from domain.shared.utils import utc_now
+from application.identity.shared.ports import MfaChallengeRepository, PasswordHasher, SessionRepository
+from domain.identity.mfa import MfaChallengePolicy
 
-
-class AuthenticationStatus(str, Enum):
-    AUTHENTICATED = "authenticated"
-    MFA_REQUIRED = "mfa_required"
-    INVALID_CREDENTIALS = "invalid_credentials"
-    INACTIVE = "inactive"
-    SOCIAL_LOGIN_ONLY = "social_login_only"
-    INVALID_TEMP_TOKEN = "invalid_temp_token"
-    INVALID_MFA_CODE = "invalid_mfa_code"
-    LOCKED = "locked"
+from .authentication_status import AuthenticationStatus
+from .login_evaluator import LoginEvaluator
+from .token_session_issuer import TokenSessionIssuer
 
 
 AuthenticationDecision = AuthenticationResult
@@ -30,79 +31,43 @@ class AuthenticatedSessionIssuer:
         token_service,
         session_store: SessionRepository,
         mfa_challenge_repository: MfaChallengeRepository | None = None,
-        mfa_policy: MfaPolicy | None = None,
+        mfa_policy: MfaChallengePolicy | None = None,
     ):
         self.token_service = token_service
         self.session_store = session_store
         self.mfa_challenge_repository = mfa_challenge_repository
-        self.mfa_policy = mfa_policy or MfaPolicy()
+        # Kept for parity with the pre-split surface; the token/session issuer
+        # is the actual consumer of the policy.
+        self.mfa_policy = mfa_policy or MfaChallengePolicy()
+        self.token_session_issuer = TokenSessionIssuer(
+            token_service,
+            session_store,
+            mfa_challenge_repository=mfa_challenge_repository,
+            mfa_policy=self.mfa_policy,
+        )
+        self.login_evaluator = LoginEvaluator(self.token_session_issuer)
 
-    def evaluate_password_login(self, user, plain_password, password_hasher: PasswordHasher) -> AuthenticationDecision:
-        eligibility = evaluate_authentication_eligibility(user)
-        if not eligibility.allowed:
-            return AuthenticationDecision(AuthenticationStatus.INACTIVE, user=user)
-        if not user.password_hash:
-            return AuthenticationDecision(AuthenticationStatus.SOCIAL_LOGIN_ONLY, user=user)
-        if not password_hasher.verify(plain_password, user.password_hash):
-            return AuthenticationDecision(AuthenticationStatus.INVALID_CREDENTIALS, user=user)
-        return self._finalize_login(user, eligibility)
+    def evaluate_password_login(
+        self,
+        user,
+        plain_password,
+        password_hasher: PasswordHasher,
+    ) -> AuthenticationDecision:
+        return self.login_evaluator.evaluate_password_login(
+            user,
+            plain_password,
+            password_hasher,
+        )
 
     def evaluate_oauth_login(self, user) -> AuthenticationDecision:
-        eligibility = evaluate_authentication_eligibility(user)
-        if not eligibility.allowed:
-            return AuthenticationDecision(AuthenticationStatus.INACTIVE, user=user)
-        return self._finalize_login(user, eligibility)
+        return self.login_evaluator.evaluate_oauth_login(user)
 
-    def issue_authenticated_login(self, user) -> AuthenticationDecision:
-        return self._issue_authenticated_tokens(user)
+    @staticmethod
+    def rejection_decision(user, eligibility) -> AuthenticationDecision | None:
+        return LoginEvaluator.rejection_decision(user, eligibility)
 
-    def _finalize_login(self, user, eligibility) -> AuthenticationDecision:
-        if eligibility.requires_mfa:
-            if self.mfa_challenge_repository is None:
-                raise ValueError("MFA challenge repository is required for MFA login")
-            challenge = self.mfa_policy.issue_challenge(
-                user_id=user.id,
-                method=MfaMethod.TOTP,
-                now=utc_now(),
-            )
-            self.mfa_challenge_repository.save(challenge)
-            temp_token = self.token_service.create_temp_token(str(user.id), str(challenge.id))
-            return AuthenticationDecision(
-                status=AuthenticationStatus.MFA_REQUIRED,
-                user=user,
-                temp_token=temp_token,
-            )
-        return self._issue_authenticated_tokens(user)
+    def issue_authenticated_login(self, user, *, step_up: bool = False) -> AuthenticationDecision:
+        return self.token_session_issuer.issue_authenticated_login(user, step_up=step_up)
 
-    def _issue_authenticated_tokens(self, user) -> AuthenticationDecision:
-        token_family = TokenFamily.issue()
-        session_id = self.session_store.create_identity_session(user_id=str(user.id), token_family=token_family.id)
-        bootstrap_user = session_bootstrap_payload(user, session_id=session_id)
-        token_claims = TokenClaims(
-            user_id=str(user.id),
-            role=user.role.value,
-            family=token_family.id,
-            session_id=session_id,
-            auth_token_version=getattr(user, "auth_token_version", 0),
-        )
-        access_token = self.token_service.create_access_token(
-            token_claims.user_id,
-            token_claims.role or "",
-            family_id=token_claims.family,
-            bootstrap_claims=bootstrap_user,
-            auth_token_version=token_claims.auth_token_version,
-        )
-        refresh_token = self.token_service.create_refresh_token(
-            token_claims.user_id,
-            token_claims.role,
-            family_id=token_claims.family,
-            bootstrap_claims=bootstrap_user,
-            auth_token_version=token_claims.auth_token_version,
-        )
-        return AuthenticationDecision(
-            status=AuthenticationStatus.AUTHENTICATED,
-            user=user,
-            access_token=access_token,
-            refresh_token=refresh_token,
-            bootstrap_user=bootstrap_user,
-        )
+
+__all__ = ["AuthenticatedSessionIssuer", "AuthenticationDecision", "AuthenticationStatus"]

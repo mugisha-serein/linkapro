@@ -32,6 +32,9 @@ logger = logging.getLogger(__name__)
 
 AUTH_TOKEN_VERSION_CLAIM = "auth_token_version"
 
+STEP_UP_TOKEN_LIFETIME = timedelta(minutes=5)
+STEP_UP_TOKEN_LIFETIME_SECONDS = int(STEP_UP_TOKEN_LIFETIME.total_seconds())
+
 
 class JWTTokenService:
     """
@@ -70,12 +73,13 @@ class JWTTokenService:
         family_id: str | None = None,
         bootstrap_claims: dict | None = None,
         auth_token_version: int | None = None,
+        step_up: bool = False,
     ) -> str:
         token = SimpleAccessToken()
         token["user_id"] = user_id
         token["role"] = role
         token["env"] = self._token_env()
-        token["step_up"] = False
+        token["step_up"] = bool(step_up)
         if family_id:
             token["family"] = family_id
         self._apply_session_claims(token, bootstrap_claims)
@@ -228,7 +232,7 @@ class JWTTokenService:
             None,
             (claims.bootstrap_claims or TokenBootstrapClaims({})).values,
         )
-        token.set_exp(lifetime=timedelta(minutes=5))
+        token.set_exp(lifetime=STEP_UP_TOKEN_LIFETIME)
         return str(token)
 
     def create_password_reset_token(self, user_id: str) -> str:

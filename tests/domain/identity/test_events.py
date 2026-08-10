@@ -23,6 +23,7 @@ from domain.identity.recovery import PasswordResetRequested
 from domain.identity.shared import InvalidSecurityReasonError, SecurityReason
 from domain.identity.verification import UserVerified
 from domain.identity.verification import (
+    VerificationAttemptFailed,
     VerificationChallengeExpiredEvent,
     VerificationChallengeIssued,
     VerificationChallengeResent,
@@ -60,6 +61,7 @@ class TestIdentityEvents:
             UserTwoFactorEnabled,
             UserTwoFactorDisabled,
             UserUnlocked,
+            VerificationAttemptFailed,
             VerificationChallengeExpiredEvent,
             VerificationChallengeIssued,
             VerificationChallengeResent,

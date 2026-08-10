@@ -1,3 +1,4 @@
+import re
 import uuid
 
 import pytest
@@ -40,3 +41,20 @@ def test_secure_recovery_code_generator_returns_different_codes():
 
     assert first != second
     assert "-" in first
+
+
+def test_secure_recovery_code_generator_produces_at_least_128_bits_of_entropy():
+    generator = SecureRecoveryCodeGenerator()
+
+    code = generator.generate()
+    first_half, second_half = code.split("-", 1)
+
+    # Each half is 16 hex chars (8 bytes); 32 hex chars total = 128 bits of
+    # entropy (4 bits per hex digit). Any regression back toward shorter codes
+    # (the old 8-char halves, 64 bits) fails here; a future entropy *increase*
+    # still satisfies the "at least" bar.
+    assert len(first_half) == 16
+    assert len(second_half) == 16
+    assert re.fullmatch(r"[0-9a-f]{16}", first_half)
+    assert re.fullmatch(r"[0-9a-f]{16}", second_half)
+    assert (len(first_half) + len(second_half)) * 4 >= 128
