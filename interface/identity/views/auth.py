@@ -15,8 +15,17 @@ from application.identity.errors import DuplicateUserError, UserNotFoundError
 from application.identity.queries import GetUserByIdQuery
 from application.identity.shared.mappers import account_derived_fields
 from interface.common.api_responses import api_error, api_success
-from interface.identity.services import get_command_handlers, get_query_handlers
-from interface.identity.shared.cookies import clear_auth_cookies, set_refresh_cookie
+from interface.identity.services import (
+    get_command_handlers,
+    get_query_handlers,
+    get_request_email_verification_use_case,
+)
+from interface.identity.shared.cookies import (
+    clear_auth_cookies,
+    get_mfa_temp_cookie_max_age,
+    set_mfa_temp_cookie,
+    set_refresh_cookie,
+)
 from interface.identity.shared.serializers import LoginSerializer, RegisterSerializer, UpdateProfileSerializer
 from interface.identity.throttles import (
     AuthRateLimited,
@@ -40,9 +49,28 @@ def _auth_error_contract(auth_status):
             "Invalid email or password.",
             {},
         ),
+        AuthenticationStatus.USER_NOT_FOUND: (
+            "invalid_credentials",
+            "Invalid email or password.",
+            {},
+        ),
+        AuthenticationStatus.PASSWORD_MISMATCH: (
+            "invalid_credentials",
+            "Invalid email or password.",
+            {},
+        ),
         AuthenticationStatus.INACTIVE: (
             "invalid_credentials",
             "Invalid email or password.",
+            {},
+        ),
+        # Only revealed when the presented password is correct, so the login
+        # response cannot be used to probe which addresses belong to
+        # unverified accounts. The login page routes on this code to the
+        # verify/resend-verification screen.
+        AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED: (
+            "email_verification_required",
+            "Please verify your email address to sign in.",
             {},
         ),
         AuthenticationStatus.SOCIAL_LOGIN_ONLY: (
@@ -60,9 +88,13 @@ def _auth_error_contract(auth_status):
             "Your verification session has expired. Please sign in again.",
             {"temp_token": ["Verification session expired."]},
         ),
+        # Neutral wording covers both the repeated-failures lockout and an
+        # admin/automated account lock (AuthenticationStatus.LOCKED is emitted
+        # by the lockout service and by the eligibility policy for
+        # AccountStatus.LOCKED).
         AuthenticationStatus.LOCKED: (
             "account_locked",
-            "Too many sign-in attempts. Please try again later.",
+            "Account is locked. Please try again later.",
             {},
         ),
     }
@@ -74,7 +106,10 @@ def _auth_error_contract(auth_status):
 
 def _auth_error_response(auth_status, request=None):
     code, message, field_errors = _auth_error_contract(auth_status)
-    logger.info("identity_authentication_failed", extra={"auth_status": getattr(auth_status, "value", str(auth_status))})
+    logger.info(
+        _auth_failure_event(auth_status),
+        extra={"auth_status": getattr(auth_status, "value", str(auth_status))},
+    )
     response_status = status.HTTP_423_LOCKED if auth_status is AuthenticationStatus.LOCKED else status.HTTP_401_UNAUTHORIZED
     return api_error(
         code=code,
@@ -83,6 +118,18 @@ def _auth_error_response(auth_status, request=None):
         status=response_status,
         request=request,
     )
+
+
+def _auth_failure_event(auth_status) -> str:
+    mapping = {
+        AuthenticationStatus.USER_NOT_FOUND: "user_not_found",
+        AuthenticationStatus.PASSWORD_MISMATCH: "password_mismatch",
+        AuthenticationStatus.INACTIVE: "account_inactive",
+        AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED: "email_verification_required",
+        AuthenticationStatus.SOCIAL_LOGIN_ONLY: "social_login_only",
+    }
+    val = getattr(auth_status, "value", str(auth_status))
+    return mapping.get(auth_status, val)
 
 
 def _rate_limited_response(code, message, request=None):
@@ -109,6 +156,20 @@ def _safe_auth_log_metadata(request, *, email=None, temp_token=None, user_id=Non
     if user_id:
         metadata["user_id"] = str(user_id)
     return metadata
+
+
+def _log_mfa_required_without_temp_token(request, *, email=None, signup_role=None, user_id=None) -> None:
+    """Log the MFA challenge invariant violation with consistent, hashed metadata.
+
+    Every view that would emit an ``mfa_required`` response without a usable
+    temp token reports through this helper so the event name and metadata shape
+    stay uniform (request id, hashed client IP, hashed email when known, and
+    optional signup role / user id).
+    """
+    metadata = _safe_auth_log_metadata(request, email=email, user_id=user_id)
+    if signup_role:
+        metadata["signup_role"] = str(signup_role)
+    logger.error("mfa_required_without_temp_token", extra=metadata)
 
 
 def _frontend_url() -> str:
@@ -208,26 +269,6 @@ class RegisterView(APIView):
         handlers = get_command_handlers()
         try:
             user_dto = handlers.register_user(cmd)
-            logger.info(
-                "registration_completed",
-                extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
-            )
-            return api_success(
-                code="registration_completed",
-                message="Account created successfully.",
-                data={
-                    "user": {
-                        "id": str(user_dto.id),
-                        "email": user_dto.email,
-                        "first_name": user_dto.first_name,
-                        "last_name": user_dto.last_name,
-                        "role": user_dto.role,
-                        "is_verified": getattr(user_dto, "is_verified", False),
-                    }
-                },
-                status=status.HTTP_201_CREATED,
-                request=request,
-            )
         except DuplicateUserError:
             return api_error(
                 code="registration_validation_failed",
@@ -236,6 +277,44 @@ class RegisterView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
                 request=request,
             )
+
+        # New accounts are created unverified (PENDING_VERIFICATION) and the
+        # login policy denies unverified accounts, so the email-verification
+        # challenge must be issued right after registration — otherwise the
+        # user can never log in (requesting verification later requires an
+        # authenticated session, which an unverified account cannot obtain).
+        # A dispatch failure must not fail registration: the account exists
+        # and the user can still retry verification.
+        verification_sent = True
+        try:
+            get_request_email_verification_use_case().execute(user_id=user_dto.id)
+        except Exception:
+            verification_sent = False
+            logger.exception(
+                "registration_verification_email_failed",
+                extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
+            )
+        logger.info(
+            "registration_completed",
+            extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
+        )
+        return api_success(
+            code="registration_completed",
+            message="Account created successfully.",
+            data={
+                "user": {
+                    "id": str(user_dto.id),
+                    "email": user_dto.email,
+                    "first_name": user_dto.first_name,
+                    "last_name": user_dto.last_name,
+                    "role": user_dto.role,
+                    "is_verified": getattr(user_dto, "is_verified", False),
+                    "email_verification_sent": verification_sent,
+                }
+            },
+            status=status.HTTP_201_CREATED,
+            request=request,
+        )
 
 
 @method_decorator(csrf_exempt, name="dispatch")
@@ -260,18 +339,30 @@ class LoginView(APIView):
         cmd = serializer.to_command()
         auth_result = get_command_handlers().login_user(cmd)
         if auth_result.status is AuthenticationStatus.MFA_REQUIRED:
+            if not auth_result.temp_token:
+                _log_mfa_required_without_temp_token(
+                    request,
+                    email=email,
+                    user_id=getattr(auth_result.user, "id", None),
+                )
+                return api_error(
+                    code="mfa_challenge_failed",
+                    message="Unable to start two-factor authentication. Please try again.",
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    request=request,
+                )
             clear_login_failures(request, email, user_id=getattr(auth_result.user, "id", None))
             response = api_success(
                 code="mfa_required",
                 message="Two-factor authentication is required.",
                 data={
                     "requires_2fa": True,
-                    "temp_token": auth_result.temp_token,
-                    "expires_in": 180,
+                    "expires_in": get_mfa_temp_cookie_max_age(),
                 },
                 request=request,
             )
             clear_auth_cookies(response)
+            set_mfa_temp_cookie(response, auth_result.temp_token)
             return response
 
         if auth_result.status is not AuthenticationStatus.AUTHENTICATED:

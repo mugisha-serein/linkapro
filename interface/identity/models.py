@@ -34,11 +34,16 @@ class User(AbstractBaseUser, PermissionsMixin):
     first_name = models.CharField(max_length=150)
     last_name = models.CharField(max_length=150)
     role = models.CharField(max_length=20, choices=Role.choices)
-    totp_secret = models.JSONField(blank=True, null=True)
+    totp_secret = models.TextField(blank=True, null=True)
     two_factor_enabled = models.BooleanField(default=False)
     auth_token_version = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
     is_verified = models.BooleanField(default=False)
+    # Full domain account status (AccountStatus.value), e.g. "suspended",
+    # "suspended_pending_verification", "locked". Blank for legacy rows created
+    # before this column existed; the repository falls back to the
+    # is_active/is_verified flags when reading those rows.
+    status = models.CharField(max_length=40, blank=True, default="")
     is_staff = models.BooleanField(default=False)
     is_superuser = models.BooleanField(default=False)
     created_at = models.DateTimeField(default=timezone.now)
@@ -87,11 +92,14 @@ class OAuthToken(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="oauth_tokens")
     provider = models.CharField(max_length=20, choices=Provider.choices)
     provider_user_id = models.CharField(max_length=255)
-    encrypted_access_token = models.JSONField()
-    encrypted_refresh_token = models.JSONField(blank=True, null=True)
-    dek_encrypted = models.BinaryField(null=True, blank=True)
+    encrypted_access_token = models.TextField(blank=True, null=True)
+    encrypted_refresh_token = models.TextField(blank=True, null=True)
+    dek_encrypted = models.BinaryField(blank=True, null=True)
     expires_at = models.DateTimeField()
     created_at = models.DateTimeField(default=timezone.now)
+    # When the link was last (re)assigned to its current account via the
+    # cross-account relink flow. Null for legacy rows and never-relinked links.
+    linked_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         unique_together = [["provider", "provider_user_id"]]

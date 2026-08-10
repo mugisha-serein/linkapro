@@ -63,7 +63,7 @@ class DjangoIdentityEventOutboxDispatcher:
             return
         for key, value in payload.items():
             lowered = str(key).lower()
-            if any(fragment in lowered for fragment in SecurityReason._FORBIDDEN_FRAGMENTS):
+            if any(fragment in lowered for fragment in SecurityReason.FORBIDDEN_FRAGMENTS):
                 raise ValueError(f"Identity event payload key is not allowed: {key}")
             DjangoIdentityEventOutboxDispatcher._validate_payload_keys(value)
 

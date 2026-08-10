@@ -118,6 +118,7 @@ def get_bootstrap_claims(user_id, session_id: str | None = None) -> dict | None:
         created_at=user.created_at,
         last_login=user.last_login,
         session_id=session_id,
+        status=user.status or None,
     )
 
 

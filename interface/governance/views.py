@@ -169,6 +169,7 @@ def _serialize_user(user: User) -> dict:
         "first_name": user.first_name,
         "last_name": user.last_name,
         "role": user.role,
+        "status": user.status or None,
         "is_active": user.is_active,
         "is_verified": user.is_verified,
         "created_at": user.created_at.isoformat(),
@@ -578,7 +579,8 @@ class AdminUserBanView(APIView):
             admin_reason=_admin_reason_from_request(request),
         )
         user.is_active = False
-        user.save(update_fields=["is_active", "updated_at"])
+        user.status = "deactivated" if user.is_verified else "deactivated_pending_verification"
+        user.save(update_fields=["is_active", "status", "updated_at"])
         payload = _serialize_user(user)
         _audit(request.user, AuditLog.ActionType.BAN_USER, "user", user.id, policy_reason_audit_details(reason))
         return Response(
@@ -607,7 +609,8 @@ class AdminUserReinstateView(APIView):
             admin_reason=_admin_reason_from_request(request),
         )
         user.is_active = True
-        user.save(update_fields=["is_active", "updated_at"])
+        user.status = "active" if user.is_verified else "pending_verification"
+        user.save(update_fields=["is_active", "status", "updated_at"])
         payload = _serialize_user(user)
         _audit(request.user, AuditLog.ActionType.REINSTATE_USER, "user", user.id, policy_reason_audit_details(reason))
         return Response(

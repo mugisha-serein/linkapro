@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import logging
 from io import BytesIO
 
 import qrcode
@@ -13,7 +14,17 @@ from application.identity.authentication import AuthenticationStatus
 from application.identity.authentication.complete_mfa_login_command import LoginTwoFactorCommand
 from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
 from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
-from application.identity.errors import InvalidTwoFactorCodeError, UserNotFoundError
+from application.identity.errors import (
+    EmailVerificationRequiredError,
+    InvalidCredentialsError,
+    InvalidTwoFactorCodeError,
+    OAuthAccountLinkRequiresConfirmation,
+    OAuthLinkGrantInvalidError,
+    OAuthRelinkRequiresStepUp,
+    UserNotFoundError,
+)
+from application.identity.oauth.pending_oauth_link import issue_pending_oauth_link
+from domain.shared.utils import utc_now
 from domain.identity.account import AccountRole
 from interface.identity.shared.oauth_state_wiring import (
     OAUTH_STATE_COOKIE_NAME,
@@ -23,15 +34,29 @@ from interface.identity.shared.oauth_state_wiring import (
     set_oauth_state_cookie,
 )
 from interface.common.api_responses import api_error, api_success
-from interface.identity.services import get_command_handlers, get_google_login_use_case, get_google_oauth_adapter
+from interface.identity.services import (
+    get_command_handlers,
+    get_confirm_oauth_link_use_case,
+    get_google_login_use_case,
+    get_google_oauth_adapter,
+    get_pending_oauth_link_store,
+)
 from interface.identity.shared.cookies import (
     clear_auth_cookies,
     clear_mfa_temp_cookie,
+    clear_pending_oauth_link_cookie,
     extract_mfa_temp_token,
+    extract_pending_oauth_link_grant,
+    get_mfa_temp_cookie_max_age,
     set_mfa_temp_cookie,
+    set_pending_oauth_link_cookie,
     set_refresh_cookie,
 )
-from interface.identity.shared.serializers import TwoFactorLoginSerializer, TwoFactorSetupVerifySerializer
+from interface.identity.shared.serializers import (
+    ConfirmOAuthLinkSerializer,
+    TwoFactorLoginSerializer,
+    TwoFactorSetupVerifySerializer,
+)
 from interface.identity.throttles import (
     AuthRateLimited,
     GoogleOAuthIPThrottle,
@@ -48,10 +73,15 @@ from .auth import (
     _auth_error_response,
     _bootstrap_user_payload,
     _frontend_url,
+    _log_mfa_required_without_temp_token,
     _no_store_redirect,
     _rate_limited_response,
     _redirect_error,
 )
+
+logger = logging.getLogger(__name__)
+
+CONFIRM_GOOGLE_LINK_FRONTEND_PATH = "/auth/confirm-google-link"
 
 
 def _qr_code_base64(value: str) -> str:
@@ -59,6 +89,40 @@ def _qr_code_base64(value: str) -> str:
     buffer = BytesIO()
     img.save(buffer, format="PNG")
     return base64.b64encode(buffer.getvalue()).decode()
+
+
+def _start_pending_link_confirmation(command, *, role: str):
+    """Persist a deferred Google auto-link and hand the browser a grant cookie.
+
+    The Google authorization code was already exchanged for single-use tokens;
+    throwing them away would force the user to redo the whole OAuth dance. The
+    tokens are stored encrypted behind a random grant that is only usable with
+    the account password (see ConfirmOAuthLinkView).
+    """
+    logger.info(
+        "google_oauth_link_confirmation_required",
+        extra={"signup_role": role},
+    )
+    link = issue_pending_oauth_link(command=command, now=utc_now())
+    try:
+        get_pending_oauth_link_store().save(link)
+    except Exception as exc:
+        logger.warning(
+            "google_oauth_pending_link_persist_failed",
+            extra={"error_type": exc.__class__.__name__},
+            exc_info=True,
+        )
+        response = _redirect_error("oauth_step_up_required")
+        clear_oauth_state_cookie(response)
+        clear_auth_cookies(response)
+        clear_mfa_temp_cookie(response)
+        return response
+    response = _no_store_redirect(f"{_frontend_url()}{CONFIRM_GOOGLE_LINK_FRONTEND_PATH}")
+    clear_oauth_state_cookie(response)
+    clear_auth_cookies(response)
+    clear_mfa_temp_cookie(response)
+    set_pending_oauth_link_cookie(response, link.grant)
+    return response
 
 
 class EnableTwoFactorView(APIView):
@@ -261,7 +325,37 @@ class GoogleCallbackView(APIView):
             signup_role = AccountRole(state_result.role)
             command = adapter.build_login_command(code, signup_role=signup_role)
             result = get_google_login_use_case().execute(command)
-        except Exception:
+        except OAuthAccountLinkRequiresConfirmation:
+            return _start_pending_link_confirmation(command, role=state_result.role)
+        except OAuthRelinkRequiresStepUp:
+            logger.info(
+                "google_oauth_step_up_required",
+                extra={"signup_role": state_result.role},
+            )
+            response = _redirect_error("oauth_step_up_required")
+            clear_oauth_state_cookie(response)
+            clear_auth_cookies(response)
+            clear_mfa_temp_cookie(response)
+            return response
+        except EmailVerificationRequiredError:
+            # An unverified account cannot complete sign-in; hand the browser
+            # back to the frontend so it can route to the verify/resend screen
+            # instead of showing a generic OAuth failure.
+            logger.info(
+                "google_oauth_email_verification_required",
+                extra={"signup_role": state_result.role},
+            )
+            response = _redirect_error("email_verification_required")
+            clear_oauth_state_cookie(response)
+            clear_auth_cookies(response)
+            clear_mfa_temp_cookie(response)
+            return response
+        except Exception as exc:
+            logger.warning(
+                "google_oauth_callback_failed",
+                extra={"error_type": exc.__class__.__name__},
+                exc_info=True,
+            )
             response = _redirect_error("oauth_failed")
             clear_oauth_state_cookie(response)
             clear_auth_cookies(response)
@@ -269,16 +363,122 @@ class GoogleCallbackView(APIView):
             return response
 
         if result.requires_2fa:
+            if not result.temp_token:
+                _log_mfa_required_without_temp_token(request, signup_role=state_result.role)
+                response = _redirect_error("oauth_failed")
+                clear_oauth_state_cookie(response)
+                clear_auth_cookies(response)
+                clear_mfa_temp_cookie(response)
+                return response
             response = _no_store_redirect(f"{frontend_url}/auth/2fa")
             clear_oauth_state_cookie(response)
             clear_auth_cookies(response)
-            if result.temp_token:
-                set_mfa_temp_cookie(response, result.temp_token)
+            set_mfa_temp_cookie(response, result.temp_token)
             return response
 
         response = _no_store_redirect(f"{frontend_url}/auth/success")
         clear_oauth_state_cookie(response)
         clear_mfa_temp_cookie(response)
+        refresh_token = _result_refresh_token(result)
+        if refresh_token:
+            set_refresh_cookie(response, refresh_token)
+        return response
+
+
+class ConfirmOAuthLinkView(APIView):
+    """Complete a deferred Google auto-link with the account owner's password."""
+
+    permission_classes = [AllowAny]
+    throttle_classes = [GoogleOAuthIPThrottle]
+
+    def throttled(self, request, wait):
+        raise AuthRateLimited(wait=wait, request=request)
+
+    def post(self, request):
+        data = request.data.copy()
+        if not data.get("grant"):
+            grant_from_cookie = extract_pending_oauth_link_grant(request)
+            if grant_from_cookie:
+                data["grant"] = grant_from_cookie
+
+        serializer = ConfirmOAuthLinkSerializer(data=data)
+        if not serializer.is_valid():
+            return api_error(
+                code="oauth_link_validation_failed",
+                message="Please fix the highlighted fields.",
+                field_errors=serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+
+        try:
+            result = get_confirm_oauth_link_use_case().execute(serializer.to_command())
+        except OAuthLinkGrantInvalidError:
+            response = api_error(
+                code="oauth_link_expired",
+                message="This Google sign-in link has expired. Please sign in with Google again.",
+                status=status.HTTP_401_UNAUTHORIZED,
+                request=request,
+            )
+            clear_pending_oauth_link_cookie(response)
+            return response
+        except InvalidCredentialsError:
+            return api_error(
+                code="invalid_credentials",
+                message="Invalid email or password.",
+                status=status.HTTP_401_UNAUTHORIZED,
+                request=request,
+            )
+        except OAuthRelinkRequiresStepUp:
+            # The linking decision changed between the callback and this
+            # confirmation (e.g. the Google identity was claimed elsewhere);
+            # fail closed rather than relinking cross-account.
+            response = api_error(
+                code="oauth_link_failed",
+                message="Unable to link this Google account. Please try again.",
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+            clear_pending_oauth_link_cookie(response)
+            return response
+
+        if result.requires_2fa:
+            if not result.temp_token:
+                _log_mfa_required_without_temp_token(request)
+                response = api_error(
+                    code="mfa_challenge_failed",
+                    message="Unable to start two-factor authentication. Please try again.",
+                    status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                    request=request,
+                )
+                clear_pending_oauth_link_cookie(response)
+                clear_auth_cookies(response)
+                return response
+            response = api_success(
+                code="mfa_required",
+                message="Two-factor authentication is required.",
+                data={
+                    "requires_2fa": True,
+                    "expires_in": get_mfa_temp_cookie_max_age(),
+                },
+                request=request,
+            )
+            clear_pending_oauth_link_cookie(response)
+            clear_auth_cookies(response)
+            set_mfa_temp_cookie(response, result.temp_token)
+            return response
+
+        response = api_success(
+            code="google_link_confirmed",
+            message="Signed in successfully.",
+            data={
+                "access": result.access,
+                "token_type": "Bearer",
+                "user": result.bootstrap_user or {},
+            },
+            request=request,
+        )
+        clear_pending_oauth_link_cookie(response)
         refresh_token = _result_refresh_token(result)
         if refresh_token:
             set_refresh_cookie(response, refresh_token)

@@ -9,7 +9,11 @@ import pyotp
 from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
 from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
 from application.identity.mfa.disable_mfa_command import DisableMfaCommand
-from application.identity.errors import InvalidTwoFactorCodeError
+from application.identity.errors import (
+    InvalidTwoFactorCodeError,
+    MfaNotEnabledError,
+    StepUpRequiredError,
+)
 from application.identity.mfa import (
     BeginMfaEnrollmentUseCase,
     ConsumeRecoveryCodeCommand,
@@ -81,7 +85,6 @@ class PrefixRecoveryCodeHasher:
 class MemoryRecoveryCodeRepository:
     def __init__(self):
         self.by_user = {}
-        self.cleared = []
 
     def get_for_user(self, user_id):
         return self.by_user.get(user_id, ())
@@ -91,10 +94,6 @@ class MemoryRecoveryCodeRepository:
 
     def replace_for_user(self, user_id, recovery_codes):
         self.by_user[user_id] = recovery_codes
-
-    def clear_for_user(self, user_id):
-        self.cleared.append(user_id)
-        self.by_user.pop(user_id, None)
 
 
 def _user(*, two_factor_enabled=False):
@@ -279,7 +278,7 @@ def test_disable_mfa_clears_secret_and_records_event():
         event_outbox=event_outbox,
         clock=FixedClock(),
         unit_of_work=unit_of_work,
-    ).execute(DisableMfaCommand(user_id=user.id))
+    ).execute(DisableMfaCommand(user_id=user.id, step_up_verified=True))
 
     assert user.two_factor_enabled is False
     totp_secret_repository.clear_totp_secret.assert_called_once_with(user.id)
@@ -307,11 +306,33 @@ def test_disable_mfa_rolls_back_unit_of_work_when_event_dispatch_fails():
             event_outbox=event_outbox,
             clock=FixedClock(),
             unit_of_work=unit_of_work,
-        ).execute(DisableMfaCommand(user_id=user.id))
+        ).execute(DisableMfaCommand(user_id=user.id, step_up_verified=True))
 
     assert unit_of_work.entered is True
     assert unit_of_work.committed is False
     assert unit_of_work.rolled_back is True
+
+
+def test_disable_mfa_fails_closed_without_step_up():
+    user = _user(two_factor_enabled=True)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    totp_secret_repository = Mock()
+    event_outbox = Mock()
+    unit_of_work = RecordingUnitOfWork()
+
+    with pytest.raises(StepUpRequiredError):
+        DisableMfaUseCase(
+            account_repository=account_repository,
+            totp_secret_repository=totp_secret_repository,
+            event_outbox=event_outbox,
+            clock=FixedClock(),
+            unit_of_work=unit_of_work,
+        ).execute(DisableMfaCommand(user_id=user.id))
+
+    totp_secret_repository.clear_totp_secret.assert_not_called()
+    account_repository.save.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
 
 
 def test_generate_recovery_codes_persists_only_hashes_and_returns_plaintext_once():
@@ -319,6 +340,7 @@ def test_generate_recovery_codes_persists_only_hashes_and_returns_plaintext_once
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
     recovery_code_repository = MemoryRecoveryCodeRepository()
+    unit_of_work = RecordingUnitOfWork()
 
     plaintext_codes = GenerateRecoveryCodesUseCase(
         account_repository=account_repository,
@@ -326,7 +348,8 @@ def test_generate_recovery_codes_persists_only_hashes_and_returns_plaintext_once
         recovery_code_generator=SequentialRecoveryCodeGenerator(["code-one", "code-two"]),
         recovery_code_hasher=PrefixRecoveryCodeHasher(),
         id_generator=SequentialIdGenerator(),
-    ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=2))
+        unit_of_work=unit_of_work,
+    ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=2, step_up_verified=True))
 
     persisted = recovery_code_repository.get_for_user(user.id)
     assert plaintext_codes == ("code-one", "code-two")
@@ -337,6 +360,9 @@ def test_generate_recovery_codes_persists_only_hashes_and_returns_plaintext_once
     ]
     assert "code-one" not in repr(persisted)
     assert "code-two" not in repr(persisted)
+    assert unit_of_work.entered is True
+    assert unit_of_work.committed is True
+    assert unit_of_work.rolled_back is False
 
 
 def test_consume_recovery_code_marks_only_matching_code_used_once():
@@ -369,7 +395,34 @@ def test_consume_recovery_code_marks_only_matching_code_used_once():
     assert persisted[1].used_at is None
 
 
-def test_regenerate_recovery_codes_invalidates_old_codes_before_replacing():
+def test_generate_recovery_codes_rolls_back_unit_of_work_when_write_fails():
+    user = _user(two_factor_enabled=True)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    recovery_code_repository = MemoryRecoveryCodeRepository()
+    unit_of_work = RecordingUnitOfWork()
+
+    class FailingRepository(MemoryRecoveryCodeRepository):
+        def replace_for_user(self, user_id, recovery_codes):
+            raise RuntimeError("cache unavailable")
+
+    with pytest.raises(RuntimeError, match="cache unavailable"):
+        GenerateRecoveryCodesUseCase(
+            account_repository=account_repository,
+            recovery_code_repository=FailingRepository(),
+            recovery_code_generator=SequentialRecoveryCodeGenerator(["code-one"]),
+            recovery_code_hasher=PrefixRecoveryCodeHasher(),
+            id_generator=SequentialIdGenerator(),
+            unit_of_work=unit_of_work,
+        ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+
+    # The write failed inside the unit of work, so it is never committed.
+    assert unit_of_work.entered is True
+    assert unit_of_work.committed is False
+    assert unit_of_work.rolled_back is True
+
+
+def test_regenerate_recovery_codes_atomically_replaces_old_codes():
     user = _user(two_factor_enabled=True)
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
@@ -384,14 +437,125 @@ def test_regenerate_recovery_codes_invalidates_old_codes_before_replacing():
         recovery_code_generator=SequentialRecoveryCodeGenerator(["new-code"]),
         recovery_code_hasher=PrefixRecoveryCodeHasher(),
         id_generator=SequentialIdGenerator(),
+        unit_of_work=RecordingUnitOfWork(),
     )
+    unit_of_work = RecordingUnitOfWork()
 
     plaintext_codes = RegenerateRecoveryCodesUseCase(
-        recovery_code_repository=recovery_code_repository,
+        account_repository=account_repository,
         generate_recovery_codes_use_case=generate_use_case,
-    ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1))
+        unit_of_work=unit_of_work,
+    ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
 
     persisted = recovery_code_repository.get_for_user(user.id)
     assert plaintext_codes == ("new-code",)
-    assert recovery_code_repository.cleared == [user.id]
+    # The old clear-then-generate pair is gone: replacement is a single atomic
+    # write, so old codes are never visible mid-flight and there is no window
+    # with zero codes.
     assert [code.code_hash for code in persisted] == [hashlib.sha256(b"new-code").hexdigest()]
+    assert unit_of_work.entered is True
+    assert unit_of_work.committed is True
+    assert unit_of_work.rolled_back is False
+
+
+def test_generate_recovery_codes_fails_closed_without_step_up():
+    user = _user(two_factor_enabled=True)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    recovery_code_repository = MemoryRecoveryCodeRepository()
+
+    with pytest.raises(StepUpRequiredError):
+        GenerateRecoveryCodesUseCase(
+            account_repository=account_repository,
+            recovery_code_repository=recovery_code_repository,
+            recovery_code_generator=SequentialRecoveryCodeGenerator(["code-one"]),
+            recovery_code_hasher=PrefixRecoveryCodeHasher(),
+            id_generator=SequentialIdGenerator(),
+            unit_of_work=RecordingUnitOfWork(),
+        ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=1))
+
+    assert recovery_code_repository.get_for_user(user.id) == ()
+
+
+def test_generate_recovery_codes_fails_closed_when_mfa_not_enabled():
+    user = _user(two_factor_enabled=False)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    recovery_code_repository = MemoryRecoveryCodeRepository()
+    unit_of_work = RecordingUnitOfWork()
+
+    with pytest.raises(MfaNotEnabledError):
+        GenerateRecoveryCodesUseCase(
+            account_repository=account_repository,
+            recovery_code_repository=recovery_code_repository,
+            recovery_code_generator=SequentialRecoveryCodeGenerator(["code-one"]),
+            recovery_code_hasher=PrefixRecoveryCodeHasher(),
+            id_generator=SequentialIdGenerator(),
+            unit_of_work=unit_of_work,
+        ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+
+    # No write and no unit of work entered when the MFA-state guard fails.
+    assert recovery_code_repository.get_for_user(user.id) == ()
+    assert unit_of_work.entered is False
+
+
+def test_regenerate_recovery_codes_fails_closed_without_step_up():
+    user = _user(two_factor_enabled=True)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    recovery_code_repository = MemoryRecoveryCodeRepository()
+    recovery_code_repository.replace_for_user(
+        user.id,
+        (RecoveryCode(id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()),),
+    )
+    generate_use_case = GenerateRecoveryCodesUseCase(
+        account_repository=account_repository,
+        recovery_code_repository=recovery_code_repository,
+        recovery_code_generator=SequentialRecoveryCodeGenerator(["new-code"]),
+        recovery_code_hasher=PrefixRecoveryCodeHasher(),
+        id_generator=SequentialIdGenerator(),
+        unit_of_work=RecordingUnitOfWork(),
+    )
+
+    with pytest.raises(StepUpRequiredError):
+        RegenerateRecoveryCodesUseCase(
+            account_repository=account_repository,
+            generate_recovery_codes_use_case=generate_use_case,
+            unit_of_work=RecordingUnitOfWork(),
+        ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1))
+
+    # Old codes must NOT be replaced when the step-up precondition fails.
+    assert [code.code_hash for code in recovery_code_repository.get_for_user(user.id)] == [
+        hashlib.sha256(b"old-code").hexdigest()
+    ]
+
+
+def test_regenerate_recovery_codes_fails_closed_when_mfa_not_enabled():
+    user = _user(two_factor_enabled=False)
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    recovery_code_repository = MemoryRecoveryCodeRepository()
+    recovery_code_repository.replace_for_user(
+        user.id,
+        (RecoveryCode(id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()),),
+    )
+    generate_use_case = GenerateRecoveryCodesUseCase(
+        account_repository=account_repository,
+        recovery_code_repository=recovery_code_repository,
+        recovery_code_generator=SequentialRecoveryCodeGenerator(["new-code"]),
+        recovery_code_hasher=PrefixRecoveryCodeHasher(),
+        id_generator=SequentialIdGenerator(),
+        unit_of_work=RecordingUnitOfWork(),
+    )
+
+    with pytest.raises(MfaNotEnabledError):
+        RegenerateRecoveryCodesUseCase(
+            account_repository=account_repository,
+            generate_recovery_codes_use_case=generate_use_case,
+            unit_of_work=RecordingUnitOfWork(),
+        ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+
+    # The MFA-state guard fires before any write — old codes survive untouched.
+    assert [code.code_hash for code in recovery_code_repository.get_for_user(user.id)] == [
+        hashlib.sha256(b"old-code").hexdigest()
+    ]

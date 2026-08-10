@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import uuid
 
 from domain.identity.credentials import (
+    PasswordChangePolicy,
     PasswordHash,
     PasswordPolicy,
 )
@@ -62,7 +63,15 @@ class ResetPasswordCommandHandler:
         with self.unit_of_work as unit_of_work:
             result = self._handle_locked(cmd)
             unit_of_work.commit()
-            return result
+        # Post-commit side effect — see ChangePasswordUseCase: revocation
+        # writes Redis family blacklists that cannot roll back, so it runs
+        # only after the DB transaction commits. The auth_token_version
+        # rotation committed with the password is the backstop if it fails.
+        self.revoke_all_sessions_use_case.execute(
+            user_id=result.user_id,
+            reason="password_reset",
+        )
+        return result
 
     def _handle_locked(self, cmd: ResetPasswordCommand) -> PasswordResetResult:
         now = self.now()
@@ -86,15 +95,17 @@ class ResetPasswordCommandHandler:
         if not user or not user.is_active:
             raise PasswordResetUserInactive("Invalid or expired reset token")
 
-        PasswordPolicy.validate(cmd.new_password)
+        PasswordPolicy.validate(cmd.new_password, email=str(user.email))
         password_history = self.password_history_repository.get_password_history(user)
         new_password_hash = PasswordHash(self.password_hasher.hash(cmd.new_password))
         user.change_password(
             new_password_hash,
             now=now,
-            plain_password=cmd.new_password,
-            password_history=password_history,
-            password_verifier=self.password_hasher.verify,
+            policy=PasswordChangePolicy(
+                history=password_history,
+                candidate=cmd.new_password,
+                verifier=self.password_hasher.verify,
+            ),
         )
         reset = PasswordReset(
             user_id=verification.user_id,
@@ -107,10 +118,6 @@ class ResetPasswordCommandHandler:
         self.account_repository.save(user)
         for event in user.pull_events():
             self.event_outbox.dispatch(event)
-        self.revoke_all_sessions_use_case.execute(
-            user_id=verification.user_id,
-            reason="password_reset",
-        )
         self.password_reset_repository.persist_used_token(used_token)
         self.password_reset_repository.revoke_other_active_tokens(
             user=user,

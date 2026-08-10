@@ -99,7 +99,7 @@ class EmailVerificationRateLimited(APIException):
         )
 
 
-class PasswordRecoveryThrottle(SimpleRateThrottle):
+class BaseIdentityThrottle(SimpleRateThrottle):
     cache = cache
 
     def get_rate(self):
@@ -129,7 +129,7 @@ class PasswordRecoveryThrottle(SimpleRateThrottle):
             return False
 
         logger.info(
-            "password_recovery_rate_limit_checked",
+            self._rate_limit_checked_event(),
             extra={
                 "endpoint": request.path,
                 "scope": self.scope,
@@ -141,6 +141,22 @@ class PasswordRecoveryThrottle(SimpleRateThrottle):
         if not allowed:
             self._log_limited(request, reason="limit_exceeded")
         return allowed
+
+    def get_safe_metadata(self, request) -> dict:
+        return {}
+
+    def _rate_limit_checked_event(self) -> str:
+        return "auth_rate_limit_checked"
+
+    def _cache_key(self, fingerprint: str | None):
+        if not fingerprint:
+            return None
+        return self.cache_format % {"scope": self.scope, "ident": fingerprint}
+
+
+class PasswordRecoveryThrottle(BaseIdentityThrottle):
+    def _rate_limit_checked_event(self) -> str:
+        return "password_recovery_rate_limit_checked"
 
     def _log_limited(self, request, *, reason: str) -> None:
         event_name = "forgot_password_rate_limited" if self.scope.startswith("forgot_password") else "reset_password_rate_limited"
@@ -154,14 +170,6 @@ class PasswordRecoveryThrottle(SimpleRateThrottle):
                 **self.safe_metadata,
             },
         )
-
-    def get_safe_metadata(self, request) -> dict:
-        return {}
-
-    def _cache_key(self, fingerprint: str | None):
-        if not fingerprint:
-            return None
-        return self.cache_format % {"scope": self.scope, "ident": fingerprint}
 
 
 class ForgotPasswordIPThrottle(PasswordRecoveryThrottle):
@@ -208,7 +216,18 @@ class ResetPasswordTokenThrottle(PasswordRecoveryThrottle):
         return {"token_hash": rate_limit_hash(_reset_token(request))}
 
 
-class AuthEndpointThrottle(PasswordRecoveryThrottle):
+class AuthEndpointThrottle(BaseIdentityThrottle):
+    def _rate_limit_checked_event(self) -> str:
+        if self.scope.startswith("login"):
+            return "login_rate_limit_checked"
+        if self.scope.startswith("register"):
+            return "registration_rate_limit_checked"
+        if self.scope.startswith("two_factor"):
+            return "mfa_rate_limit_checked"
+        if self.scope.startswith("google_oauth"):
+            return "google_oauth_rate_limit_checked"
+        return "auth_rate_limit_checked"
+
     def _log_limited(self, request, *, reason: str) -> None:
         event_name = _rate_limited_event(self.scope)
         logger.warning(
@@ -338,11 +357,16 @@ class EmailVerificationEmailThrottle(EmailVerificationEndpointThrottle):
     scope = "email_verification_email"
 
     def get_cache_key(self, request, view):
-        email = getattr(getattr(request, "user", None), "email", "")
+        # Authenticated requests key on the session user's address; the public
+        # (by-email) mode has no session, so fall back to the address in the
+        # request body — otherwise every anonymous request would share one key
+        # and the per-email rate limit would never apply to the public path.
+        email = getattr(getattr(request, "user", None), "email", "") or _normalized_email(request)
         return self._cache_key(rate_limit_hash(str(email).strip().lower()))
 
     def get_safe_metadata(self, request) -> dict:
-        email = str(getattr(getattr(request, "user", None), "email", "") or "").strip().lower()
+        email = getattr(getattr(request, "user", None), "email", "") or _normalized_email(request)
+        email = str(email or "").strip().lower()
         return {
             "email_hash": rate_limit_hash(email),
             "email_domain": _email_domain(email),
@@ -359,96 +383,16 @@ class GoogleOAuthIPThrottle(AuthEndpointThrottle):
         return {"client_ip_hash": rate_limit_hash(get_client_ip(request))}
 
 
-def is_login_locked_out(request, email: str | None = None) -> bool:
-    email_hash = rate_limit_hash(_normalize_email_value(email) or _normalized_email(request))
-    metadata = {
-        "email_hash": email_hash,
-        "client_ip_hash": rate_limit_hash(get_client_ip(request)),
-    }
-    try:
-        decision = _account_lockout_service().is_locked(email_hash)
-    except Exception as exc:
-        logger.error(
-            "account_lockout_unavailable",
-            extra={
-                "endpoint": request.path,
-                "request_id": getattr(request, "correlation_id", None),
-                "reason": exc.__class__.__name__,
-                **metadata,
-            },
-            exc_info=True,
-        )
-        logger.warning(
-            "login_rate_limited",
-            extra={
-                "endpoint": request.path,
-                "request_id": getattr(request, "correlation_id", None),
-                "reason": "account_lockout_unavailable",
-                **metadata,
-            },
-        )
-        return True
-    if decision.locked:
-        logger.warning(
-            "login_rate_limited",
-            extra={
-                "endpoint": request.path,
-                "request_id": getattr(request, "correlation_id", None),
-                "reason": "account_lockout",
-                "failed_attempts": decision.failed_attempts,
-                **metadata,
-            },
-        )
-        return True
-    return False
-
-
-def record_login_failure(request, email: str | None = None, *, auth_status=None) -> None:
-    email_hash = rate_limit_hash(_normalize_email_value(email) or _normalized_email(request))
-    metadata = {
-        "email_hash": email_hash,
-        "client_ip_hash": rate_limit_hash(get_client_ip(request)),
-        "auth_status": getattr(auth_status, "value", str(auth_status)) if auth_status is not None else None,
-    }
-    logger.info(
-        "login_failed",
-        extra={
-            "endpoint": request.path,
-            "request_id": getattr(request, "correlation_id", None),
-            **metadata,
-        },
-    )
-    try:
-        decision = _account_lockout_service().record_failure(email_hash)
-    except Exception as exc:
-        logger.error(
-            "account_lockout_update_failed",
-            extra={
-                "endpoint": request.path,
-                "request_id": getattr(request, "correlation_id", None),
-                "reason": exc.__class__.__name__,
-                **metadata,
-            },
-            exc_info=True,
-        )
-        return
-    if decision.locked:
-        logger.warning(
-            "auth_lockout_triggered",
-            extra={
-                "endpoint": request.path,
-                "request_id": getattr(request, "correlation_id", None),
-                "counter": "account_login_fail",
-                "threshold": _login_lockout_config().max_failures,
-                **metadata,
-            },
-        )
-
-
 def clear_login_failures(request, email: str | None = None, *, user_id=None) -> None:
-    email_hash = rate_limit_hash(_normalize_email_value(email) or _normalized_email(request))
+    # The login use case records failures keyed by the raw (normalized) email,
+    # so clearing must use that same key. Passing a pre-hashed fingerprint here
+    # would hit a different cache key (the repository hashes the account key
+    # again), silently leaving the failure counter in place and keeping the
+    # account locked after a successful login.
+    account_key = _normalize_email_value(email) or _normalized_email(request)
+    email_hash = rate_limit_hash(account_key)
     try:
-        _account_lockout_service().record_success(email_hash)
+        _account_lockout_service().record_success(account_key)
     except Exception as exc:
         logger.error(
             "login_failure_state_clear_failed",

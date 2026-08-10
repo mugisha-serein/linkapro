@@ -228,6 +228,7 @@ def test_reset_password_handler_rolls_back_unit_of_work_when_outbox_dispatch_fai
     )
     event_outbox = FakeEventOutbox()
     unit_of_work = RecordingUnitOfWork()
+    revoke_all_sessions_use_case = FakeRevokeAllSessionsUseCase()
 
     def unavailable(event):
         raise RuntimeError("outbox unavailable")
@@ -239,6 +240,7 @@ def test_reset_password_handler_rolls_back_unit_of_work_when_outbox_dispatch_fai
             gateway,
             event_outbox=event_outbox,
             unit_of_work=unit_of_work,
+            revoke_all_sessions_use_case=revoke_all_sessions_use_case,
         ).handle(
             _reset_command()
         )
@@ -246,6 +248,9 @@ def test_reset_password_handler_rolls_back_unit_of_work_when_outbox_dispatch_fai
     assert unit_of_work.entered is True
     assert unit_of_work.committed is False
     assert unit_of_work.rolled_back is True
+    # Revocation is a post-commit side effect: a failed transaction must not
+    # have blacklisted any token families (Redis writes can't roll back).
+    assert revoke_all_sessions_use_case.calls == []
 
 
 def test_reset_password_handler_rejects_missing_verification():

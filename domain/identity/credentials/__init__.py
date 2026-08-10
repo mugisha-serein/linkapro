@@ -9,12 +9,14 @@ from .password_history import (
     PasswordReuseNotAllowed,
     PasswordVerifier,
 )
+from .password_change_policy import PasswordChangePolicy
 from .password_policy import PasswordPolicy
 from .plain_password import PlainPassword, WeakPasswordError
 
 __all__ = [
     "Email",
     "InvalidEmailError",
+    "PasswordChangePolicy",
     "PasswordHash",
     "PasswordHistory",
     "PasswordHistoryEntry",

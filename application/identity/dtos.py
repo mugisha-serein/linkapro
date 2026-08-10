@@ -1,8 +1,11 @@
 """Data Transfer Objects for identity module."""
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
+from typing import TYPE_CHECKING, Optional
 import uuid
+
+if TYPE_CHECKING:  # pragma: no cover - type-only import, avoids cycles
+    from application.identity.authentication import AuthenticationStatus
 
 
 @dataclass(frozen=True)
@@ -24,11 +27,17 @@ class AccountDTO:
     auth_token_version: int = 0
     is_authenticated: Optional[bool] = None
     onboarding_complete: Optional[bool] = None
+    # Full domain account status value (e.g. "suspended", "locked"), letting
+    # callers distinguish restricted states that collapse into is_active=False.
+    status: Optional[str] = None
 
 
 @dataclass(frozen=True)
 class AuthenticationResult:
-    status: object
+    # Closed set of wire statuses: every producer assigns an
+    # AuthenticationStatus member and every consumer compares against one, so
+    # the annotation records the contract instead of allowing arbitrary values.
+    status: "AuthenticationStatus"
     user: Optional[object] = None
     access_token: Optional[str] = field(default=None, repr=False)
     refresh_token: Optional[str] = field(default=None, repr=False)
@@ -55,6 +64,7 @@ class SessionBootstrap:
     last_login: Optional[str] = None
     is_authenticated: bool = True
     onboarding_complete: bool = True
+    status: Optional[str] = None
 
     def to_dict(self) -> dict:
         return {
@@ -75,19 +85,9 @@ class SessionBootstrap:
             "last_login": self.last_login,
             "is_authenticated": self.is_authenticated,
             "onboarding_complete": self.onboarding_complete,
+            "status": self.status,
         }
 
-
-@dataclass(frozen=True)
-class AuthenticationResultDTO:
-    user: AccountDTO
-    access_token: str = field(repr=False)
-    refresh_token: str = field(repr=False)
-    token_type: str = "Bearer"
-
-
-UserDTO = AccountDTO
-SessionBootstrapDTO = SessionBootstrap
 
 @dataclass(frozen=True)
 class TwoFactorSetupDTO:
@@ -95,7 +95,5 @@ class TwoFactorSetupDTO:
     secret: str = field(repr=False)
     provisioning_uri: str
 
-@dataclass(frozen=True)
-class TwoFactorChallengeDTO:
-    temp_token: str = field(repr=False)
-    expires_in: int   # seconds
+
+UserDTO = AccountDTO
