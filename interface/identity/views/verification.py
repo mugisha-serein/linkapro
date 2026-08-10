@@ -92,7 +92,7 @@ class RequestEmailVerificationView(APIView):
         return api_success(
             code="email_verification_requested",
             message="Email verification sent.",
-            data={},
+            data={"challenge_id": result.challenge_id},
             status=status.HTTP_202_ACCEPTED,
             request=request,
         )
