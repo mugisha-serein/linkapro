@@ -1,5 +1,6 @@
 """Request an email verification challenge."""
 
+from dataclasses import dataclass
 from typing import Protocol
 import uuid
 
@@ -23,6 +24,14 @@ class EmailVerificationTokenIssuer(Protocol):
         ...
 
 
+@dataclass
+class RequestEmailVerificationResult:
+    """Outcome of a verification-challenge request."""
+
+    token: EmailVerificationToken
+    challenge_id: str
+
+
 class RequestEmailVerificationUseCase:
     def __init__(
         self,
@@ -41,7 +50,7 @@ class RequestEmailVerificationUseCase:
         self.event_outbox = event_outbox
         self.verification_policy = verification_policy or VerificationPolicy()
 
-    def execute(self, *, user_id: uuid.UUID) -> EmailVerificationToken:
+    def execute(self, *, user_id: uuid.UUID) -> RequestEmailVerificationResult:
         user = self.account_repository.get_by_id(user_id)
         if not user:
             raise UserNotFoundError("User not found")
@@ -64,7 +73,10 @@ class RequestEmailVerificationUseCase:
         )
         for event in challenge.pull_events():
             self.event_outbox.dispatch(event)
-        return token
+        return RequestEmailVerificationResult(
+            token=token,
+            challenge_id=str(challenge.id),
+        )
 
 
-__all__ = ["EmailVerificationTokenIssuer", "RequestEmailVerificationUseCase"]
+__all__ = ["EmailVerificationTokenIssuer", "RequestEmailVerificationResult", "RequestEmailVerificationUseCase"]
