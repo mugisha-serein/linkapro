@@ -119,7 +119,7 @@ def test_request_email_verification_persists_challenge_and_sends_signed_token():
     sender = Mock()
     event_outbox = Mock()
 
-    token = RequestEmailVerificationUseCase(
+    result = RequestEmailVerificationUseCase(
         account_repository=account_repository,
         verification_challenge_repository=challenge_repository,
         token_service=token_service,
@@ -129,13 +129,14 @@ def test_request_email_verification_persists_challenge_and_sends_signed_token():
     ).execute(user_id=user.id)
 
     challenge = challenge_repository.save.call_args.args[0]
+    assert result.challenge_id == str(challenge.id)
     token_service.create_email_verification_token.assert_called_once_with(
         str(user.id),
         str(challenge.id),
     )
     sender.send_email_verification.assert_called_once_with(
         to="verify@example.com",
-        token=token,
+        token=result.token,
     )
     dispatched = [call.args[0] for call in event_outbox.dispatch.call_args_list]
     assert any(isinstance(event, VerificationChallengeIssued) for event in dispatched)

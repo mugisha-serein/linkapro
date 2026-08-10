@@ -15,11 +15,11 @@ from typing import Protocol
 from application.identity.errors import UserNotFoundError
 from application.identity.shared.ports import AccountRepository
 from domain.identity.credentials import Email
-from domain.identity.verification import EmailVerificationToken
+from application.identity.verification.request_email_verification import RequestEmailVerificationResult
 
 
 class EmailVerificationRequester(Protocol):
-    def execute(self, *, user_id: uuid.UUID) -> EmailVerificationToken:
+    def execute(self, *, user_id: uuid.UUID) -> RequestEmailVerificationResult:
         ...
 
 
