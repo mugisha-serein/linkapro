@@ -28,7 +28,9 @@ def _origin_or_referer_allowed(request) -> bool:
     if referer:
         return _origin_allowed(_origin_from_url(referer))
 
-    return bool(settings.DEBUG and getattr(settings, "ALLOW_MISSING_ORIGIN_IN_DEBUG", True))
+    return bool(
+        settings.DEBUG and getattr(settings, "ALLOW_MISSING_ORIGIN_IN_DEBUG", True)
+    )
 
 
 def _origin_allowed(origin: str | None) -> bool:
@@ -45,7 +47,9 @@ def _allowed_origins() -> set[str]:
     if configured is None:
         configured = getattr(settings, "CSRF_TRUSTED_ORIGINS", []) or []
     frontend_url = getattr(settings, "FRONTEND_URL", None)
-    origins = {_normalize_origin(origin) for origin in configured if _normalize_origin(origin)}
+    origins = {
+        _normalize_origin(origin) for origin in configured if _normalize_origin(origin)
+    }
     if frontend_url:
         frontend_origin = _normalize_origin(frontend_url)
         if frontend_origin:

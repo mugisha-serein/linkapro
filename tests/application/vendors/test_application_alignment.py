@@ -1,51 +1,87 @@
 from __future__ import annotations
 
-from dataclasses import MISSING, fields
-from datetime import date, datetime, timedelta
-from decimal import Decimal
-from pathlib import Path
 import ast
 import inspect
 import uuid
+from dataclasses import MISSING, fields
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
 from typing import get_args, get_origin, get_type_hints
 
 import pytest
 
-from application.vendors.inquiries.commands import MarkInquiryReadCommand, SendInquiryCommand
-from application.vendors.packages.commands import ActivateServicePackageCommand, CreateServicePackageCommand, DeactivateServicePackageCommand, UpdateServicePackageCommand
-from application.vendors.portfolio.commands import AddPortfolioImageCommand, DeletePortfolioImageCommand, ReorderPortfolioImagesCommand
-from application.vendors.profile.commands import ApproveVendorCommand, CreateVendorProfileCommand, ReinstateVendorCommand, RejectVendorCommand, SubmitVendorForReviewCommand, SuspendVendorCommand, UpdateVendorProfileCommand
-from application.vendors.shared.commands import AuthenticatedActor, ModeratorActor, ResourceVersion
-from application.vendors.packages.dtos import ServicePackageDTO
-from application.vendors.portfolio.dtos import PortfolioImageDTO
-from application.vendors.shared.dtos import PageDTO
+from application.vendors.analytics.queries import (
+    GetVendorAnalyticsQuery,
+    GetVendorDashboardSummaryQuery,
+    ListRecentVendorActivityQuery,
+)
 from application.vendors.errors import (
     DuplicateVendorProfile,
-    InvalidVendorCommand,
     InvalidVendorCommand,
     VendorApplicationConfigurationError,
     VendorConflict,
     VendorOperationForbidden,
     VendorResourceNotFound,
 )
-from application.vendors.shared import ports as vendor_ports
-from application.vendors.shared.handlers import VendorCommandHandlers
-from application.vendors.shared.query_handlers import VendorQueryHandlers
-from application.vendors.portfolio.ports import PortfolioReorderUnitOfWork
-from application.vendors.shared.ports import VENDOR_IDEMPOTENCY_RECORD_EXPIRES_AFTER, VendorAggregateUnitOfWork, VendorIdempotencyCompleted, VendorIdempotencyExpired, VendorIdempotencyInProgress, VendorIdempotencyOutcome, VendorIdempotencyPort, VendorIdempotencyRetryableFailed
-from application.vendors.analytics.queries import GetVendorAnalyticsQuery, GetVendorDashboardSummaryQuery, ListRecentVendorActivityQuery
+from application.vendors.inquiries.commands import (
+    MarkInquiryReadCommand,
+    SendInquiryCommand,
+)
 from application.vendors.inquiries.queries import ListInquiriesQuery
+from application.vendors.packages.commands import (
+    ActivateServicePackageCommand,
+    CreateServicePackageCommand,
+    DeactivateServicePackageCommand,
+    UpdateServicePackageCommand,
+)
+from application.vendors.packages.dtos import ServicePackageDTO
 from application.vendors.packages.queries import ListServicePackagesQuery
+from application.vendors.portfolio.commands import (
+    AddPortfolioImageCommand,
+    DeletePortfolioImageCommand,
+    ReorderPortfolioImagesCommand,
+)
+from application.vendors.portfolio.dtos import PortfolioImageDTO
+from application.vendors.portfolio.ports import PortfolioReorderUnitOfWork
 from application.vendors.portfolio.queries import ListPortfolioImagesQuery
+from application.vendors.profile.commands import (
+    ApproveVendorCommand,
+    CreateVendorProfileCommand,
+    ReinstateVendorCommand,
+    RejectVendorCommand,
+    SubmitVendorForReviewCommand,
+    SuspendVendorCommand,
+    UpdateVendorProfileCommand,
+)
 from application.vendors.profile.queries import GetVendorQuery
+from application.vendors.shared import ports as vendor_ports
+from application.vendors.shared.commands import (
+    AuthenticatedActor,
+    ModeratorActor,
+    ResourceVersion,
+)
+from application.vendors.shared.dtos import PageDTO
+from application.vendors.shared.handlers import VendorCommandHandlers
+from application.vendors.shared.ports import (
+    VENDOR_IDEMPOTENCY_RECORD_EXPIRES_AFTER,
+    VendorAggregateUnitOfWork,
+    VendorIdempotencyCompleted,
+    VendorIdempotencyExpired,
+    VendorIdempotencyInProgress,
+    VendorIdempotencyOutcome,
+    VendorIdempotencyPort,
+    VendorIdempotencyRetryableFailed,
+)
+from application.vendors.shared.query_handlers import VendorQueryHandlers
 from domain.shared.utils import utc_now
 from domain.vendors.inquiries.entity import Inquiry
-from domain.vendors.packages.entity import PackageApprovalStatus, ServicePackage
-from domain.vendors.portfolio.entity import PortfolioImage
-from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
 from domain.vendors.inquiries.events import InquiryReceived
+from domain.vendors.packages.entity import PackageApprovalStatus, ServicePackage
 from domain.vendors.packages.events import ServicePackageCreated
+from domain.vendors.portfolio.entity import PortfolioImage
 from domain.vendors.portfolio.events import PortfolioMediaReordered
+from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
 from domain.vendors.profile.events import VendorApproved, VendorProfileUpdated
 from domain.vendors.shared.pagination import Page, PageRequest
 
@@ -90,7 +126,9 @@ def _profile(*, status=VendorStatus.DRAFT, version=0) -> VendorProfile:
     )
 
 
-def _package(vendor_id: uuid.UUID, *, version=0, status="waiting_approval", active=False) -> ServicePackage:
+def _package(
+    vendor_id: uuid.UUID, *, version=0, status="waiting_approval", active=False
+) -> ServicePackage:
     kwargs = {}
     if status == PackageApprovalStatus.APPROVED.value:
         kwargs["last_approved_at"] = utc_now() - timedelta(days=20)
@@ -128,7 +166,7 @@ def _inquiry(vendor_id: uuid.UUID, *, version=0) -> Inquiry:
         client_name="Planner",
         client_email="planner@example.com",
         message="Can you support my event?",
-        event_date=date.today() + timedelta(days=30),
+        event_date=datetime.now(UTC).date() + timedelta(days=30),
         version=version,
     )
 
@@ -197,11 +235,25 @@ class VendorRepo:
 
     def get_by_user_id(self, user_id):
         self.get_by_user_id_calls.append(user_id)
-        return next((profile for profile in self.profiles.values() if profile.user_id == user_id), None)
+        return next(
+            (
+                profile
+                for profile in self.profiles.values()
+                if profile.user_id == user_id
+            ),
+            None,
+        )
 
     def list_by_status(self, status, page):
-        items = [profile for profile in self.profiles.values() if profile.status == status]
-        return Page(items=items[: page.limit], total=len(items), limit=page.limit, offset=page.offset)
+        items = [
+            profile for profile in self.profiles.values() if profile.status == status
+        ]
+        return Page(
+            items=items[: page.limit],
+            total=len(items),
+            limit=page.limit,
+            offset=page.offset,
+        )
 
 
 class ImageRepo:
@@ -230,12 +282,21 @@ class ImageRepo:
 
     def list_by_vendor(self, vendor_id, page):
         self.list_by_vendor_calls.append((vendor_id, page))
-        items = [image for image in self.images.values() if image.vendor_id == vendor_id]
-        return Page(items=items[: page.limit], total=len(items), limit=page.limit, offset=page.offset)
+        items = [
+            image for image in self.images.values() if image.vendor_id == vendor_id
+        ]
+        return Page(
+            items=items[: page.limit],
+            total=len(items),
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     def allocate_next_order(self, vendor_id):
         self.allocate_next_order_calls.append(vendor_id)
-        return len([image for image in self.images.values() if image.vendor_id == vendor_id])
+        return len(
+            [image for image in self.images.values() if image.vendor_id == vendor_id]
+        )
 
 
 class StrictPortfolioImageCreationPort:
@@ -247,11 +308,15 @@ class StrictPortfolioImageCreationPort:
     def create_at_next_order(self, *, vendor_id, image_factory):
         if self.aggregate_uow is None:
             raise VendorApplicationConfigurationError(
-                field_errors={"aggregate_uow": ["Vendor aggregate unit of work is required."]}
+                field_errors={
+                    "aggregate_uow": ["Vendor aggregate unit of work is required."]
+                }
             )
         allocate_next_order = getattr(self.order_allocator, "allocate_next_order", None)
         if not callable(allocate_next_order):
-            raise AssertionError("Strict portfolio creation fake requires an order allocator.")
+            raise AssertionError(  # noqa: TRY004 - AssertionError is the test failure signal
+                "Strict portfolio creation fake requires an order allocator."
+            )
         next_order = allocate_next_order(vendor_id)
         image = image_factory(next_order)
         self.calls.append((vendor_id, image))
@@ -283,8 +348,17 @@ class PackageRepo:
 
     def search(self, vendor_id, query, tier_filter, page):
         self.search_calls.append((vendor_id, query, tier_filter, page))
-        items = [package for package in self.packages.values() if package.vendor_id == vendor_id]
-        return Page(items=items[: page.limit], total=len(items), limit=page.limit, offset=page.offset)
+        items = [
+            package
+            for package in self.packages.values()
+            if package.vendor_id == vendor_id
+        ]
+        return Page(
+            items=items[: page.limit],
+            total=len(items),
+            limit=page.limit,
+            offset=page.offset,
+        )
 
 
 class InquiryRepo:
@@ -313,13 +387,31 @@ class InquiryRepo:
 
     def list_by_vendor(self, vendor_id, page):
         self.list_by_vendor_calls.append((vendor_id, page))
-        items = [inquiry for inquiry in self.inquiries.values() if inquiry.vendor_id == vendor_id]
-        return Page(items=items[: page.limit], total=len(items), limit=page.limit, offset=page.offset)
+        items = [
+            inquiry
+            for inquiry in self.inquiries.values()
+            if inquiry.vendor_id == vendor_id
+        ]
+        return Page(
+            items=items[: page.limit],
+            total=len(items),
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     def search(self, vendor_id, query, status_filter, date_range, page):
         self.search_calls.append((vendor_id, query, status_filter, date_range, page))
-        items = [inquiry for inquiry in self.inquiries.values() if inquiry.vendor_id == vendor_id]
-        return Page(items=items[: page.limit], total=len(items), limit=page.limit, offset=page.offset)
+        items = [
+            inquiry
+            for inquiry in self.inquiries.values()
+            if inquiry.vendor_id == vendor_id
+        ]
+        return Page(
+            items=items[: page.limit],
+            total=len(items),
+            limit=page.limit,
+            offset=page.offset,
+        )
 
 
 class ReadPort:
@@ -327,7 +419,9 @@ class ReadPort:
         self.package_page = PageDTO(items=(), total=0, limit=50, offset=0)
         self.summary = {"planner_requests": 1}
         self.analytics_payload = {"total_inquiries": 2}
-        self.activity = PageDTO(items=({"type": "inquiry_received"},), total=1, limit=10, offset=0)
+        self.activity = PageDTO(
+            items=({"type": "inquiry_received"},), total=1, limit=10, offset=0
+        )
         self.calls = []
 
     def list_service_packages(self, vendor_id, page):
@@ -358,7 +452,9 @@ class IdempotencyPort:
         if existing is not None:
             existing_fingerprint, result = existing
             if existing_fingerprint != payload_fingerprint:
-                raise VendorConflict("Idempotency key was already used with a different payload.")
+                raise VendorConflict(
+                    "Idempotency key was already used with a different payload."
+                )
             return result
         result = operation()
         self.executions.append((scope, actor_id, key, payload_fingerprint, result))
@@ -421,7 +517,15 @@ class ReorderUow:
         return tuple(images)
 
 
-def _handlers(*, vendor_repo=None, image_repo=None, package_repo=None, inquiry_repo=None, dispatcher=None, **kwargs):
+def _handlers(
+    *,
+    vendor_repo=None,
+    image_repo=None,
+    package_repo=None,
+    inquiry_repo=None,
+    dispatcher=None,
+    **kwargs,
+):
     image_repo = image_repo or ImageRepo()
     kwargs.setdefault("authorization_port", AuthorizationPort())
     kwargs.setdefault("aggregate_uow", AggregateUow())
@@ -591,7 +695,9 @@ def test_idempotency_payload_fingerprint_is_stable_sha256_hex_digest():
 def test_idempotency_payload_extraction_excludes_original_omitted_command_attributes():
     actor = _actor()
     vendor_id = uuid.uuid4()
-    omitted = UpdateVendorProfileCommand(actor=actor, vendor_id=vendor_id, expected_version=3)
+    omitted = UpdateVendorProfileCommand(
+        actor=actor, vendor_id=vendor_id, expected_version=3
+    )
     explicit_none = UpdateVendorProfileCommand(
         actor=actor,
         vendor_id=vendor_id,
@@ -606,8 +712,12 @@ def test_idempotency_payload_extraction_excludes_original_omitted_command_attrib
     )
 
     omitted_fingerprint = VendorCommandHandlers._payload_fingerprint(omitted)
-    explicit_none_fingerprint = VendorCommandHandlers._payload_fingerprint(explicit_none)
-    explicit_value_fingerprint = VendorCommandHandlers._payload_fingerprint(explicit_value)
+    explicit_none_fingerprint = VendorCommandHandlers._payload_fingerprint(
+        explicit_none
+    )
+    explicit_value_fingerprint = VendorCommandHandlers._payload_fingerprint(
+        explicit_value
+    )
 
     assert len(omitted_fingerprint) == 64
     assert set(omitted_fingerprint) <= set("0123456789abcdef")
@@ -622,9 +732,13 @@ def test_vendor_aggregate_unit_of_work_contract_persists_one_aggregate_with_pend
 
 
 def test_vendor_idempotency_contract_defines_expiration_and_typed_record_outcomes():
-    completed = VendorIdempotencyCompleted(payload_fingerprint="fingerprint", result={"id": "created"})
+    completed = VendorIdempotencyCompleted(
+        payload_fingerprint="fingerprint", result={"id": "created"}
+    )
     in_progress = VendorIdempotencyInProgress(payload_fingerprint="fingerprint")
-    retryable_failed = VendorIdempotencyRetryableFailed(payload_fingerprint="fingerprint")
+    retryable_failed = VendorIdempotencyRetryableFailed(
+        payload_fingerprint="fingerprint"
+    )
     expired = VendorIdempotencyExpired(payload_fingerprint="fingerprint")
     outcome_types = get_args(VendorIdempotencyOutcome)
 
@@ -659,7 +773,10 @@ def test_vendor_idempotency_port_contract_exposes_outcome_lookup_with_applicatio
         "payload_fingerprint",
         "expires_after",
     )
-    assert signature.parameters["expires_after"].default == VENDOR_IDEMPOTENCY_RECORD_EXPIRES_AFTER
+    assert (
+        signature.parameters["expires_after"].default
+        == VENDOR_IDEMPOTENCY_RECORD_EXPIRES_AFTER
+    )
     assert hints["actor_id"] is uuid.UUID
     assert hints["expires_after"] is timedelta
     return_args = get_args(hints["return"])
@@ -701,7 +818,9 @@ def test_vendor_command_handlers_constructor_requires_reorder_unit_of_work_port(
         "portfolio_creation_port",
     ),
 )
-def test_vendor_command_handler_required_ports_fail_composition_when_missing(dependency_name):
+def test_vendor_command_handler_required_ports_fail_composition_when_missing(
+    dependency_name,
+):
     with pytest.raises(VendorApplicationConfigurationError) as exc_info:
         _handlers(**{dependency_name: None})
 
@@ -718,12 +837,17 @@ def test_vendor_command_handler_required_ports_fail_composition_when_missing(dep
         "portfolio_creation_port",
     ),
 )
-def test_vendor_command_handler_dependencies_fail_composition_for_invalid_protocol_shape(dependency_name):
+def test_vendor_command_handler_dependencies_fail_composition_for_invalid_protocol_shape(
+    dependency_name,
+):
     with pytest.raises(VendorApplicationConfigurationError) as exc_info:
         _handlers(**{dependency_name: object()})
 
     assert dependency_name in exc_info.value.field_errors
-    assert "Required callable methods are missing:" in exc_info.value.field_errors[dependency_name][0]
+    assert (
+        "Required callable methods are missing:"
+        in exc_info.value.field_errors[dependency_name][0]
+    )
 
 
 def test_vendor_command_handler_required_ports_have_no_constructor_defaults():
@@ -747,9 +871,12 @@ def test_vendor_application_configuration_error_has_dedicated_code():
     assert error.message == "Vendor application dependency is not configured."
 
 
-
 def test_profile_creation_command_requires_nonblank_idempotency_key():
-    idempotency_field = next(field for field in fields(CreateVendorProfileCommand) if field.name == "idempotency_key")
+    idempotency_field = next(
+        field
+        for field in fields(CreateVendorProfileCommand)
+        if field.name == "idempotency_key"
+    )
 
     assert idempotency_field.default is MISSING
 
@@ -788,13 +915,20 @@ def test_profile_creation_command_requires_nonblank_idempotency_key():
             idempotency_key="  ",
         )
 
-    assert none_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-    assert blank_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-
+    assert none_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
+    assert blank_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
 
 
 def test_add_portfolio_image_command_requires_nonblank_idempotency_key():
-    idempotency_field = next(field for field in fields(AddPortfolioImageCommand) if field.name == "idempotency_key")
+    idempotency_field = next(
+        field
+        for field in fields(AddPortfolioImageCommand)
+        if field.name == "idempotency_key"
+    )
 
     assert idempotency_field.default is MISSING
 
@@ -824,10 +958,12 @@ def test_add_portfolio_image_command_requires_nonblank_idempotency_key():
             idempotency_key="  ",
         )
 
-    assert none_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-    assert blank_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-
-
+    assert none_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
+    assert blank_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
 
 
 def test_portfolio_dependencies_require_reorder_uow_and_injected_creation_port():
@@ -838,7 +974,10 @@ def test_portfolio_dependencies_require_reorder_uow_and_injected_creation_port()
 
     assert reorder_exc.value.code == "vendor_application_configuration_error"
     assert str(reorder_exc.value) == "Portfolio reorder requires a unit of work."
-    assert signature.parameters["portfolio_creation_port"].default is inspect.Parameter.empty
+    assert (
+        signature.parameters["portfolio_creation_port"].default
+        is inspect.Parameter.empty
+    )
     assert "order_allocator" not in signature.parameters
     assert not Path("application/vendors/portfolio_image_creation.py").exists()
 
@@ -929,7 +1068,7 @@ def test_idempotency_payload_conflict_raises_vendor_conflict():
         vendor_id=profile.id,
         name="Standard",
         description="Clear package details for a full event.",
-        price=Decimal("5000"),
+        price=Decimal(5000),
         idempotency_key="pkg-key",
     )
     changed = CreateServicePackageCommand(
@@ -937,7 +1076,7 @@ def test_idempotency_payload_conflict_raises_vendor_conflict():
         vendor_id=base.vendor_id,
         name="Different",
         description="Clear package details for a full event.",
-        price=Decimal("5000"),
+        price=Decimal(5000),
         idempotency_key="pkg-key",
     )
 
@@ -974,7 +1113,7 @@ def test_idempotency_key_is_trimmed_and_limited_to_200_characters():
         vendor_id=vendor_id,
         name="Standard",
         description="Clear package details for a full event.",
-        price=Decimal("5000"),
+        price=Decimal(5000),
         idempotency_key=max_key,
     )
     inquiry = SendInquiryCommand(
@@ -993,7 +1132,11 @@ def test_idempotency_key_is_trimmed_and_limited_to_200_characters():
 
 
 def test_service_package_creation_command_requires_nonblank_idempotency_key():
-    idempotency_field = next(field for field in fields(CreateServicePackageCommand) if field.name == "idempotency_key")
+    idempotency_field = next(
+        field
+        for field in fields(CreateServicePackageCommand)
+        if field.name == "idempotency_key"
+    )
 
     assert idempotency_field.default is MISSING
 
@@ -1003,7 +1146,7 @@ def test_service_package_creation_command_requires_nonblank_idempotency_key():
             vendor_id=uuid.uuid4(),
             name="Standard",
             description="Clear package details for a full event.",
-            price=Decimal("5000"),
+            price=Decimal(5000),
         )
 
     with pytest.raises(InvalidVendorCommand) as none_exc:
@@ -1012,7 +1155,7 @@ def test_service_package_creation_command_requires_nonblank_idempotency_key():
             vendor_id=uuid.uuid4(),
             name="Standard",
             description="Clear package details for a full event.",
-            price=Decimal("5000"),
+            price=Decimal(5000),
             idempotency_key=None,
         )
 
@@ -1022,17 +1165,22 @@ def test_service_package_creation_command_requires_nonblank_idempotency_key():
             vendor_id=uuid.uuid4(),
             name="Standard",
             description="Clear package details for a full event.",
-            price=Decimal("5000"),
+            price=Decimal(5000),
             idempotency_key="  ",
         )
 
-    assert none_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-    assert blank_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-
+    assert none_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
+    assert blank_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
 
 
 def test_send_inquiry_command_requires_nonblank_idempotency_key():
-    idempotency_field = next(field for field in fields(SendInquiryCommand) if field.name == "idempotency_key")
+    idempotency_field = next(
+        field for field in fields(SendInquiryCommand) if field.name == "idempotency_key"
+    )
 
     assert idempotency_field.default is MISSING
 
@@ -1065,12 +1213,18 @@ def test_send_inquiry_command_requires_nonblank_idempotency_key():
             idempotency_key="  ",
         )
 
-    assert none_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
-    assert blank_exc.value.field_errors == {"idempotency_key": ["Must be a nonblank string."]}
+    assert none_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
+    assert blank_exc.value.field_errors == {
+        "idempotency_key": ["Must be a nonblank string."]
+    }
 
 
 def test_send_inquiry_command_requires_authenticated_actor():
-    actor_field = next(field for field in fields(SendInquiryCommand) if field.name == "actor")
+    actor_field = next(
+        field for field in fields(SendInquiryCommand) if field.name == "actor"
+    )
 
     assert actor_field.default is MISSING
 
@@ -1093,8 +1247,9 @@ def test_send_inquiry_command_requires_authenticated_actor():
             idempotency_key="send-inquiry",
         )
 
-    assert exc_info.value.field_errors == {"actor": ["Authenticated actor is required."]}
-
+    assert exc_info.value.field_errors == {
+        "actor": ["Authenticated actor is required."]
+    }
 
 
 def test_oversized_idempotency_key_raises_stable_field_error_after_trimming():
@@ -1128,7 +1283,7 @@ def test_oversized_idempotency_key_raises_stable_field_error_after_trimming():
             vendor_id=vendor_id,
             name="Standard",
             description="Clear package details for a full event.",
-            price=Decimal("5000"),
+            price=Decimal(5000),
             idempotency_key=oversized,
         )
     with pytest.raises(InvalidVendorCommand) as inquiry_exc:
@@ -1166,7 +1321,9 @@ def test_vendor_owned_commands_require_authenticated_actor_context():
         assert "actor" in command_type.__dataclass_fields__
 
     with pytest.raises(InvalidVendorCommand):
-        UpdateVendorProfileCommand(actor=uuid.uuid4(), vendor_id=uuid.uuid4(), expected_version=1)
+        UpdateVendorProfileCommand(
+            actor=uuid.uuid4(), vendor_id=uuid.uuid4(), expected_version=1
+        )
 
 
 def test_vendor_moderation_commands_require_moderator_actor_context():
@@ -1181,7 +1338,9 @@ def test_vendor_moderation_commands_require_moderator_actor_context():
         assert "moderator" in command_type.__dataclass_fields__
 
     with pytest.raises(InvalidVendorCommand):
-        ApproveVendorCommand(moderator=uuid.uuid4(), vendor_id=uuid.uuid4(), expected_version=1)
+        ApproveVendorCommand(
+            moderator=uuid.uuid4(), vendor_id=uuid.uuid4(), expected_version=1
+        )
 
 
 def test_moderation_authorization_denial_happens_before_vendor_loads_or_transitions():
@@ -1194,23 +1353,40 @@ def test_moderation_authorization_denial_happens_before_vendor_loads_or_transiti
     handler = _handlers(vendor_repo=repo, authorization_port=auth)
 
     with pytest.raises(VendorOperationForbidden):
-        handler.approve_vendor(ApproveVendorCommand(moderator=moderator, vendor_id=vendor_id, expected_version=1))
+        handler.approve_vendor(
+            ApproveVendorCommand(
+                moderator=moderator, vendor_id=vendor_id, expected_version=1
+            )
+        )
     with pytest.raises(VendorOperationForbidden):
         handler.reject_vendor(
-            RejectVendorCommand(moderator=moderator, vendor_id=vendor_id, expected_version=1, reason="Incomplete")
+            RejectVendorCommand(
+                moderator=moderator,
+                vendor_id=vendor_id,
+                expected_version=1,
+                reason="Incomplete",
+            )
         )
     with pytest.raises(VendorOperationForbidden):
         handler.suspend_vendor(
-            SuspendVendorCommand(moderator=moderator, vendor_id=vendor_id, expected_version=1, reason="Policy")
+            SuspendVendorCommand(
+                moderator=moderator,
+                vendor_id=vendor_id,
+                expected_version=1,
+                reason="Policy",
+            )
         )
     with pytest.raises(VendorOperationForbidden):
-        handler.reinstate_vendor(ReinstateVendorCommand(moderator=moderator, vendor_id=vendor_id, expected_version=1))
+        handler.reinstate_vendor(
+            ReinstateVendorCommand(
+                moderator=moderator, vendor_id=vendor_id, expected_version=1
+            )
+        )
 
     assert repo.get_by_id_calls == []
     assert repo.save_calls == []
     assert profile.status == VendorStatus.PENDING_REVIEW
     assert auth.calls == [(moderator, vendor_id)] * 4
-
 
 
 def test_authorization_denial_happens_before_vendor_owned_aggregate_loads_or_writes():
@@ -1238,7 +1414,12 @@ def test_authorization_denial_happens_before_vendor_owned_aggregate_loads_or_wri
 
     with pytest.raises(VendorOperationForbidden):
         handler.update_profile(
-            UpdateVendorProfileCommand(actor=actor, vendor_id=vendor_id, expected_version=1, business_name="Blocked")
+            UpdateVendorProfileCommand(
+                actor=actor,
+                vendor_id=vendor_id,
+                expected_version=1,
+                business_name="Blocked",
+            )
         )
     with pytest.raises(VendorOperationForbidden):
         handler.add_portfolio_image(
@@ -1252,7 +1433,9 @@ def test_authorization_denial_happens_before_vendor_owned_aggregate_loads_or_wri
         )
     with pytest.raises(VendorOperationForbidden):
         handler.delete_portfolio_image(
-            DeletePortfolioImageCommand(actor=actor, vendor_id=vendor_id, image_id=image.id, expected_version=1)
+            DeletePortfolioImageCommand(
+                actor=actor, vendor_id=vendor_id, image_id=image.id, expected_version=1
+            )
         )
     with pytest.raises(VendorOperationForbidden):
         handler.reorder_portfolio_images(
@@ -1270,17 +1453,27 @@ def test_authorization_denial_happens_before_vendor_owned_aggregate_loads_or_wri
                 vendor_id=vendor_id,
                 name="Blocked",
                 description="Blocked package details for this event.",
-                price=Decimal("5000"),
+                price=Decimal(5000),
                 idempotency_key="blocked-package",
             )
         )
     with pytest.raises(VendorOperationForbidden):
         handler.update_service_package(
-            UpdateServicePackageCommand(actor=actor, vendor_id=vendor_id, package_id=package.id, expected_version=1)
+            UpdateServicePackageCommand(
+                actor=actor,
+                vendor_id=vendor_id,
+                package_id=package.id,
+                expected_version=1,
+            )
         )
     with pytest.raises(VendorOperationForbidden):
         handler.mark_inquiry_read(
-            MarkInquiryReadCommand(actor=actor, vendor_id=vendor_id, inquiry_id=inquiry.id, expected_version=1)
+            MarkInquiryReadCommand(
+                actor=actor,
+                vendor_id=vendor_id,
+                inquiry_id=inquiry.id,
+                expected_version=1,
+            )
         )
 
     assert vendor_repo.get_by_id_calls == []
@@ -1396,11 +1589,21 @@ def test_expected_version_is_required_and_stale_commands_fail_before_mutation():
     handler = _handlers(vendor_repo=repo)
 
     with pytest.raises(InvalidVendorCommand):
-        UpdateVendorProfileCommand(actor=_actor(), vendor_id=profile.id, expected_version=True, business_name="Bad")
+        UpdateVendorProfileCommand(
+            actor=_actor(),
+            vendor_id=profile.id,
+            expected_version=True,
+            business_name="Bad",
+        )
 
     with pytest.raises(VendorConflict):
         handler.update_profile(
-            UpdateVendorProfileCommand(actor=_actor(), vendor_id=profile.id, expected_version=3, business_name="New")
+            UpdateVendorProfileCommand(
+                actor=_actor(),
+                vendor_id=profile.id,
+                expected_version=3,
+                business_name="New",
+            )
         )
 
     assert profile.business_name == "Vendor"
@@ -1412,7 +1615,9 @@ def test_profile_update_uses_domain_transition_and_atomic_uow_persists_event():
     repo = VendorRepo([profile])
     dispatcher = EventDispatcher()
     aggregate_uow = AggregateUow()
-    handler = _handlers(vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow)
+    handler = _handlers(
+        vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow
+    )
 
     result = handler.update_profile(
         UpdateVendorProfileCommand(
@@ -1440,7 +1645,9 @@ def test_noop_update_does_not_persist_or_emit_events():
     repo = VendorRepo([profile])
     dispatcher = EventDispatcher()
     aggregate_uow = AggregateUow()
-    handler = _handlers(vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow)
+    handler = _handlers(
+        vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow
+    )
 
     result = handler.update_profile(
         UpdateVendorProfileCommand(
@@ -1465,11 +1672,18 @@ def test_failed_atomic_persistence_records_no_events():
     aggregate_uow = AggregateUow()
     aggregate_uow.fail_on_save = True
     dispatcher = EventDispatcher()
-    handler = _handlers(vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow)
+    handler = _handlers(
+        vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow
+    )
 
     with pytest.raises(RuntimeError):
         handler.update_profile(
-            UpdateVendorProfileCommand(actor=_actor(), vendor_id=profile.id, expected_version=1, business_name="New")
+            UpdateVendorProfileCommand(
+                actor=_actor(),
+                vendor_id=profile.id,
+                expected_version=1,
+                business_name="New",
+            )
         )
 
     assert aggregate_uow.save_calls == [(profile, 1)]
@@ -1484,9 +1698,16 @@ def test_profile_validation_failure_is_atomic():
     dispatcher = EventDispatcher()
     aggregate_uow = AggregateUow()
 
-    with pytest.raises(Exception):
-        _handlers(vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow).update_profile(
-            UpdateVendorProfileCommand(actor=_actor(), vendor_id=profile.id, expected_version=1, contact_email="not-email")
+    with pytest.raises(InvalidVendorCommand):
+        _handlers(
+            vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow
+        ).update_profile(
+            UpdateVendorProfileCommand(
+                actor=_actor(),
+                vendor_id=profile.id,
+                expected_version=1,
+                contact_email="not-email",
+            )
         )
 
     assert profile.__dict__ == original
@@ -1501,10 +1722,14 @@ def test_lifecycle_events_are_persisted_by_aggregate_uow():
     repo = VendorRepo([profile])
     dispatcher = EventDispatcher()
     aggregate_uow = AggregateUow()
-    handler = _handlers(vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow)
+    handler = _handlers(
+        vendor_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow
+    )
 
     result = handler.approve_vendor(
-        ApproveVendorCommand(moderator=_moderator(), vendor_id=profile.id, expected_version=7)
+        ApproveVendorCommand(
+            moderator=_moderator(), vendor_id=profile.id, expected_version=7
+        )
     )
 
     assert result.status == VendorStatus.APPROVED.value
@@ -1523,7 +1748,9 @@ def test_service_package_update_uses_owned_lookup_and_single_domain_path():
     repo = PackageRepo([package])
     dispatcher = EventDispatcher()
     aggregate_uow = AggregateUow()
-    handler = _handlers(package_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow)
+    handler = _handlers(
+        package_repo=repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow
+    )
 
     result = handler.update_service_package(
         UpdateServicePackageCommand(
@@ -1577,7 +1804,7 @@ def test_create_service_package_and_inquiry_use_factories_add_and_domain_events(
             vendor_id=vendor_id,
             name="Standard",
             description="Clear package details for a full event.",
-            price=Decimal("5000"),
+            price=Decimal(5000),
             idempotency_key="create-package-and-inquiry",
         )
     )
@@ -1588,7 +1815,7 @@ def test_create_service_package_and_inquiry_use_factories_add_and_domain_events(
             client_name="Planner",
             client_email="planner@example.com",
             message="Can you support my event?",
-            event_date=date.today() + timedelta(days=40),
+            event_date=datetime.now(UTC).date() + timedelta(days=40),
             idempotency_key="send-inquiry-with-package",
         )
     )
@@ -1597,13 +1824,20 @@ def test_create_service_package_and_inquiry_use_factories_add_and_domain_events(
     assert package_repo.add_calls == []
     assert inquiry_repo.add_calls == []
     assert len(aggregate_uow.add_calls) == 2
-    assert inquiry_result.event_date == date.today() + timedelta(days=40)
+    assert inquiry_result.event_date == datetime.now(UTC).date() + timedelta(days=40)
     assert dispatcher.events == []
-    assert [type(event) for event in aggregate_uow.events] == [ServicePackageCreated, InquiryReceived]
-    inquiry_executions = [
-        execution for execution in idempotency_port.executions if execution[0] == "vendor_inquiry.send"
+    assert [type(event) for event in aggregate_uow.events] == [
+        ServicePackageCreated,
+        InquiryReceived,
     ]
-    assert [execution[1] for execution in inquiry_executions] == [requester_actor.user_id]
+    inquiry_executions = [
+        execution
+        for execution in idempotency_port.executions
+        if execution[0] == "vendor_inquiry.send"
+    ]
+    assert [execution[1] for execution in inquiry_executions] == [
+        requester_actor.user_id
+    ]
     assert requester_actor.user_id != vendor_id
 
 
@@ -1628,7 +1862,7 @@ def test_create_service_package_loads_vendor_and_returns_stable_missing_vendor_e
                 vendor_id=vendor_id,
                 name="Standard",
                 description="Clear package details for a full event.",
-                price=Decimal("5000"),
+                price=Decimal(5000),
                 idempotency_key="missing-package-vendor",
             )
         )
@@ -1669,7 +1903,7 @@ def test_create_service_package_policy_forbids_unapproved_vendor_statuses_before
                     vendor_id=profile.id,
                     name="Standard",
                     description="Clear package details for a full event.",
-                    price=Decimal("5000"),
+                    price=Decimal(5000),
                     idempotency_key=f"forbidden-package-{status.value}",
                 )
             )
@@ -1689,7 +1923,7 @@ def test_inquiry_command_rejects_datetime_event_date():
             client_name="Planner",
             client_email="planner@example.com",
             message="Can you support my event?",
-            event_date=datetime.now(),
+            event_date=datetime.now(UTC),
             idempotency_key="datetime-event-date",
         )
 
@@ -1702,16 +1936,30 @@ def test_delete_and_activate_vendor_owned_commands_require_vendor_id_and_version
     package_repo = PackageRepo([package])
     dispatcher = EventDispatcher()
     aggregate_uow = AggregateUow()
-    handler = _handlers(image_repo=image_repo, package_repo=package_repo, dispatcher=dispatcher, aggregate_uow=aggregate_uow)
+    handler = _handlers(
+        image_repo=image_repo,
+        package_repo=package_repo,
+        dispatcher=dispatcher,
+        aggregate_uow=aggregate_uow,
+    )
 
     with pytest.raises(InvalidVendorCommand):
-        DeletePortfolioImageCommand(actor=_actor(), vendor_id=None, image_id=image.id, expected_version=1)
+        DeletePortfolioImageCommand(
+            actor=_actor(), vendor_id=None, image_id=image.id, expected_version=1
+        )
 
     handler.delete_portfolio_image(
-        DeletePortfolioImageCommand(actor=_actor(), vendor_id=vendor_id, image_id=image.id, expected_version=1)
+        DeletePortfolioImageCommand(
+            actor=_actor(), vendor_id=vendor_id, image_id=image.id, expected_version=1
+        )
     )
     handler.activate_package(
-        ActivateServicePackageCommand(actor=_actor(), vendor_id=vendor_id, package_id=package.id, expected_version=2)
+        ActivateServicePackageCommand(
+            actor=_actor(),
+            vendor_id=vendor_id,
+            package_id=package.id,
+            expected_version=2,
+        )
     )
 
     assert image_repo.save_calls == []
@@ -1740,7 +1988,10 @@ def test_reorder_uses_unit_of_work_to_persist_events_after_success():
 
     assert [item.id for item in result.items] == [second.id, first.id]
     assert len(uow.persist_calls) == 1
-    assert [type(event) for event in uow.events] == [PortfolioMediaReordered, PortfolioMediaReordered]
+    assert [type(event) for event in uow.events] == [
+        PortfolioMediaReordered,
+        PortfolioMediaReordered,
+    ]
 
 
 def test_reorder_failure_records_no_events():
@@ -1757,7 +2008,10 @@ def test_reorder_failure_records_no_events():
                 actor=_actor(),
                 vendor_id=vendor_id,
                 image_ids_in_order=(second.id, first.id),
-                expected_versions=(ResourceVersion(second.id, 2), ResourceVersion(first.id, 1)),
+                expected_versions=(
+                    ResourceVersion(second.id, 2),
+                    ResourceVersion(first.id, 1),
+                ),
             )
         )
 
@@ -1808,7 +2062,7 @@ def test_page_results_are_mapped_to_page_dto_and_read_port_is_mandatory():
         vendor_id=vendor_id,
         name="Package",
         description="Description",
-        price=Decimal("1"),
+        price=Decimal(1),
         currency="RWF",
         package_tier="standard",
         approval_status="waiting_approval",
@@ -1825,13 +2079,21 @@ def test_page_results_are_mapped_to_page_dto_and_read_port_is_mandatory():
 
     with pytest.raises(VendorApplicationConfigurationError) as read_repo_exc:
         VendorQueryHandlers(VendorRepo(), ImageRepo(), InquiryRepo(), None, auth)
-    assert read_repo_exc.value.field_errors == {"read_repo": ["Vendor read port is required."]}
-    unauthenticated_query = VendorQueryHandlers(VendorRepo([profile]), ImageRepo([image]), InquiryRepo([inquiry]), read_port)
+    assert read_repo_exc.value.field_errors == {
+        "read_repo": ["Vendor read port is required."]
+    }
+    unauthenticated_query = VendorQueryHandlers(
+        VendorRepo([profile]), ImageRepo([image]), InquiryRepo([inquiry]), read_port
+    )
 
     assert unauthenticated_query.get_vendor_by_user(profile.user_id).id == profile.id
     with pytest.raises(VendorApplicationConfigurationError) as exc_info:
-        unauthenticated_query.get_vendor(GetVendorQuery(actor=actor, vendor_id=vendor_id))
-    assert exc_info.value.field_errors == {"authorization_port": ["Vendor authorization is required."]}
+        unauthenticated_query.get_vendor(
+            GetVendorQuery(actor=actor, vendor_id=vendor_id)
+        )
+    assert exc_info.value.field_errors == {
+        "authorization_port": ["Vendor authorization is required."]
+    }
 
     query = VendorQueryHandlers(
         VendorRepo([profile]),
@@ -1843,15 +2105,28 @@ def test_page_results_are_mapped_to_page_dto_and_read_port_is_mandatory():
     )
 
     assert query.list_pending_approvals(PageRequest(limit=5)).items[0].id == profile.id
-    assert query.get_vendor(GetVendorQuery(actor=actor, vendor_id=vendor_id)).id == vendor_id
+    assert (
+        query.get_vendor(GetVendorQuery(actor=actor, vendor_id=vendor_id)).id
+        == vendor_id
+    )
     assert (
         query.list_portfolio_images(
-            ListPortfolioImagesQuery(actor=actor, vendor_id=vendor_id, page=PageRequest(limit=5))
-        ).items[0].id
+            ListPortfolioImagesQuery(
+                actor=actor, vendor_id=vendor_id, page=PageRequest(limit=5)
+            )
+        )
+        .items[0]
+        .id
         == image.id
     )
     assert (
-        query.list_inquiries(ListInquiriesQuery(actor=actor, vendor_id=vendor_id, page=PageRequest(limit=5))).items[0].id
+        query.list_inquiries(
+            ListInquiriesQuery(
+                actor=actor, vendor_id=vendor_id, page=PageRequest(limit=5)
+            )
+        )
+        .items[0]
+        .id
         == inquiry.id
     )
     assert (
@@ -1862,16 +2137,17 @@ def test_page_results_are_mapped_to_page_dto_and_read_port_is_mandatory():
                 page=PageRequest(limit=5),
                 search_text="planner",
             )
-        ).items[0].id
+        )
+        .items[0]
+        .id
         == inquiry.id
     )
     assert query.inquiry_repo.search_calls[-1][:4] == (vendor_id, "planner", None, None)
-    assert (
-        query.list_service_packages(
-            ListServicePackagesQuery(actor=actor, vendor_id=vendor_id, page=PageRequest(limit=5))
-        ).items
-        == (package_dto,)
-    )
+    assert query.list_service_packages(
+        ListServicePackagesQuery(
+            actor=actor, vendor_id=vendor_id, page=PageRequest(limit=5)
+        )
+    ).items == (package_dto,)
     assert (
         query.list_service_packages(
             ListServicePackagesQuery(
@@ -1880,14 +2156,26 @@ def test_page_results_are_mapped_to_page_dto_and_read_port_is_mandatory():
                 page=PageRequest(limit=5),
                 search_text="standard",
             )
-        ).items[0].id
+        )
+        .items[0]
+        .id
         == package.id
     )
     assert package_repo.search_calls[-1][:3] == (vendor_id, "standard", None)
-    assert query.get_dashboard_summary(GetVendorDashboardSummaryQuery(actor=actor, vendor_id=vendor_id)) == read_port.summary
-    assert query.get_analytics(GetVendorAnalyticsQuery(actor=actor, vendor_id=vendor_id)) == read_port.analytics_payload
     assert (
-        query.get_recent_activity(ListRecentVendorActivityQuery(actor=actor, vendor_id=vendor_id)).items
+        query.get_dashboard_summary(
+            GetVendorDashboardSummaryQuery(actor=actor, vendor_id=vendor_id)
+        )
+        == read_port.summary
+    )
+    assert (
+        query.get_analytics(GetVendorAnalyticsQuery(actor=actor, vendor_id=vendor_id))
+        == read_port.analytics_payload
+    )
+    assert (
+        query.get_recent_activity(
+            ListRecentVendorActivityQuery(actor=actor, vendor_id=vendor_id)
+        ).items
         == read_port.activity.items
     )
 
@@ -1909,17 +2197,25 @@ def test_private_vendor_queries_authorize_before_repository_or_read_port_calls()
     with pytest.raises(VendorOperationForbidden):
         query.get_vendor(GetVendorQuery(actor=actor, vendor_id=vendor_id))
     with pytest.raises(VendorOperationForbidden):
-        query.list_portfolio_images(ListPortfolioImagesQuery(actor=actor, vendor_id=vendor_id))
+        query.list_portfolio_images(
+            ListPortfolioImagesQuery(actor=actor, vendor_id=vendor_id)
+        )
     with pytest.raises(VendorOperationForbidden):
         query.list_inquiries(ListInquiriesQuery(actor=actor, vendor_id=vendor_id))
     with pytest.raises(VendorOperationForbidden):
-        query.list_service_packages(ListServicePackagesQuery(actor=actor, vendor_id=vendor_id))
+        query.list_service_packages(
+            ListServicePackagesQuery(actor=actor, vendor_id=vendor_id)
+        )
     with pytest.raises(VendorOperationForbidden):
-        query.get_dashboard_summary(GetVendorDashboardSummaryQuery(actor=actor, vendor_id=vendor_id))
+        query.get_dashboard_summary(
+            GetVendorDashboardSummaryQuery(actor=actor, vendor_id=vendor_id)
+        )
     with pytest.raises(VendorOperationForbidden):
         query.get_analytics(GetVendorAnalyticsQuery(actor=actor, vendor_id=vendor_id))
     with pytest.raises(VendorOperationForbidden):
-        query.get_recent_activity(ListRecentVendorActivityQuery(actor=actor, vendor_id=vendor_id))
+        query.get_recent_activity(
+            ListRecentVendorActivityQuery(actor=actor, vendor_id=vendor_id)
+        )
 
     assert vendor_repo.get_by_id_calls == []
     assert image_repo.list_by_vendor_calls == []
@@ -1930,7 +2226,13 @@ def test_private_vendor_queries_authorize_before_repository_or_read_port_calls()
 
 def test_portfolio_image_dto_has_no_unsafe_lifecycle_defaults():
     with pytest.raises(TypeError):
-        PortfolioImageDTO(id=uuid.uuid4(), vendor_id=uuid.uuid4(), secure_url="", caption=None, order=0)
+        PortfolioImageDTO(
+            id=uuid.uuid4(),
+            vendor_id=uuid.uuid4(),
+            secure_url="",
+            caption=None,
+            order=0,
+        )
 
 
 def test_cooldown_compatibility_alias_is_removed():
@@ -1939,7 +2241,15 @@ def test_cooldown_compatibility_alias_is_removed():
 
 def test_application_vendor_source_has_no_forbidden_imports_private_domain_calls_or_manual_events():
     root = Path("application/vendors")
-    forbidden_import_roots = {"django", "interface", "rest_framework", "infrastructure", "sqlalchemy", "celery", "tasks"}
+    forbidden_import_roots = {
+        "django",
+        "interface",
+        "rest_framework",
+        "infrastructure",
+        "sqlalchemy",
+        "celery",
+        "tasks",
+    }
     manual_event_names = {
         "VendorProfileUpdated",
         "VendorSubmittedForReview",
@@ -1985,16 +2295,32 @@ def test_application_vendor_source_has_no_forbidden_imports_private_domain_calls
             for name in names:
                 if name.split(".", 1)[0] in forbidden_import_roots:
                     offenders.append(f"{path} imports {name}")
-            if isinstance(node, ast.Attribute) and node.attr in {"_commit_candidate", "_record", "_bump_version"}:
+            if isinstance(node, ast.Attribute) and node.attr in {
+                "_commit_candidate",
+                "_record",
+                "_bump_version",
+            }:
                 offenders.append(f"{path} calls private domain attribute {node.attr}")
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
-                if node.func.attr in {"add", "save", "pull_events", "dispatch"}:
-                    offenders.append(f"{path} calls {node.func.attr} directly")
-            if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in manual_event_names:
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr in {"add", "save", "pull_events", "dispatch"}
+            ):
+                offenders.append(f"{path} calls {node.func.attr} directly")
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Name)
+                and node.func.id in manual_event_names
+            ):
                 offenders.append(f"{path} manually constructs {node.func.id}")
             if isinstance(node, ast.Assign):
                 for target in node.targets:
-                    if isinstance(target, ast.Attribute) and target.attr in protected_attrs:
-                        offenders.append(f"{path} assigns protected field {target.attr}")
+                    if (
+                        isinstance(target, ast.Attribute)
+                        and target.attr in protected_attrs
+                    ):
+                        offenders.append(
+                            f"{path} assigns protected field {target.attr}"
+                        )
 
     assert offenders == []

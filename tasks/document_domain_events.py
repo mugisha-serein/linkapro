@@ -1,23 +1,29 @@
 from __future__ import annotations
 
-from datetime import timedelta
 import logging
 import uuid
+from datetime import timedelta
 
 from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
 
-from application.notifications.event_map import DOCUMENT_EVENT_TO_TEMPLATE, export_notification_context
+from application.notifications.event_map import (
+    DOCUMENT_EVENT_TO_TEMPLATE,
+    export_notification_context,
+)
 from interface.documents.models import DocumentDomainEventOutbox, ExportJob
-
 
 logger = logging.getLogger(__name__)
 MAX_DOCUMENT_EVENT_ATTEMPTS = 5
 EVENT_TO_TEMPLATE = DOCUMENT_EVENT_TO_TEMPLATE
 
 
-@shared_task(bind=True, name="tasks.document_domain_events.publish_document_domain_event_task", max_retries=0)
+@shared_task(
+    bind=True,
+    name="tasks.document_domain_events.publish_document_domain_event_task",
+    max_retries=0,
+)
 def publish_document_domain_event_task(self, event_id: str) -> bool:
     return publish_document_domain_event(event_id)
 
@@ -47,15 +53,21 @@ def retry_due_document_domain_events_task(batch_size: int = 50) -> dict:
         try:
             if publish_document_domain_event(event_id):
                 published += 1
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             failed += 1
-    return {"attempted": len(ids) + len(due_ids), "published": published, "failed": failed}
+    return {
+        "attempted": len(ids) + len(due_ids),
+        "published": published,
+        "failed": failed,
+    }
 
 
 def publish_document_domain_event(event_id: str | uuid.UUID) -> bool:
     with transaction.atomic():
         try:
-            event = DocumentDomainEventOutbox.objects.select_for_update().get(id=event_id)
+            event = DocumentDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
         except DocumentDomainEventOutbox.DoesNotExist:
             return False
         if event.status == DocumentDomainEventOutbox.Status.PUBLISHED:
@@ -69,12 +81,22 @@ def publish_document_domain_event(event_id: str | uuid.UUID) -> bool:
     try:
         # Document domain events are durably recorded for downstream consumers.
         with transaction.atomic():
-            event = DocumentDomainEventOutbox.objects.select_for_update().get(id=event_id)
+            event = DocumentDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
             event.status = DocumentDomainEventOutbox.Status.PUBLISHED
             event.published_at = timezone.now()
             event.last_error = None
             event.next_attempt_at = None
-            event.save(update_fields=["status", "published_at", "last_error", "next_attempt_at", "updated_at"])
+            event.save(
+                update_fields=[
+                    "status",
+                    "published_at",
+                    "last_error",
+                    "next_attempt_at",
+                    "updated_at",
+                ]
+            )
         try:
             _enqueue_email_notification(event)
         except Exception:
@@ -102,7 +124,9 @@ def _enqueue_email_notification(event: DocumentDomainEventOutbox) -> None:
     send_email_task.delay(**notification)
 
 
-def _notification_for_event(event: DocumentDomainEventOutbox, template: str) -> dict | None:
+def _notification_for_event(
+    event: DocumentDomainEventOutbox, template: str
+) -> dict | None:
     job = (
         ExportJob.objects.select_related("event", "requested_by")
         .filter(id=(event.payload or {}).get("job_id") or event.aggregate_id)
@@ -134,6 +158,8 @@ def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
             event.next_attempt_at = None
         else:
             event.status = DocumentDomainEventOutbox.Status.PENDING
-            delay = min(2 ** event.attempts, 300)
+            delay = min(2**event.attempts, 300)
             event.next_attempt_at = timezone.now() + timedelta(seconds=delay)
-        event.save(update_fields=["status", "last_error", "next_attempt_at", "updated_at"])
+        event.save(
+            update_fields=["status", "last_error", "next_attempt_at", "updated_at"]
+        )

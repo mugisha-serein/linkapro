@@ -1,7 +1,6 @@
+import uuid
 from dataclasses import dataclass
 from datetime import date
-from typing import Optional
-import uuid
 
 
 @dataclass(frozen=True)
@@ -17,7 +16,6 @@ class ChecklistItemDTO:
     checklist_id: uuid.UUID
     description: str
     status: str
-    due_date: Optional[date]
-    assigned_to: Optional[str]
+    due_date: date | None
+    assigned_to: str | None
     order: int
-

@@ -9,8 +9,13 @@ from application.identity.shared.ports import (
     EventOutbox,
     VerificationChallengeRepository,
 )
-from application.identity.verification.request_email_verification import EmailVerificationTokenIssuer
-from domain.identity.verification import EmailVerificationToken, VerificationResendPolicy
+from application.identity.verification.request_email_verification import (
+    EmailVerificationTokenIssuer,
+)
+from domain.identity.verification import (
+    EmailVerificationToken,
+    VerificationResendPolicy,
+)
 
 
 class ResendEmailVerificationUseCase:
@@ -31,7 +36,9 @@ class ResendEmailVerificationUseCase:
         self.event_outbox = event_outbox
         self.resend_policy = resend_policy or VerificationResendPolicy()
 
-    def execute(self, *, challenge_id: uuid.UUID, user_id: uuid.UUID | None = None) -> EmailVerificationToken:
+    def execute(
+        self, *, challenge_id: uuid.UUID, user_id: uuid.UUID | None = None
+    ) -> EmailVerificationToken:
         challenge = self.verification_challenge_repository.get(challenge_id)
         if not challenge:
             raise UserNotFoundError("Verification challenge not found")

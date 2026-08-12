@@ -9,7 +9,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from fastapi_app.config import get_bool, get_cors_origins, get_fastapi_env, get_trusted_hosts, is_production
+from fastapi_app.config import (
+    get_bool,
+    get_cors_origins,
+    get_fastapi_env,
+    get_trusted_hosts,
+    is_production,
+)
 from fastapi_app.database import Base, engine
 from fastapi_app.migrations.marketplace_search import apply_marketplace_search_schema
 from fastapi_app.routers import internal, marketplace
@@ -41,16 +47,23 @@ async def add_request_context_and_security_headers(request: Request, call_next):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
-    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    response.headers.setdefault(
+        "Permissions-Policy", "geolocation=(), microphone=(), camera=()"
+    )
     if is_production():
-        response.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=31536000; includeSubDomains"
+        )
     return response
 
 
 @app.exception_handler(SQLAlchemyError)
 async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
     request_id = _get_request_id(request)
-    logger.exception("Database error in FastAPI request.", extra={"request_id": request_id, "path": request.url.path})
+    logger.exception(
+        "Database error in FastAPI request.",
+        extra={"request_id": request_id, "path": request.url.path},
+    )
     return JSONResponse(
         status_code=503,
         content={
@@ -63,7 +76,10 @@ async def sqlalchemy_exception_handler(request: Request, exc: SQLAlchemyError):
 @app.exception_handler(Exception)
 async def unexpected_exception_handler(request: Request, exc: Exception):
     request_id = _get_request_id(request)
-    logger.exception("Unexpected FastAPI request error.", extra={"request_id": request_id, "path": request.url.path})
+    logger.exception(
+        "Unexpected FastAPI request error.",
+        extra={"request_id": request_id, "path": request.url.path},
+    )
     return JSONResponse(
         status_code=500,
         content={
@@ -74,7 +90,9 @@ async def unexpected_exception_handler(request: Request, exc: Exception):
 
 
 def should_bootstrap_schema() -> bool:
-    return get_fastapi_env() == "development" and get_bool("FASTAPI_SCHEMA_BOOTSTRAP", default=False)
+    return get_fastapi_env() == "development" and get_bool(
+        "FASTAPI_SCHEMA_BOOTSTRAP", default=False
+    )
 
 
 @app.get("/live", include_in_schema=False)
@@ -102,11 +120,15 @@ async def ensure_database_schema():
 async def verify_marketplace_schema_ready() -> None:
     async with engine.begin() as conn:
         if engine.dialect.name == "postgresql":
-            result = await conn.execute(text("SELECT to_regclass('public.marketplace_vendorlisting')"))
+            result = await conn.execute(
+                text("SELECT to_regclass('public.marketplace_vendorlisting')")
+            )
             exists = result.scalar_one() is not None
         else:
             result = await conn.execute(
-                text("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'marketplace_vendorlisting'")
+                text(
+                    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'marketplace_vendorlisting'"
+                )
             )
             exists = result.scalar_one_or_none() is not None
 
@@ -118,4 +140,8 @@ async def verify_marketplace_schema_ready() -> None:
 
 
 def _get_request_id(request: Request) -> str:
-    return getattr(request.state, "request_id", None) or request.headers.get("x-request-id") or str(uuid.uuid4())
+    return (
+        getattr(request.state, "request_id", None)
+        or request.headers.get("x-request-id")
+        or str(uuid.uuid4())
+    )

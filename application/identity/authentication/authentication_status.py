@@ -5,6 +5,7 @@ flows return and that the HTTP boundary maps onto HTTP responses. It lives in
 its own module so producers (use cases) and consumers (views) can import it
 without depending on the session-issuer implementation.
 """
+
 from enum import Enum
 
 

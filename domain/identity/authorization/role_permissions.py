@@ -1,8 +1,8 @@
 """Permissions granted by identity role."""
+
 from domain.identity.account import UserRole
 
 from .permission import Permission
-
 
 ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
     UserRole.PLANNER: frozenset(),

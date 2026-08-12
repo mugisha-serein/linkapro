@@ -1,9 +1,9 @@
 """Document generation domain entities."""
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional
 
 from domain.shared.utils import utc_now
 
@@ -29,8 +29,8 @@ class ExportJob:
     requested_by: uuid.UUID
     export_type: ExportType
     status: ExportStatus = ExportStatus.PENDING
-    file_url: Optional[str] = None
-    error_message: Optional[str] = None
+    file_url: str | None = None
+    error_message: str | None = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
 

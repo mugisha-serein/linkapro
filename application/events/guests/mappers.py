@@ -1,6 +1,5 @@
-from domain.events.guests.entity import GuestEntry
-
 from application.events.guests.dtos import GuestEntryDTO
+from domain.events.guests.entity import GuestEntry
 
 
 def to_guest_dto(g: GuestEntry) -> GuestEntryDTO:
@@ -16,4 +15,3 @@ def to_guest_dto(g: GuestEntry) -> GuestEntryDTO:
         table_assignment=g.table_assignment,
         notes=g.notes,
     )
-

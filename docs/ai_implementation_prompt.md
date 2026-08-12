@@ -1,8 +1,8 @@
 # AI Implementation Prompt
 ## Event Planning & Vendor Marketplace Platform — Backend
 
-> **How to use this prompt:**  
-> Open a new conversation with your AI coding assistant (Claude, GPT-4, Gemini, etc.).  
+> **How to use this prompt:**
+> Open a new conversation with your AI coding assistant (Claude, GPT-4, Gemini, etc.).
 > Paste the entire block below as your first message. The AI will have full architectural context to begin implementation immediately.
 
 ---

@@ -1,14 +1,19 @@
 import uuid
-import pytest
-from datetime import date
+from datetime import UTC, datetime
 
-from domain.governance.entities import (
-    AuditLog as DomainLog, ContentFlag as DomainFlag, PlatformMetric as DomainMetric,
-    AdminActionType, FlagStatus, ContentType
-)
+import pytest
+
+from domain.governance.entities import AdminActionType, ContentType, FlagStatus
+from domain.governance.entities import AuditLog as DomainLog
+from domain.governance.entities import ContentFlag as DomainFlag
+from domain.governance.entities import PlatformMetric as DomainMetric
 from infrastructure.repos.django_audit_log_repository import DjangoAuditLogRepository
-from infrastructure.repos.django_content_flag_repository import DjangoContentFlagRepository
-from infrastructure.repos.django_platform_metric_repository import DjangoPlatformMetricRepository
+from infrastructure.repos.django_content_flag_repository import (
+    DjangoContentFlagRepository,
+)
+from infrastructure.repos.django_platform_metric_repository import (
+    DjangoPlatformMetricRepository,
+)
 from interface.identity.models import User
 from interface.vendors.models import VendorProfile
 
@@ -69,7 +74,7 @@ class TestDjangoContentFlagRepository:
 class TestDjangoPlatformMetricRepository:
     def test_save_and_get_latest(self):
         repo = DjangoPlatformMetricRepository()
-        metric = DomainMetric(date=date.today(), total_users=10)
+        metric = DomainMetric(date=datetime.now(UTC).date(), total_users=10)
         repo.save(metric)
         latest = repo.get_latest()
         assert latest.total_users == 10
@@ -78,11 +83,18 @@ class TestDjangoPlatformMetricRepository:
         # Create some test data
         User.objects.create_user(email="p1@t.com", password="p", role="planner")
         User.objects.create_user(email="v1@t.com", password="p", role="vendor")
-        vendor_user = User.objects.create_user(email="v2@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="v2@t.com", password="p", role="vendor"
+        )
         VendorProfile.objects.create(
-            user=vendor_user, business_name="V", category="photography",
-            description="d", service_area="a", contact_email="e", contact_phone="1",
-            status="approved"
+            user=vendor_user,
+            business_name="V",
+            category="photography",
+            description="d",
+            service_area="a",
+            contact_email="e",
+            contact_phone="1",
+            status="approved",
         )
         repo = DjangoPlatformMetricRepository()
         metric = repo.generate_current_metrics()

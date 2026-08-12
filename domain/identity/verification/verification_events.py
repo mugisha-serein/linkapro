@@ -1,15 +1,15 @@
 """Verification-domain events."""
+
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
-import uuid
-from typing import Optional
 
 from domain.identity.shared import DomainEvent, SecurityReason
 
 from .verification_purpose import VerificationPurpose
 
 
-def _normalize_reason(reason: Optional[SecurityReason | str]) -> Optional[SecurityReason]:
+def _normalize_reason(reason: SecurityReason | str | None) -> SecurityReason | None:
     if reason is None or isinstance(reason, SecurityReason):
         return reason
     return SecurityReason(reason)
@@ -18,9 +18,9 @@ def _normalize_reason(reason: Optional[SecurityReason | str]) -> Optional[Securi
 @dataclass(frozen=True)
 class UserVerified(DomainEvent):
     user_id: uuid.UUID
-    actor_user_id: Optional[uuid.UUID] = None
-    reason: Optional[SecurityReason | str] = None
-    auth_token_version: Optional[int] = None
+    actor_user_id: uuid.UUID | None = None
+    reason: SecurityReason | str | None = None
+    auth_token_version: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "reason", _normalize_reason(self.reason))

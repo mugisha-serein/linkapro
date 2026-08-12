@@ -11,7 +11,6 @@ from fastapi_app.main import app
 from fastapi_app.marketplace.models import VendorListingModel
 from infrastructure.security.service_auth import build_service_headers, utc_timestamp
 
-
 pytestmark = pytest.mark.asyncio
 
 
@@ -38,10 +37,14 @@ async def install_session(session: AsyncSession):
     app.dependency_overrides[get_session] = override_session
 
 
-async def test_signed_internal_listing_request_is_accepted(session: AsyncSession, monkeypatch):
+async def test_signed_internal_listing_request_is_accepted(
+    session: AsyncSession, monkeypatch
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     await install_session(session)
 
     vendor_id = uuid.uuid4()
@@ -63,19 +66,27 @@ async def test_signed_internal_listing_request_is_accepted(session: AsyncSession
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/internal/listings", content=body, headers=headers)
+            response = await client.post(
+                "/internal/listings", content=body, headers=headers
+            )
     finally:
         app.dependency_overrides.clear()
 
-    listing = await session.scalar(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id))
+    listing = await session.scalar(
+        select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+    )
     assert response.status_code == 200
     assert response.json() == {"status": "ok"}
     assert listing.business_name == "Signed Vendor"
     assert listing.approval_status == "approved"
 
 
-async def test_legacy_internal_secret_rejected_by_default(session: AsyncSession, monkeypatch):
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+async def test_legacy_internal_secret_rejected_by_default(
+    session: AsyncSession, monkeypatch
+):
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     monkeypatch.setenv("FASTAPI_ENV", "development")
     monkeypatch.delenv("FASTAPI_ALLOW_LEGACY_INTERNAL_SECRET", raising=False)
     await install_session(session)
@@ -103,8 +114,12 @@ async def test_legacy_internal_secret_rejected_by_default(session: AsyncSession,
     assert response.status_code == 401
 
 
-async def test_legacy_internal_secret_rejected_in_production_even_when_allowed(session: AsyncSession, monkeypatch):
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+async def test_legacy_internal_secret_rejected_in_production_even_when_allowed(
+    session: AsyncSession, monkeypatch
+):
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     monkeypatch.setenv("FASTAPI_ENV", "production")
     monkeypatch.setenv("FASTAPI_ALLOW_LEGACY_INTERNAL_SECRET", "true")
     await install_session(session)
@@ -119,23 +134,27 @@ async def test_legacy_internal_secret_rejected_in_production_even_when_allowed(s
                     "vendor_id": str(uuid.uuid4()),
                     "business_name": "Legacy Vendor",
                     "category": "photography",
-                        "description": "Public approved marketplace listing.",
-                        "service_area": "Kigali",
-                        "approval_status": "approved",
-                        "is_approved": True,
-                        "is_verified": True,
-                    },
-                )
+                    "description": "Public approved marketplace listing.",
+                    "service_area": "Kigali",
+                    "approval_status": "approved",
+                    "is_approved": True,
+                    "is_verified": True,
+                },
+            )
     finally:
         app.dependency_overrides.clear()
 
     assert response.status_code == 401
 
 
-async def test_legacy_internal_secret_allowed_only_with_non_production_opt_in(session: AsyncSession, monkeypatch):
+async def test_legacy_internal_secret_allowed_only_with_non_production_opt_in(
+    session: AsyncSession, monkeypatch
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     monkeypatch.setenv("FASTAPI_ENV", "development")
     monkeypatch.setenv("FASTAPI_ALLOW_LEGACY_INTERNAL_SECRET", "true")
     await install_session(session)
@@ -161,13 +180,19 @@ async def test_legacy_internal_secret_allowed_only_with_non_production_opt_in(se
     finally:
         app.dependency_overrides.clear()
 
-    listing = await session.scalar(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id))
+    listing = await session.scalar(
+        select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+    )
     assert response.status_code == 200
     assert listing.business_name == "Legacy Vendor"
 
 
-async def test_signed_internal_listing_inventory_requires_hmac(session: AsyncSession, monkeypatch):
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+async def test_signed_internal_listing_inventory_requires_hmac(
+    session: AsyncSession, monkeypatch
+):
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     await install_session(session)
 
     transport = ASGITransport(app=app)
@@ -180,10 +205,14 @@ async def test_signed_internal_listing_inventory_requires_hmac(session: AsyncSes
     assert response.status_code == 401
 
 
-async def test_signed_internal_listing_inventory_returns_minimal_rows(session: AsyncSession, monkeypatch):
+async def test_signed_internal_listing_inventory_returns_minimal_rows(
+    session: AsyncSession, monkeypatch
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     await install_session(session)
     vendor_id = uuid.uuid4()
     session.add(
@@ -203,7 +232,9 @@ async def test_signed_internal_listing_inventory_returns_minimal_rows(session: A
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.request("GET", "/internal/listings", content=body, headers=headers)
+            response = await client.request(
+                "GET", "/internal/listings", content=body, headers=headers
+            )
     finally:
         app.dependency_overrides.clear()
 
@@ -220,10 +251,14 @@ async def test_signed_internal_listing_inventory_returns_minimal_rows(session: A
     }
 
 
-async def test_upsert_with_approved_status_but_unapproved_flag_does_not_list(session: AsyncSession, monkeypatch):
+async def test_upsert_with_approved_status_but_unapproved_flag_does_not_list(
+    session: AsyncSession, monkeypatch
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     await install_session(session)
     vendor_id = uuid.uuid4()
     body, headers = signed_payload(
@@ -244,18 +279,26 @@ async def test_upsert_with_approved_status_but_unapproved_flag_does_not_list(ses
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/internal/listings", content=body, headers=headers)
+            response = await client.post(
+                "/internal/listings", content=body, headers=headers
+            )
     finally:
         app.dependency_overrides.clear()
 
-    listing = await session.scalar(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id))
+    listing = await session.scalar(
+        select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+    )
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "listed": False}
     assert listing is None
 
 
-async def test_signed_internal_listing_request_validates_payload(session: AsyncSession, monkeypatch):
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
+async def test_signed_internal_listing_request_validates_payload(
+    session: AsyncSession, monkeypatch
+):
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
     await install_session(session)
 
     body, headers = signed_payload(
@@ -274,7 +317,9 @@ async def test_signed_internal_listing_request_validates_payload(session: AsyncS
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.post("/internal/listings", content=body, headers=headers)
+            response = await client.post(
+                "/internal/listings", content=body, headers=headers
+            )
     finally:
         app.dependency_overrides.clear()
 

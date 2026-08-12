@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from domain.vendors.inquiries.entity import Inquiry
-from domain.vendors.packages.entity import ServicePackage
-from domain.vendors.portfolio.entity import PortfolioImage
-from domain.vendors.profile.entity import VendorProfile
 from application.vendors.inquiries.dtos import InquiryDTO
 from application.vendors.packages.dtos import ServicePackageDTO
 from application.vendors.portfolio.dtos import PortfolioImageDTO
 from application.vendors.profile.dtos import VendorProfileDTO
+from domain.vendors.inquiries.entity import Inquiry
+from domain.vendors.packages.entity import ServicePackage
+from domain.vendors.portfolio.entity import PortfolioImage
+from domain.vendors.profile.entity import VendorProfile
 
 
 class VendorDTOMapperMixin:

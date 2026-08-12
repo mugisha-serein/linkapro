@@ -1,6 +1,6 @@
+import uuid
 from datetime import timedelta
 from unittest.mock import Mock
-import uuid
 
 import pytest
 
@@ -83,13 +83,13 @@ class _GoogleLogin:
 
 
 def _google_command(**overrides):
-    params = dict(
-        email="password@example.com",
-        google_id="google-new",
-        access_token="google_access",
-        refresh_token="google_refresh",
-        signup_role=AccountRole.PLANNER,
-    )
+    params = {
+        "email": "password@example.com",
+        "google_id": "google-new",
+        "access_token": "google_access",
+        "refresh_token": "google_refresh",
+        "signup_role": AccountRole.PLANNER,
+    }
     params.update(overrides)
     return GoogleLoginCommand(
         identity=ProviderIdentity(
@@ -101,7 +101,9 @@ def _google_command(**overrides):
             email_verified=True,
         ),
         access_token=OAuthAccessToken(params["access_token"]),
-        refresh_token=OAuthRefreshToken(params["refresh_token"]) if params["refresh_token"] else None,
+        refresh_token=OAuthRefreshToken(params["refresh_token"])
+        if params["refresh_token"]
+        else None,
         expires_at=utc_now() + timedelta(seconds=3600),
         signup_role=params["signup_role"],
     )

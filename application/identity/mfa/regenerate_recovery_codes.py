@@ -1,9 +1,13 @@
 """Regenerate MFA recovery codes for an account."""
 
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
 
-from application.identity.errors import MfaNotEnabledError, StepUpRequiredError, UserNotFoundError
+from application.identity.errors import (
+    MfaNotEnabledError,
+    StepUpRequiredError,
+    UserNotFoundError,
+)
 from application.identity.mfa.generate_recovery_codes import (
     GenerateRecoveryCodesCommand,
     GenerateRecoveryCodesUseCase,
@@ -35,7 +39,9 @@ class RegenerateRecoveryCodesUseCase:
 
     def execute(self, cmd: RegenerateRecoveryCodesCommand) -> tuple[str, ...]:
         if not cmd.step_up_verified:
-            raise StepUpRequiredError("Regenerating recovery codes requires step-up verification")
+            raise StepUpRequiredError(
+                "Regenerating recovery codes requires step-up verification"
+            )
         user = self.account_repository.get_by_id(cmd.user_id)
         if not user:
             raise UserNotFoundError("User not found")

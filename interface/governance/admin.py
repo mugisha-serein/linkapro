@@ -1,19 +1,28 @@
 from django.contrib import admin
 from django.contrib.admin.sites import NotRegistered
-from django.urls import reverse, path
+from django.shortcuts import redirect, render
+from django.urls import path, reverse
 from django.utils.html import format_html
-from django.shortcuts import render, redirect
 
-from interface.vendors.models import VendorProfile
+from application.governance.commands import (
+    BanUserCommand,
+    GenerateMetricsCommand,
+    ReinstateUserCommand,
+    ResolveFlagCommand,
+)
+from application.vendors.profile.commands import (
+    ApproveVendorCommand,
+    RejectVendorCommand,
+)
+from application.vendors.shared.commands import ModeratorActor
 from interface.identity.models import User
+from interface.vendors.models import VendorProfile
+from interface.vendors.services import (
+    get_command_handlers as get_vendor_command_handlers,
+)
+
 from .models import AuditLog, ContentFlag, PlatformMetric
 from .services import get_command_handlers
-from application.governance.commands import (
-    BanUserCommand, ReinstateUserCommand, ResolveFlagCommand, GenerateMetricsCommand
-)
-from application.vendors.profile.commands import ApproveVendorCommand, RejectVendorCommand
-from application.vendors.shared.commands import ModeratorActor
-from interface.vendors.services import get_command_handlers as get_vendor_command_handlers
 
 
 def _moderator(request) -> ModeratorActor:
@@ -25,13 +34,21 @@ def _admin_id(request):
 
 
 class VendorProfileAdmin(admin.ModelAdmin):
-    list_display = ["business_name", "category", "user_email", "status", "submitted_at", "action_buttons"]
+    list_display = [
+        "business_name",
+        "category",
+        "user_email",
+        "status",
+        "submitted_at",
+        "action_buttons",
+    ]
     list_filter = ["status", "category"]
     search_fields = ["business_name", "user__email"]
     actions = ["approve_selected", "reject_selected"]
 
     def user_email(self, obj):
         return obj.user.email
+
     user_email.short_description = "User Email"
     user_email.admin_order_field = "user__email"
 
@@ -44,6 +61,7 @@ class VendorProfileAdmin(admin.ModelAdmin):
                 reverse("admin:reject-vendor", args=[obj.pk]),
             )
         return ""
+
     action_buttons.short_description = "Actions"
 
     def approve_selected(self, request, queryset):
@@ -56,6 +74,7 @@ class VendorProfileAdmin(admin.ModelAdmin):
             )
             handlers.approve_vendor(cmd)
         self.message_user(request, "Selected vendors approved.")
+
     approve_selected.short_description = "Approve selected vendors"
 
     def reject_selected(self, request, queryset):
@@ -70,13 +89,22 @@ class VendorProfileAdmin(admin.ModelAdmin):
             )
             handlers.reject_vendor(cmd)
         self.message_user(request, "Selected vendors rejected.")
+
     reject_selected.short_description = "Reject selected vendors"
 
     def get_urls(self):
         urls = super().get_urls()
         custom_urls = [
-            path('<uuid:vendor_id>/approve/', self.admin_site.admin_view(self.approve_view), name='approve-vendor'),
-            path('<uuid:vendor_id>/reject/', self.admin_site.admin_view(self.reject_view), name='reject-vendor'),
+            path(
+                "<uuid:vendor_id>/approve/",
+                self.admin_site.admin_view(self.approve_view),
+                name="approve-vendor",
+            ),
+            path(
+                "<uuid:vendor_id>/reject/",
+                self.admin_site.admin_view(self.reject_view),
+                name="reject-vendor",
+            ),
         ]
         return custom_urls + urls
 
@@ -110,7 +138,14 @@ class VendorProfileAdmin(admin.ModelAdmin):
 
 
 class UserAdmin(admin.ModelAdmin):
-    list_display = ["email", "first_name", "last_name", "role", "is_active", "created_at"]
+    list_display = [
+        "email",
+        "first_name",
+        "last_name",
+        "role",
+        "is_active",
+        "created_at",
+    ]
     list_filter = ["role", "is_active"]
     search_fields = ["email", "first_name", "last_name"]
     actions = ["ban_selected", "reinstate_selected"]
@@ -121,6 +156,7 @@ class UserAdmin(admin.ModelAdmin):
             cmd = BanUserCommand(admin_id=_admin_id(request), user_id=user.id)
             handlers.ban_user(cmd)
         self.message_user(request, "Selected users banned.")
+
     ban_selected.short_description = "Ban selected users"
 
     def reinstate_selected(self, request, queryset):
@@ -129,6 +165,7 @@ class UserAdmin(admin.ModelAdmin):
             cmd = ReinstateUserCommand(admin_id=_admin_id(request), user_id=user.id)
             handlers.reinstate_user(cmd)
         self.message_user(request, "Selected users reinstated.")
+
     reinstate_selected.short_description = "Reinstate selected users"
 
 
@@ -136,7 +173,15 @@ class AuditLogAdmin(admin.ModelAdmin):
     list_display = ["admin", "action_type", "target_type", "target_id", "created_at"]
     list_filter = ["action_type", "target_type"]
     search_fields = ["admin__email", "target_id"]
-    readonly_fields = ["id", "admin", "action_type", "target_type", "target_id", "details", "created_at"]
+    readonly_fields = [
+        "id",
+        "admin",
+        "action_type",
+        "target_type",
+        "target_id",
+        "details",
+        "created_at",
+    ]
 
 
 class ContentFlagAdmin(admin.ModelAdmin):
@@ -147,22 +192,34 @@ class ContentFlagAdmin(admin.ModelAdmin):
     def mark_reviewed(self, request, queryset):
         handlers = get_command_handlers()
         for flag in queryset:
-            cmd = ResolveFlagCommand(admin_id=_admin_id(request), flag_id=flag.id, dismiss=False)
+            cmd = ResolveFlagCommand(
+                admin_id=_admin_id(request), flag_id=flag.id, dismiss=False
+            )
             handlers.resolve_flag(cmd)
         self.message_user(request, "Flags marked as reviewed.")
+
     mark_reviewed.short_description = "Mark as reviewed"
 
     def dismiss_selected(self, request, queryset):
         handlers = get_command_handlers()
         for flag in queryset:
-            cmd = ResolveFlagCommand(admin_id=_admin_id(request), flag_id=flag.id, dismiss=True)
+            cmd = ResolveFlagCommand(
+                admin_id=_admin_id(request), flag_id=flag.id, dismiss=True
+            )
             handlers.resolve_flag(cmd)
         self.message_user(request, "Flags dismissed.")
+
     dismiss_selected.short_description = "Dismiss selected flags"
 
 
 class PlatformMetricAdmin(admin.ModelAdmin):
-    list_display = ["date", "total_users", "total_vendors", "active_vendors", "pending_vendor_approvals"]
+    list_display = [
+        "date",
+        "total_users",
+        "total_vendors",
+        "active_vendors",
+        "pending_vendor_approvals",
+    ]
     readonly_fields = ["date", "updated_at"]
     actions = ["generate_today_metrics"]
 
@@ -170,6 +227,7 @@ class PlatformMetricAdmin(admin.ModelAdmin):
         handlers = get_command_handlers()
         metric = handlers.generate_metrics(GenerateMetricsCommand())
         self.message_user(request, f"Metrics for {metric.date} generated.")
+
     generate_today_metrics.short_description = "Generate today's metrics"
 
 

@@ -1,4 +1,5 @@
 """Django gateway for password reset completion."""
+
 from __future__ import annotations
 
 from django.conf import settings
@@ -58,7 +59,12 @@ class DjangoPasswordResetGateway(PasswordResetRepository, PasswordHistoryReposit
         )
 
     def get_active_user_for_update(self, user_id):
-        return user_model().objects.select_for_update().filter(id=user_id, is_active=True).first()
+        return (
+            user_model()
+            .objects.select_for_update()
+            .filter(id=user_id, is_active=True)
+            .first()
+        )
 
     def get_password_history(self, user) -> PasswordHistory:
         DjangoPasswordHistoryEntry = password_history_entry_model()
@@ -71,7 +77,9 @@ class DjangoPasswordResetGateway(PasswordResetRepository, PasswordHistoryReposit
             hashes.append(PasswordHash(user.password))
         hashes.extend(
             PasswordHash(entry.password_hash)
-            for entry in DjangoPasswordHistoryEntry.objects.filter(user_id=user.id).order_by("-created_at")[:limit]
+            for entry in DjangoPasswordHistoryEntry.objects.filter(
+                user_id=user.id
+            ).order_by("-created_at")[:limit]
         )
         return PasswordHistory(hashes, max_entries=limit)
 
@@ -113,7 +121,9 @@ class DjangoPasswordResetGateway(PasswordResetRepository, PasswordHistoryReposit
             .order_by("-created_at")
             .values_list("id", flat=True)[: self._history_limit()]
         )
-        DjangoPasswordHistoryEntry.objects.filter(user_id=user.id).exclude(id__in=keep_ids).delete()
+        DjangoPasswordHistoryEntry.objects.filter(user_id=user.id).exclude(
+            id__in=keep_ids
+        ).delete()
 
     @staticmethod
     def _to_domain(record) -> PasswordResetToken:

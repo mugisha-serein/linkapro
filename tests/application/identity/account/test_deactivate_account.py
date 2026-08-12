@@ -5,7 +5,9 @@ from unittest.mock import Mock
 import pytest
 
 from application.identity.account import DeactivateAccountUseCase
-from application.identity.account.deactivate_account_command import DeactivateUserCommand
+from application.identity.account.deactivate_account_command import (
+    DeactivateUserCommand,
+)
 from application.identity.errors import UserNotFoundError
 from domain.identity.account import User, UserDeactivated, UserRole
 from domain.identity.credentials import Email, PasswordHash
@@ -29,7 +31,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True

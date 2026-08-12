@@ -210,7 +210,9 @@ class AccountStatusPolicy:
         return transitions[status]
 
     @classmethod
-    def ensure_can_activate(cls, *, status: AccountStatus | str, is_verified: bool) -> None:
+    def ensure_can_activate(
+        cls, *, status: AccountStatus | str, is_verified: bool
+    ) -> None:
         """Explicit source-status guard for ``User.activate()``.
 
         Suspended and locked accounts raise a dedicated error that tells the
@@ -242,19 +244,27 @@ class AccountStatusPolicy:
     @staticmethod
     def next_status_after_verification(status: AccountStatus | str) -> AccountStatus:
         """Status after email verification (see the VERIFY table)."""
-        return AccountStatusPolicy.transition(status=status, action=AccountAction.VERIFY)
+        return AccountStatusPolicy.transition(
+            status=status, action=AccountAction.VERIFY
+        )
 
     @staticmethod
     def next_status_after_deactivation(*, status: AccountStatus | str) -> AccountStatus:
-        return AccountStatusPolicy.transition(status=status, action=AccountAction.DEACTIVATE)
+        return AccountStatusPolicy.transition(
+            status=status, action=AccountAction.DEACTIVATE
+        )
 
     @staticmethod
     def next_status_after_activation(*, status: AccountStatus | str) -> AccountStatus:
-        return AccountStatusPolicy.transition(status=status, action=AccountAction.ACTIVATE)
+        return AccountStatusPolicy.transition(
+            status=status, action=AccountAction.ACTIVATE
+        )
 
     @staticmethod
     def next_status_after_suspension(*, status: AccountStatus | str) -> AccountStatus:
-        return AccountStatusPolicy.transition(status=status, action=AccountAction.SUSPEND)
+        return AccountStatusPolicy.transition(
+            status=status, action=AccountAction.SUSPEND
+        )
 
     @staticmethod
     def next_status_after_lock(*, status: AccountStatus | str) -> AccountStatus:

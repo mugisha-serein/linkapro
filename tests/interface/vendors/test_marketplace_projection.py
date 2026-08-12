@@ -25,7 +25,9 @@ def _create_vendor(email: str, status: str, business_name: str) -> VendorProfile
 
 
 def test_sync_marketplace_listings_backfills_only_approved_vendors(monkeypatch):
-    approved = _create_vendor("approved@example.com", VendorProfile.Status.APPROVED, "Approved")
+    approved = _create_vendor(
+        "approved@example.com", VendorProfile.Status.APPROVED, "Approved"
+    )
     _create_vendor("rejected@example.com", VendorProfile.Status.REJECTED, "Rejected")
     calls = []
 
@@ -55,9 +57,13 @@ def test_sync_marketplace_listings_counts_skipped_vendors(monkeypatch):
     assert "synced=0 failed=0 skipped=1" in stdout.getvalue()
 
 
-def test_sync_marketplace_listings_continues_then_exits_non_zero_on_failures(monkeypatch):
+def test_sync_marketplace_listings_continues_then_exits_non_zero_on_failures(
+    monkeypatch,
+):
     first = _create_vendor("first@example.com", VendorProfile.Status.APPROVED, "First")
-    second = _create_vendor("second@example.com", VendorProfile.Status.APPROVED, "Second")
+    second = _create_vendor(
+        "second@example.com", VendorProfile.Status.APPROVED, "Second"
+    )
     calls = []
 
     def fake_sync(vendor):

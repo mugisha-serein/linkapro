@@ -1,19 +1,30 @@
-from datetime import timedelta
 import logging
+from datetime import timedelta
 
 from django.conf import settings
 from django.db.models import Prefetch, Q
 from django.utils import timezone
-from rest_framework.views import APIView
-from rest_framework.response import Response
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
-from interface.common.permissions import IsAdmin
-from interface.identity.models import PasswordResetEmailDelivery, User
-from interface.events.models import Event
-from interface.vendors.models import PortfolioImage, ServicePackage, VendorProfile, VerificationDocument
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from application.governance.commands import FlagContentCommand
 from domain.vendors.packages.rules import effective_next_edit_allowed_at
-from .marketplace_outbox import enqueue_vendor_delete_projection, enqueue_vendor_projection, enqueue_vendor_projection_by_id
+from interface.common.permissions import IsAdmin
+from interface.events.models import Event
+from interface.identity.models import PasswordResetEmailDelivery, User
+from interface.vendors.models import (
+    PortfolioImage,
+    ServicePackage,
+    VendorProfile,
+    VerificationDocument,
+)
+
+from .marketplace_outbox import (
+    enqueue_vendor_delete_projection,
+    enqueue_vendor_projection,
+)
 from .models import AuditLog, ContentFlag
 from .policy_reasons import (
     APPROVE,
@@ -31,7 +42,6 @@ from .policy_reasons import (
 )
 from .serializers import FlagContentSerializer
 from .services import get_command_handlers, get_query_handlers
-from application.governance.commands import FlagContentCommand
 
 VENDOR_ADMIN_STATUSES = {choice[0] for choice in VendorProfile.Status.choices}
 logger = logging.getLogger(__name__)
@@ -54,11 +64,14 @@ class FlagContentCreateView(APIView):
         handlers = get_command_handlers()
         flag_dto = handlers.flag_content(cmd)
 
-        return Response({
-            "id": str(flag_dto.id),
-            "status": flag_dto.status,
-            "message": "Content flagged successfully. Our team will review it."
-        }, status=status.HTTP_201_CREATED)
+        return Response(
+            {
+                "id": str(flag_dto.id),
+                "status": flag_dto.status,
+                "message": "Content flagged successfully. Our team will review it.",
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class AdminMetricsView(APIView):
@@ -86,7 +99,9 @@ class AdminMetricsView(APIView):
         return Response(
             {
                 "total_users": User.objects.count(),
-                "active_vendors": VendorProfile.objects.filter(status=VendorProfile.Status.APPROVED).count(),
+                "active_vendors": VendorProfile.objects.filter(
+                    status=VendorProfile.Status.APPROVED
+                ).count(),
                 "vendor_status_counts": _vendor_status_counts(),
                 "payments_today": 0,
                 "fraud_signals": 0,
@@ -114,7 +129,9 @@ class AdminEmailHealthView(APIView):
             updated_at__gte=recent_since,
         ).count()
         last_success = (
-            PasswordResetEmailDelivery.objects.filter(status=PasswordResetEmailDelivery.Status.SENT)
+            PasswordResetEmailDelivery.objects.filter(
+                status=PasswordResetEmailDelivery.Status.SENT
+            )
             .order_by("-sent_at")
             .first()
         )
@@ -128,12 +145,24 @@ class AdminEmailHealthView(APIView):
             .order_by("-failed_at")
             .first()
         )
-        email_backend_configured = bool((getattr(settings, "EMAIL_BACKEND", "") or "").strip())
-        default_from_email_configured = bool((getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip())
-        frontend_url_configured = bool((getattr(settings, "FRONTEND_URL", "") or "").strip())
+        email_backend_configured = bool(
+            (getattr(settings, "EMAIL_BACKEND", "") or "").strip()
+        )
+        default_from_email_configured = bool(
+            (getattr(settings, "DEFAULT_FROM_EMAIL", "") or "").strip()
+        )
+        frontend_url_configured = bool(
+            (getattr(settings, "FRONTEND_URL", "") or "").strip()
+        )
 
         status_value = "healthy"
-        if not all([email_backend_configured, default_from_email_configured, frontend_url_configured]):
+        if not all(
+            [
+                email_backend_configured,
+                default_from_email_configured,
+                frontend_url_configured,
+            ]
+        ):
             status_value = "unhealthy"
         elif failures or deferred:
             status_value = "degraded"
@@ -156,8 +185,12 @@ class AdminEmailHealthView(APIView):
                 "frontend_url_configured": frontend_url_configured,
                 "recent_password_reset_email_failures": failures,
                 "recent_password_reset_email_deferred": deferred,
-                "last_success_at": last_success.sent_at.isoformat() if last_success and last_success.sent_at else None,
-                "last_failure_at": last_failure.failed_at.isoformat() if last_failure and last_failure.failed_at else None,
+                "last_success_at": last_success.sent_at.isoformat()
+                if last_success and last_success.sent_at
+                else None,
+                "last_failure_at": last_failure.failed_at.isoformat()
+                if last_failure and last_failure.failed_at
+                else None,
             }
         )
 
@@ -192,7 +225,9 @@ def _serialize_vendor(vendor: VendorProfile) -> dict:
         "profile_image_url": vendor.profile_image_url,
         "cover_image_url": vendor.cover_image_url,
         "status": vendor.status,
-        "submitted_at": vendor.submitted_at.isoformat() if vendor.submitted_at else None,
+        "submitted_at": vendor.submitted_at.isoformat()
+        if vendor.submitted_at
+        else None,
         "approved_at": vendor.approved_at.isoformat() if vendor.approved_at else None,
         "rejected_at": vendor.rejected_at.isoformat() if vendor.rejected_at else None,
         "rejection_reason": vendor.rejection_reason,
@@ -201,7 +236,9 @@ def _serialize_vendor(vendor: VendorProfile) -> dict:
     }
 
 
-def _admin_action_success(payload: dict, *, code: str, message: str, reason: dict | None = None) -> dict:
+def _admin_action_success(
+    payload: dict, *, code: str, message: str, reason: dict | None = None
+) -> dict:
     response_data = dict(payload)
     data = dict(payload)
     response_data.setdefault("success", True)
@@ -254,10 +291,14 @@ def _serialize_admin_vendor_detail(vendor: VendorProfile) -> dict:
         "user": _serialize_user(user) if user else None,
         "packages": [_serialize_admin_package(package) for package in packages],
         "portfolio": [_serialize_admin_portfolio_media(item) for item in portfolio],
-        "verification_documents": [_serialize_verification_document(document) for document in documents],
+        "verification_documents": [
+            _serialize_verification_document(document) for document in documents
+        ],
         "review_context": _admin_vendor_review_context(packages, portfolio, documents),
         "available_actions": _admin_vendor_available_actions(vendor, user),
-        "audit_logs": [_serialize_audit_log(log, include_admin_detail=True) for log in audit_logs],
+        "audit_logs": [
+            _serialize_audit_log(log, include_admin_detail=True) for log in audit_logs
+        ],
     }
     return {
         "success": True,
@@ -283,11 +324,17 @@ def _serialize_admin_package(package: ServicePackage) -> dict:
         "is_active": package.is_active,
         "is_deleted": package.is_deleted,
         "deleted_at": package.deleted_at.isoformat() if package.deleted_at else None,
-        "last_approved_at": package.last_approved_at.isoformat() if package.last_approved_at else None,
+        "last_approved_at": package.last_approved_at.isoformat()
+        if package.last_approved_at
+        else None,
         "last_vendor_public_edit_at": (
-            package.last_vendor_public_edit_at.isoformat() if package.last_vendor_public_edit_at else None
+            package.last_vendor_public_edit_at.isoformat()
+            if package.last_vendor_public_edit_at
+            else None
         ),
-        "next_vendor_edit_allowed_at": next_allowed.isoformat() if next_allowed else None,
+        "next_vendor_edit_allowed_at": next_allowed.isoformat()
+        if next_allowed
+        else None,
         "can_edit_now": next_allowed is None or now >= next_allowed,
         "created_at": package.created_at.isoformat(),
         "updated_at": package.updated_at.isoformat(),
@@ -295,7 +342,9 @@ def _serialize_admin_package(package: ServicePackage) -> dict:
 
 
 def _serialize_admin_portfolio_media(media: PortfolioImage) -> dict:
-    display_url = media.cloudinary_secure_url or media.secure_url or media.local_preview_url
+    display_url = (
+        media.cloudinary_secure_url or media.secure_url or media.local_preview_url
+    )
     return {
         "id": str(media.id),
         "vendor_id": str(media.vendor_id),
@@ -353,33 +402,52 @@ def _admin_vendor_review_context(
     return {
         "packages_count": len(packages),
         "pending_packages_count": sum(
-            1 for package in packages if package.approval_status == ServicePackage.ApprovalStatus.WAITING_APPROVAL
+            1
+            for package in packages
+            if package.approval_status == ServicePackage.ApprovalStatus.WAITING_APPROVAL
         ),
         "approved_packages_count": sum(
-            1 for package in packages if package.approval_status == ServicePackage.ApprovalStatus.APPROVED
+            1
+            for package in packages
+            if package.approval_status == ServicePackage.ApprovalStatus.APPROVED
         ),
         "rejected_packages_count": sum(
-            1 for package in packages if package.approval_status == ServicePackage.ApprovalStatus.REJECTED
+            1
+            for package in packages
+            if package.approval_status == ServicePackage.ApprovalStatus.REJECTED
         ),
         "portfolio_count": len(portfolio),
         "pending_portfolio_count": sum(
-            1 for item in portfolio if item.visibility_status == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+            1
+            for item in portfolio
+            if item.visibility_status
+            == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
         ),
         "approved_portfolio_count": sum(
-            1 for item in portfolio if item.visibility_status == PortfolioImage.VisibilityStatus.APPROVED
+            1
+            for item in portfolio
+            if item.visibility_status == PortfolioImage.VisibilityStatus.APPROVED
         ),
         "rejected_portfolio_count": sum(
-            1 for item in portfolio if item.visibility_status == PortfolioImage.VisibilityStatus.REJECTED
+            1
+            for item in portfolio
+            if item.visibility_status == PortfolioImage.VisibilityStatus.REJECTED
         ),
         "verification_documents_count": len(documents),
         "verified_documents_count": sum(
-            1 for document in documents if document.verification_status == VerificationDocument.VerificationStatus.VERIFIED
+            1
+            for document in documents
+            if document.verification_status
+            == VerificationDocument.VerificationStatus.VERIFIED
         ),
         "failed_documents_count": sum(
             1
             for document in documents
             if document.verification_status
-            in {VerificationDocument.VerificationStatus.FAILED, VerificationDocument.VerificationStatus.REJECTED}
+            in {
+                VerificationDocument.VerificationStatus.FAILED,
+                VerificationDocument.VerificationStatus.REJECTED,
+            }
         ),
     }
 
@@ -475,7 +543,9 @@ def _serialize_audit_log(log: AuditLog, *, include_admin_detail: bool = False) -
     return payload
 
 
-def _audit(admin, action_type: str, target_type: str, target_id, details: dict | None = None) -> None:
+def _audit(
+    admin, action_type: str, target_type: str, target_id, details: dict | None = None
+) -> None:
     AuditLog.objects.create(
         admin=admin,
         action_type=action_type,
@@ -490,7 +560,9 @@ def sync_vendor_to_marketplace(vendor: VendorProfile):
 
 
 def delete_vendor_from_marketplace(vendor_id):
-    return enqueue_vendor_delete_projection(vendor_id, reason="vendor_removed_from_marketplace")
+    return enqueue_vendor_delete_projection(
+        vendor_id, reason="vendor_removed_from_marketplace"
+    )
 
 
 def _sync_approved_vendor(vendor: VendorProfile) -> None:
@@ -510,29 +582,41 @@ class AdminUserListView(APIView):
         if role:
             users = users.filter(role=role)
 
-        return Response({"results": [_serialize_user(user) for user in users], "count": users.count()})
+        return Response(
+            {
+                "results": [_serialize_user(user) for user in users],
+                "count": users.count(),
+            }
+        )
 
 
 class AdminVendorListView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
-        vendors = VendorProfile.objects.select_related("user").order_by("-updated_at", "-created_at")
+        vendors = VendorProfile.objects.select_related("user").order_by(
+            "-updated_at", "-created_at"
+        )
         status_filter = request.query_params.get("status")
         if status_filter and status_filter != "all":
             if status_filter not in VENDOR_ADMIN_STATUSES:
-                return Response({"detail": "Invalid vendor status."}, status=status.HTTP_400_BAD_REQUEST)
+                return Response(
+                    {"detail": "Invalid vendor status."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
             vendors = vendors.filter(status=status_filter)
 
         search = (request.query_params.get("search") or "").strip()
         if search:
             vendors = vendors.filter(business_name__icontains=search)
 
-        return Response({
-            "results": [_serialize_vendor(vendor) for vendor in vendors],
-            "count": vendors.count(),
-            "status_counts": _vendor_status_counts(),
-        })
+        return Response(
+            {
+                "results": [_serialize_vendor(vendor) for vendor in vendors],
+                "count": vendors.count(),
+                "status_counts": _vendor_status_counts(),
+            }
+        )
 
 
 class AdminVendorDetailView(APIView):
@@ -545,12 +629,16 @@ class AdminVendorDetailView(APIView):
                 .prefetch_related(
                     Prefetch(
                         "packages",
-                        queryset=ServicePackage.all_objects.order_by("-updated_at", "-created_at"),
+                        queryset=ServicePackage.all_objects.order_by(
+                            "-updated_at", "-created_at"
+                        ),
                         to_attr="admin_packages",
                     ),
                     Prefetch(
                         "images",
-                        queryset=PortfolioImage.all_objects.order_by("order", "-updated_at", "-created_at"),
+                        queryset=PortfolioImage.all_objects.order_by(
+                            "order", "-updated_at", "-created_at"
+                        ),
                         to_attr="admin_portfolio",
                     ),
                     "verification_documents",
@@ -558,7 +646,9 @@ class AdminVendorDetailView(APIView):
                 .get(id=vendor_id)
             )
         except VendorProfile.DoesNotExist:
-            return Response({"detail": "Vendor not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Vendor not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         return Response(_serialize_admin_vendor_detail(vendor))
 
@@ -570,7 +660,9 @@ class AdminUserBanView(APIView):
         try:
             user = User.objects.get(id=user_id)
         except User.DoesNotExist:
-            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         reason = generate_governance_reason(
             target_type=USER_ACCOUNT,
@@ -579,10 +671,18 @@ class AdminUserBanView(APIView):
             admin_reason=_admin_reason_from_request(request),
         )
         user.is_active = False
-        user.status = "deactivated" if user.is_verified else "deactivated_pending_verification"
+        user.status = (
+            "deactivated" if user.is_verified else "deactivated_pending_verification"
+        )
         user.save(update_fields=["is_active", "status", "updated_at"])
         payload = _serialize_user(user)
-        _audit(request.user, AuditLog.ActionType.BAN_USER, "user", user.id, policy_reason_audit_details(reason))
+        _audit(
+            request.user,
+            AuditLog.ActionType.BAN_USER,
+            "user",
+            user.id,
+            policy_reason_audit_details(reason),
+        )
         return Response(
             _admin_action_success(
                 payload,
@@ -600,7 +700,9 @@ class AdminUserReinstateView(APIView):
         try:
             user = User.objects.get(id=user_id)
         except User.DoesNotExist:
-            return Response({"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "User not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         reason = generate_governance_reason(
             target_type=USER_ACCOUNT,
@@ -612,7 +714,13 @@ class AdminUserReinstateView(APIView):
         user.status = "active" if user.is_verified else "pending_verification"
         user.save(update_fields=["is_active", "status", "updated_at"])
         payload = _serialize_user(user)
-        _audit(request.user, AuditLog.ActionType.REINSTATE_USER, "user", user.id, policy_reason_audit_details(reason))
+        _audit(
+            request.user,
+            AuditLog.ActionType.REINSTATE_USER,
+            "user",
+            user.id,
+            policy_reason_audit_details(reason),
+        )
         return Response(
             _admin_action_success(
                 payload,
@@ -630,7 +738,9 @@ class AdminVendorApproveView(APIView):
         try:
             vendor = VendorProfile.objects.get(id=vendor_id)
         except VendorProfile.DoesNotExist:
-            return _admin_action_error("vendor_approve_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND)
+            return _admin_action_error(
+                "vendor_approve_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND
+            )
         if vendor.status != VendorProfile.Status.PENDING_REVIEW:
             return _admin_action_error(
                 "vendor_approve_failed",
@@ -644,9 +754,19 @@ class AdminVendorApproveView(APIView):
         vendor.approved_at = timezone.now()
         vendor.rejected_at = None
         vendor.rejection_reason = None
-        vendor.save(update_fields=["status", "approved_at", "rejected_at", "rejection_reason", "updated_at"])
+        vendor.save(
+            update_fields=[
+                "status",
+                "approved_at",
+                "rejected_at",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
         _sync_approved_vendor(vendor)
-        reason = generate_governance_reason(target_type=VENDOR_PROFILE, action=APPROVE, target=vendor)
+        reason = generate_governance_reason(
+            target_type=VENDOR_PROFILE, action=APPROVE, target=vendor
+        )
         _audit(
             request.user,
             AuditLog.ActionType.APPROVE_VENDOR,
@@ -671,7 +791,9 @@ class AdminVendorRejectView(APIView):
         try:
             vendor = VendorProfile.objects.get(id=vendor_id)
         except VendorProfile.DoesNotExist:
-            return _admin_action_error("vendor_reject_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND)
+            return _admin_action_error(
+                "vendor_reject_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND
+            )
         if vendor.status != VendorProfile.Status.PENDING_REVIEW:
             return _admin_action_error(
                 "vendor_reject_failed",
@@ -690,7 +812,9 @@ class AdminVendorRejectView(APIView):
         vendor.status = VendorProfile.Status.REJECTED
         vendor.rejected_at = timezone.now()
         vendor.rejection_reason = reason["reason"]
-        vendor.save(update_fields=["status", "rejected_at", "rejection_reason", "updated_at"])
+        vendor.save(
+            update_fields=["status", "rejected_at", "rejection_reason", "updated_at"]
+        )
         _delete_vendor_listing(vendor)
         _audit(
             request.user,
@@ -716,7 +840,9 @@ class AdminVendorSuspendView(APIView):
         try:
             vendor = VendorProfile.objects.get(id=vendor_id)
         except VendorProfile.DoesNotExist:
-            return _admin_action_error("vendor_suspend_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND)
+            return _admin_action_error(
+                "vendor_suspend_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND
+            )
         if vendor.status != VendorProfile.Status.APPROVED:
             return _admin_action_error(
                 "vendor_suspend_failed",
@@ -757,7 +883,11 @@ class AdminVendorReinstateView(APIView):
         try:
             vendor = VendorProfile.objects.get(id=vendor_id)
         except VendorProfile.DoesNotExist:
-            return _admin_action_error("vendor_reinstate_failed", "Vendor not found.", status.HTTP_404_NOT_FOUND)
+            return _admin_action_error(
+                "vendor_reinstate_failed",
+                "Vendor not found.",
+                status.HTTP_404_NOT_FOUND,
+            )
         if vendor.status != VendorProfile.Status.SUSPENDED:
             return _admin_action_error(
                 "vendor_reinstate_failed",
@@ -803,7 +933,12 @@ class AdminVendorPackagePendingListView(APIView):
             .filter(approval_status=ServicePackage.ApprovalStatus.WAITING_APPROVAL)
             .order_by("-updated_at", "-created_at")
         )
-        return Response({"results": [_serialize_package(package) for package in packages], "count": packages.count()})
+        return Response(
+            {
+                "results": [_serialize_package(package) for package in packages],
+                "count": packages.count(),
+            }
+        )
 
 
 class AdminVendorPackageApproveView(APIView):
@@ -813,14 +948,25 @@ class AdminVendorPackageApproveView(APIView):
         try:
             package = ServicePackage.objects.select_related("vendor").get(id=package_id)
         except ServicePackage.DoesNotExist:
-            return Response({"detail": "Package not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Package not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         package.approval_status = ServicePackage.ApprovalStatus.APPROVED
         package.rejection_reason = None
         package.is_active = True
-        package.save(update_fields=["approval_status", "rejection_reason", "is_active", "updated_at"])
+        package.save(
+            update_fields=[
+                "approval_status",
+                "rejection_reason",
+                "is_active",
+                "updated_at",
+            ]
+        )
         enqueue_vendor_projection(package.vendor, reason="package_approved")
-        reason = generate_governance_reason(target_type=SERVICE_PACKAGE, action=APPROVE, target=package)
+        reason = generate_governance_reason(
+            target_type=SERVICE_PACKAGE, action=APPROVE, target=package
+        )
         _audit(
             request.user,
             AuditLog.ActionType.APPROVE_PACKAGE,
@@ -848,7 +994,9 @@ class AdminVendorPackageRejectView(APIView):
         try:
             package = ServicePackage.objects.select_related("vendor").get(id=package_id)
         except ServicePackage.DoesNotExist:
-            return Response({"detail": "Package not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Package not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         reason = generate_governance_reason(
             target_type=SERVICE_PACKAGE,
@@ -859,7 +1007,14 @@ class AdminVendorPackageRejectView(APIView):
         package.approval_status = ServicePackage.ApprovalStatus.REJECTED
         package.rejection_reason = reason["reason"]
         package.is_active = False
-        package.save(update_fields=["approval_status", "rejection_reason", "is_active", "updated_at"])
+        package.save(
+            update_fields=[
+                "approval_status",
+                "rejection_reason",
+                "is_active",
+                "updated_at",
+            ]
+        )
         enqueue_vendor_projection(package.vendor, reason="package_rejected")
         _audit(
             request.user,
@@ -886,9 +1041,13 @@ class AdminVendorPackageHardDeleteView(APIView):
 
     def delete(self, request, package_id):
         try:
-            package = ServicePackage.all_objects.select_related("vendor").get(id=package_id)
+            package = ServicePackage.all_objects.select_related("vendor").get(
+                id=package_id
+            )
         except ServicePackage.DoesNotExist:
-            return Response({"detail": "Package not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Package not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         package_id_value = package.id
         vendor = package.vendor
@@ -935,7 +1094,12 @@ class AdminVendorPortfolioPendingListView(APIView):
             .exclude(quality_status=PortfolioImage.QualityStatus.FAILED)
             .order_by("-updated_at", "-created_at")
         )
-        return Response({"results": [_serialize_portfolio_media(item) for item in media], "count": media.count()})
+        return Response(
+            {
+                "results": [_serialize_portfolio_media(item) for item in media],
+                "count": media.count(),
+            }
+        )
 
 
 class AdminVendorPortfolioApproveView(APIView):
@@ -945,7 +1109,10 @@ class AdminVendorPortfolioApproveView(APIView):
         try:
             media = PortfolioImage.objects.select_related("vendor").get(id=media_id)
         except PortfolioImage.DoesNotExist:
-            return Response({"detail": "Portfolio item not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Portfolio item not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         if media.upload_status != PortfolioImage.UploadStatus.UPLOADED:
             return Response(
@@ -954,15 +1121,26 @@ class AdminVendorPortfolioApproveView(APIView):
             )
         if media.quality_status == PortfolioImage.QualityStatus.FAILED:
             return Response(
-                {"detail": "Portfolio item failed quality review and cannot be approved."},
+                {
+                    "detail": "Portfolio item failed quality review and cannot be approved."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
         media.visibility_status = PortfolioImage.VisibilityStatus.APPROVED
         media.rejection_reason = None
         media.is_active = True
-        media.save(update_fields=["visibility_status", "rejection_reason", "is_active", "updated_at"])
-        reason = generate_governance_reason(target_type=PORTFOLIO_MEDIA, action=APPROVE, target=media)
+        media.save(
+            update_fields=[
+                "visibility_status",
+                "rejection_reason",
+                "is_active",
+                "updated_at",
+            ]
+        )
+        reason = generate_governance_reason(
+            target_type=PORTFOLIO_MEDIA, action=APPROVE, target=media
+        )
         _audit(
             request.user,
             AuditLog.ActionType.APPROVE_PORTFOLIO_MEDIA,
@@ -990,7 +1168,10 @@ class AdminVendorPortfolioRejectView(APIView):
         try:
             media = PortfolioImage.objects.select_related("vendor").get(id=media_id)
         except PortfolioImage.DoesNotExist:
-            return Response({"detail": "Portfolio item not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Portfolio item not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         reason = generate_governance_reason(
             target_type=PORTFOLIO_MEDIA,
@@ -1001,7 +1182,14 @@ class AdminVendorPortfolioRejectView(APIView):
         media.visibility_status = PortfolioImage.VisibilityStatus.REJECTED
         media.rejection_reason = reason["reason"]
         media.is_active = False
-        media.save(update_fields=["visibility_status", "rejection_reason", "is_active", "updated_at"])
+        media.save(
+            update_fields=[
+                "visibility_status",
+                "rejection_reason",
+                "is_active",
+                "updated_at",
+            ]
+        )
         _audit(
             request.user,
             AuditLog.ActionType.REJECT_PORTFOLIO_MEDIA,
@@ -1029,7 +1217,10 @@ class AdminVendorPortfolioHardDeleteView(APIView):
         try:
             media = PortfolioImage.all_objects.select_related("vendor").get(id=media_id)
         except PortfolioImage.DoesNotExist:
-            return Response({"detail": "Portfolio item not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Portfolio item not found."},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
         media_id_value = media.id
         reason = generate_governance_reason(
@@ -1062,7 +1253,9 @@ class AdminFlagListView(APIView):
     permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
-        flags = ContentFlag.objects.select_related("reported_by").order_by("-created_at")
+        flags = ContentFlag.objects.select_related("reported_by").order_by(
+            "-created_at"
+        )
         return Response([_serialize_flag(flag) for flag in flags])
 
 
@@ -1073,10 +1266,14 @@ class AdminFlagResolveView(APIView):
         try:
             flag = ContentFlag.objects.get(id=flag_id)
         except ContentFlag.DoesNotExist:
-            return Response({"detail": "Flag not found."}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"detail": "Flag not found."}, status=status.HTTP_404_NOT_FOUND
+            )
 
         dismiss = bool(request.data.get("dismiss", False))
-        flag.status = ContentFlag.Status.DISMISSED if dismiss else ContentFlag.Status.REVIEWED
+        flag.status = (
+            ContentFlag.Status.DISMISSED if dismiss else ContentFlag.Status.REVIEWED
+        )
         flag.admin_notes = request.data.get("notes") or ""
         flag.save(update_fields=["status", "admin_notes", "updated_at"])
         _audit(

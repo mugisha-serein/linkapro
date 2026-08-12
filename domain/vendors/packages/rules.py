@@ -9,7 +9,6 @@ from domain.vendors.shared.validation import (
     positive_decimal,
 )
 
-
 PACKAGE_TIER_LABELS = {
     "standard": "Standard",
     "premier": "Premier",
@@ -17,16 +16,22 @@ PACKAGE_TIER_LABELS = {
 }
 
 PACKAGE_TIER_RULES = {
-    "standard": {"min_price": Decimal("1"), "min_description_length": 30},
-    "premier": {"min_price": Decimal("50000"), "min_description_length": 50},
-    "gold": {"min_price": Decimal("100000"), "min_description_length": 80},
+    "standard": {"min_price": Decimal(1), "min_description_length": 30},
+    "premier": {"min_price": Decimal(50000), "min_description_length": 50},
+    "gold": {"min_price": Decimal(100000), "min_description_length": 80},
 }
 
 RESTRICTED_STANDARD_TERMS = ("premium", "premier", "exclusive", "vip", "gold")
-MISLEADING_GUARANTEE_TERMS = ("guaranteed approval", "guaranteed success", "risk-free guarantee")
+MISLEADING_GUARANTEE_TERMS = (
+    "guaranteed approval",
+    "guaranteed success",
+    "risk-free guarantee",
+)
 
 
-def validate_service_package_rules(*, name: str, description: str, price, package_tier: str) -> None:
+def validate_service_package_rules(
+    *, name: str, description: str, price, package_tier: str
+) -> None:
     errors: dict[str, list[str]] = {}
     tier = (package_tier or "").strip().lower()
     rules = PACKAGE_TIER_RULES.get(tier)
@@ -41,9 +46,13 @@ def validate_service_package_rules(*, name: str, description: str, price, packag
     tier_label = PACKAGE_TIER_LABELS[tier]
 
     try:
-        clean_name = bounded_text(name, field_name="name", max_length=TEXT_LIMITS["package_name"])
+        clean_name = bounded_text(
+            name, field_name="name", max_length=TEXT_LIMITS["package_name"]
+        )
     except ValueError as exc:
-        errors.setdefault("name", []).append("Package name is required." if not clean_name else str(exc))
+        errors.setdefault("name", []).append(
+            "Package name is required." if not clean_name else str(exc)
+        )
     try:
         clean_description = bounded_text(
             description,
@@ -56,13 +65,21 @@ def validate_service_package_rules(*, name: str, description: str, price, packag
         price_value = positive_decimal(price)
     except ValueError as exc:
         if "finite" in str(exc):
-            errors.setdefault("price", []).append("Package price must be a finite amount.")
+            errors.setdefault("price", []).append(
+                "Package price must be a finite amount."
+            )
         elif "decimal places" in str(exc):
-            errors.setdefault("price", []).append("Package price must use no more than 2 decimal places.")
+            errors.setdefault("price", []).append(
+                "Package price must use no more than 2 decimal places."
+            )
         elif "no more" in str(exc):
-            errors.setdefault("price", []).append(f"Package price must not exceed RWF {MAX_PACKAGE_PRICE:,.2f}.")
+            errors.setdefault("price", []).append(
+                f"Package price must not exceed RWF {MAX_PACKAGE_PRICE:,.2f}."
+            )
         else:
-            errors.setdefault("price", []).append("Package price must be greater than 0.")
+            errors.setdefault("price", []).append(
+                "Package price must be greater than 0."
+            )
         price_value = None
     if price_value is not None and price_value < rules["min_price"]:
         errors.setdefault("price", []).append(
@@ -75,11 +92,22 @@ def validate_service_package_rules(*, name: str, description: str, price, packag
 
     lowered_name = clean_name.lower()
     if has_control_characters(clean_description):
-        errors.setdefault("description", []).append("Control characters are not allowed.")
-    if tier == "standard" and any(term in lowered_name for term in RESTRICTED_STANDARD_TERMS):
-        errors.setdefault("name", []).append("Standard packages cannot claim premium, exclusive, VIP, or Gold positioning.")
-    if tier == "gold" and any(term in f"{lowered_name} {clean_description.lower()}" for term in MISLEADING_GUARANTEE_TERMS):
-        errors.setdefault("description", []).append("Gold packages must avoid misleading guarantee claims.")
+        errors.setdefault("description", []).append(
+            "Control characters are not allowed."
+        )
+    if tier == "standard" and any(
+        term in lowered_name for term in RESTRICTED_STANDARD_TERMS
+    ):
+        errors.setdefault("name", []).append(
+            "Standard packages cannot claim premium, exclusive, VIP, or Gold positioning."
+        )
+    if tier == "gold" and any(
+        term in f"{lowered_name} {clean_description.lower()}"
+        for term in MISLEADING_GUARANTEE_TERMS
+    ):
+        errors.setdefault("description", []).append(
+            "Gold packages must avoid misleading guarantee claims."
+        )
 
     if errors:
         raise PackageValidationError(field_errors=errors)
@@ -99,17 +127,17 @@ def _to_decimal(value) -> Decimal | None:
     except (InvalidOperation, TypeError, ValueError):
         return None
 
+
+from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 from types import MappingProxyType
-from typing import Mapping
-from typing import Optional
 
-from domain.vendors.packages.errors import PackageValidationError
 from domain.vendors.shared.aggregate import VendorDomainError
+
 # coerce_package_price is defined above in this module
-from domain.vendors.shared.validation import aware_utc_datetime, bounded_text, normalize_currency
+from domain.vendors.shared.validation import aware_utc_datetime, normalize_currency
 
 VENDOR_PACKAGE_EDIT_COOLDOWN_DAYS = 15
 VENDOR_PACKAGE_EDIT_COOLDOWN = timedelta(days=VENDOR_PACKAGE_EDIT_COOLDOWN_DAYS)
@@ -129,15 +157,19 @@ class PackageEditCooldownError(VendorDomainError):
 def package_public_fields_changed(
     package,
     *,
-    name: Optional[str] = None,
-    description: Optional[str] = None,
-    price: Optional[Decimal] = None,
-    currency: Optional[str] = None,
-    package_tier: Optional[str] = None,
+    name: str | None = None,
+    description: str | None = None,
+    price: Decimal | None = None,
+    currency: str | None = None,
+    package_tier: str | None = None,
 ) -> bool:
-    if name is not None and _normalize_public_text(name) != _normalize_public_text(package.name):
+    if name is not None and _normalize_public_text(name) != _normalize_public_text(
+        package.name
+    ):
         return True
-    if description is not None and _normalize_public_text(description) != _normalize_public_text(package.description):
+    if description is not None and _normalize_public_text(
+        description
+    ) != _normalize_public_text(package.description):
         return True
     if price is not None:
         try:
@@ -146,38 +178,52 @@ def package_public_fields_changed(
             raise PackageValidationError(field_errors={"price": [str(exc)]}) from exc
         if normalized_price != package.price:
             return True
-    if currency is not None and normalize_currency(currency) != normalize_currency(package.currency):
-        return True
-    if package_tier is not None and (
-        (package_tier or "").strip().lower() != (package.package_tier or "").strip().lower()
+    if currency is not None and normalize_currency(currency) != normalize_currency(
+        package.currency
     ):
         return True
-    return False
+    return bool(
+        package_tier is not None
+        and (package_tier or "").strip().lower()
+        != (package.package_tier or "").strip().lower()
+    )
 
 
-def approval_based_next_edit_allowed_at(package) -> Optional[datetime]:
+def approval_based_next_edit_allowed_at(package) -> datetime | None:
     if package.approval_status != "approved":
         return None
-    approved_at = _normalize_timestamp(package.last_approved_at or package.updated_at, "last_approved_at")
+    approved_at = _normalize_timestamp(
+        package.last_approved_at or package.updated_at, "last_approved_at"
+    )
     if not approved_at:
         return None
     return approved_at + VENDOR_PACKAGE_EDIT_COOLDOWN
 
 
-def effective_next_edit_allowed_at(package) -> Optional[datetime]:
-    stored_next_allowed = _normalize_timestamp(package.next_vendor_edit_allowed_at, "next_vendor_edit_allowed_at")
+def effective_next_edit_allowed_at(package) -> datetime | None:
+    stored_next_allowed = _normalize_timestamp(
+        package.next_vendor_edit_allowed_at, "next_vendor_edit_allowed_at"
+    )
     approval_next_allowed = approval_based_next_edit_allowed_at(package)
-    last_edit = _normalize_timestamp(package.last_vendor_public_edit_at, "last_vendor_public_edit_at")
+    last_edit = _normalize_timestamp(
+        package.last_vendor_public_edit_at, "last_vendor_public_edit_at"
+    )
     if stored_next_allowed and last_edit and stored_next_allowed < last_edit:
         raise PackageValidationError(
-            field_errors={"next_vendor_edit_allowed_at": ["Next edit time cannot be before the last edit."]}
+            field_errors={
+                "next_vendor_edit_allowed_at": [
+                    "Next edit time cannot be before the last edit."
+                ]
+            }
         )
     if stored_next_allowed and approval_next_allowed:
         return max(stored_next_allowed, approval_next_allowed)
     return stored_next_allowed or approval_next_allowed
 
 
-def ensure_vendor_package_edit_allowed(package, *, public_fields_changed: bool, now: datetime) -> None:
+def ensure_vendor_package_edit_allowed(
+    package, *, public_fields_changed: bool, now: datetime
+) -> None:
     now = _normalize_timestamp(now, "now", required=True)
     if not public_fields_changed:
         return
@@ -186,7 +232,9 @@ def ensure_vendor_package_edit_allowed(package, *, public_fields_changed: bool, 
         raise PackageEditCooldownError(next_allowed_at=next_allowed)
 
 
-def package_public_edit_markers(package, *, now: datetime, public_fields_changed: bool) -> Mapping[str, object]:
+def package_public_edit_markers(
+    package, *, now: datetime, public_fields_changed: bool
+) -> Mapping[str, object]:
     now = _normalize_timestamp(now, "now", required=True)
     if not public_fields_changed:
         return MappingProxyType({})
@@ -202,8 +250,12 @@ def package_public_edit_markers(package, *, now: datetime, public_fields_changed
     )
 
 
-def mark_vendor_package_public_edit(package, *, now: datetime, public_fields_changed: bool) -> Mapping[str, object]:
-    return package_public_edit_markers(package, now=now, public_fields_changed=public_fields_changed)
+def mark_vendor_package_public_edit(
+    package, *, now: datetime, public_fields_changed: bool
+) -> Mapping[str, object]:
+    return package_public_edit_markers(
+        package, now=now, public_fields_changed=public_fields_changed
+    )
 
 
 def _normalize_public_text(value: str) -> str:

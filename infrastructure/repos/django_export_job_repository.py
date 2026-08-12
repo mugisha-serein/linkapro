@@ -1,8 +1,9 @@
 import uuid
-from typing import Optional, List
+
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.documents.entities import ExportJob as DomainJob, ExportType, ExportStatus
+from domain.documents.entities import ExportJob as DomainJob
+from domain.documents.entities import ExportStatus, ExportType
 from domain.documents.interfaces import IExportJobRepository
 from interface.documents.models import ExportJob as DjangoJob
 from interface.events.models import Event as DjangoEvent
@@ -10,18 +11,20 @@ from interface.identity.models import User as DjangoUser
 
 
 class DjangoExportJobRepository(IExportJobRepository):
-    def get_by_id(self, job_id: uuid.UUID) -> Optional[DomainJob]:
+    def get_by_id(self, job_id: uuid.UUID) -> DomainJob | None:
         try:
-            job = DjangoJob.objects.select_related("event", "requested_by").get(id=job_id)
+            job = DjangoJob.objects.select_related("event", "requested_by").get(
+                id=job_id
+            )
             return self._to_domain(job)
         except ObjectDoesNotExist:
             return None
 
-    def list_by_user(self, user_id: uuid.UUID) -> List[DomainJob]:
+    def list_by_user(self, user_id: uuid.UUID) -> list[DomainJob]:
         jobs = DjangoJob.objects.filter(requested_by_id=user_id).order_by("-created_at")
         return [self._to_domain(j) for j in jobs]
 
-    def list_by_event(self, event_id: uuid.UUID) -> List[DomainJob]:
+    def list_by_event(self, event_id: uuid.UUID) -> list[DomainJob]:
         jobs = DjangoJob.objects.filter(event_id=event_id).order_by("-created_at")
         return [self._to_domain(j) for j in jobs]
 

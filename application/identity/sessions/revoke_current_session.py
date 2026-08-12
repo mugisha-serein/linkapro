@@ -1,6 +1,10 @@
 """Revoke the session represented by a presented refresh token."""
 
-from application.identity.shared.ports import IdentityTokenService, SessionRepository, TokenRevocationStore
+from application.identity.shared.ports import (
+    IdentityTokenService,
+    SessionRepository,
+    TokenRevocationStore,
+)
 from domain.identity.sessions import SessionPolicy
 
 from .apply_refresh_rotation import apply_refresh_decision

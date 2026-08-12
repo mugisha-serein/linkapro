@@ -49,7 +49,9 @@ class DjangoAuthenticationAttemptRepository(AuthenticationAttemptRepository):
             )
 
     def clear_failed_attempt_counter(self, account_key: str) -> None:
-        cache.delete_many([self._attempts_key(account_key), self._lock_key(account_key)])
+        cache.delete_many(
+            [self._attempts_key(account_key), self._lock_key(account_key)]
+        )
 
     def _load_attempt_times(self, account_key: str) -> tuple[datetime, ...]:
         raw_attempts = cache.get(self._attempts_key(account_key)) or []
@@ -85,7 +87,9 @@ class DjangoAuthenticationAttemptRepository(AuthenticationAttemptRepository):
 
     @staticmethod
     def _safe_account_key(account_key: str) -> str:
-        key = str(getattr(settings, "RATE_LIMIT_HASH_KEY", "") or settings.SECRET_KEY).encode("utf-8")
+        key = str(
+            getattr(settings, "RATE_LIMIT_HASH_KEY", "") or settings.SECRET_KEY
+        ).encode("utf-8")
         return hmac.new(key, account_key.encode("utf-8"), hashlib.sha256).hexdigest()
 
 

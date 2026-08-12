@@ -1,7 +1,12 @@
 """Assign a role to an identity account."""
 
 from application.identity.authorization.assign_role_command import AssignRoleCommand
-from application.identity.shared.ports import Clock, EventOutbox, AccountRepository, IdentityUnitOfWork
+from application.identity.shared.ports import (
+    AccountRepository,
+    Clock,
+    EventOutbox,
+    IdentityUnitOfWork,
+)
 from domain.identity.authorization import RoleAssignmentPolicy
 
 from ._account_administration import (

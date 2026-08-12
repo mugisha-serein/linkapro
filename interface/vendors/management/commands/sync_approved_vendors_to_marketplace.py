@@ -1,4 +1,6 @@
-from interface.vendors.management.commands.sync_marketplace_listings import Command as SyncMarketplaceListingsCommand
+from interface.vendors.management.commands.sync_marketplace_listings import (
+    Command as SyncMarketplaceListingsCommand,
+)
 
 
 class Command(SyncMarketplaceListingsCommand):

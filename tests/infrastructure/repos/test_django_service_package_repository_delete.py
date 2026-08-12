@@ -1,18 +1,20 @@
-from datetime import datetime, timezone as dt_timezone
+import uuid
+from datetime import UTC, datetime
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
-import uuid
 
 from infrastructure.repos.packages import django_repository as repo_module
-from infrastructure.repos.packages.django_repository import DjangoServicePackageRepository
+from infrastructure.repos.packages.django_repository import (
+    DjangoServicePackageRepository,
+)
 
 
 def test_delete_marks_package_inactive_deleted_and_records_deleter(monkeypatch):
     package_id = uuid.uuid4()
     vendor_id = uuid.uuid4()
     deleted_by_id = uuid.uuid4()
-    deleted_at = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
+    deleted_at = datetime(2026, 1, 1, tzinfo=UTC)
 
     fake_model = SimpleNamespace(
         id=package_id,
@@ -49,7 +51,9 @@ def test_delete_marks_package_inactive_deleted_and_records_deleter(monkeypatch):
     monkeypatch.setattr(repo_module, "DjangoPackage", FakeDjangoPackage)
     monkeypatch.setattr(repo_module.timezone, "now", lambda: deleted_at)
 
-    deleted = DjangoServicePackageRepository().delete(package_id, deleted_by_id=deleted_by_id)
+    deleted = DjangoServicePackageRepository().delete(
+        package_id, deleted_by_id=deleted_by_id
+    )
 
     assert deleted is not None
     assert deleted.id == package_id
@@ -59,5 +63,12 @@ def test_delete_marks_package_inactive_deleted_and_records_deleter(monkeypatch):
     assert fake_model.deleted_by_id == deleted_by_id
     assert fake_model.version == 1
     fake_model.save.assert_called_once_with(
-        update_fields=["is_active", "is_deleted", "deleted_at", "deleted_by", "version", "updated_at"]
+        update_fields=[
+            "is_active",
+            "is_deleted",
+            "deleted_at",
+            "deleted_by",
+            "version",
+            "updated_at",
+        ]
     )

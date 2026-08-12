@@ -1,21 +1,22 @@
 import uuid
-from typing import Optional, List
+
 from django.core.exceptions import ObjectDoesNotExist
 
 from domain.events.entities import Checklist as DomainChecklist
 from domain.events.interfaces import IChecklistRepository
-from interface.events.models import Checklist as DjangoChecklist, Event as DjangoEvent
+from interface.events.models import Checklist as DjangoChecklist
+from interface.events.models import Event as DjangoEvent
 
 
 class DjangoChecklistRepository(IChecklistRepository):
-    def get_by_id(self, checklist_id: uuid.UUID) -> Optional[DomainChecklist]:
+    def get_by_id(self, checklist_id: uuid.UUID) -> DomainChecklist | None:
         try:
             obj = DjangoChecklist.objects.get(id=checklist_id)
             return self._to_domain(obj)
         except ObjectDoesNotExist:
             return None
 
-    def list_by_event(self, event_id: uuid.UUID) -> List[DomainChecklist]:
+    def list_by_event(self, event_id: uuid.UUID) -> list[DomainChecklist]:
         objs = DjangoChecklist.objects.filter(event_id=event_id)
         return [self._to_domain(o) for o in objs]
 

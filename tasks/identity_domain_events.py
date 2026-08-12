@@ -1,25 +1,31 @@
 from __future__ import annotations
 
-from datetime import timedelta
 import logging
 import uuid
+from datetime import timedelta
 
 from celery import shared_task
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from application.notifications.event_map import IDENTITY_EVENT_TO_TEMPLATE, identity_notification_context
-from interface.identity.models import IdentityDomainEventOutbox, User
+from application.notifications.event_map import (
+    IDENTITY_EVENT_TO_TEMPLATE,
+    identity_notification_context,
+)
 from infrastructure.identity.django_session_revocation import revoke_user_sessions
-
+from interface.identity.models import IdentityDomainEventOutbox, User
 
 logger = logging.getLogger(__name__)
 MAX_IDENTITY_EVENT_ATTEMPTS = 5
 EVENT_TO_TEMPLATE = IDENTITY_EVENT_TO_TEMPLATE
 
 
-@shared_task(bind=True, name="tasks.identity_domain_events.publish_identity_domain_event_task", max_retries=0)
+@shared_task(
+    bind=True,
+    name="tasks.identity_domain_events.publish_identity_domain_event_task",
+    max_retries=0,
+)
 def publish_identity_domain_event_task(self, event_id: str) -> bool:
     return publish_identity_domain_event(event_id)
 
@@ -49,15 +55,21 @@ def retry_due_identity_domain_events_task(batch_size: int = 50) -> dict:
         try:
             if publish_identity_domain_event(event_id):
                 published += 1
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             failed += 1
-    return {"attempted": len(ids) + len(due_ids), "published": published, "failed": failed}
+    return {
+        "attempted": len(ids) + len(due_ids),
+        "published": published,
+        "failed": failed,
+    }
 
 
 def publish_identity_domain_event(event_id: str | uuid.UUID) -> bool:
     with transaction.atomic():
         try:
-            event = IdentityDomainEventOutbox.objects.select_for_update().get(id=event_id)
+            event = IdentityDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
         except IdentityDomainEventOutbox.DoesNotExist:
             return False
         if event.status == IdentityDomainEventOutbox.Status.PUBLISHED:
@@ -71,12 +83,22 @@ def publish_identity_domain_event(event_id: str | uuid.UUID) -> bool:
     try:
         _consume_identity_event(event)
         with transaction.atomic():
-            event = IdentityDomainEventOutbox.objects.select_for_update().get(id=event_id)
+            event = IdentityDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
             event.status = IdentityDomainEventOutbox.Status.PUBLISHED
             event.published_at = timezone.now()
             event.last_error = None
             event.next_attempt_at = None
-            event.save(update_fields=["status", "published_at", "last_error", "next_attempt_at", "updated_at"])
+            event.save(
+                update_fields=[
+                    "status",
+                    "published_at",
+                    "last_error",
+                    "next_attempt_at",
+                    "updated_at",
+                ]
+            )
         try:
             _enqueue_email_notification(event)
         except Exception:
@@ -104,7 +126,9 @@ def _enqueue_email_notification(event: IdentityDomainEventOutbox) -> None:
     send_email_task.delay(**notification)
 
 
-def _notification_for_event(event: IdentityDomainEventOutbox, template: str) -> dict | None:
+def _notification_for_event(
+    event: IdentityDomainEventOutbox, template: str
+) -> dict | None:
     user = User.objects.filter(id=event.aggregate_id).only("id", "email").first()
     if user is None or not user.email:
         return None
@@ -136,9 +160,11 @@ def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
             event.next_attempt_at = None
         else:
             event.status = IdentityDomainEventOutbox.Status.PENDING
-            delay = min(2 ** event.attempts, 300)
+            delay = min(2**event.attempts, 300)
             event.next_attempt_at = timezone.now() + timedelta(seconds=delay)
-        event.save(update_fields=["status", "last_error", "next_attempt_at", "updated_at"])
+        event.save(
+            update_fields=["status", "last_error", "next_attempt_at", "updated_at"]
+        )
 
 
 def _consume_identity_event(event: IdentityDomainEventOutbox) -> None:

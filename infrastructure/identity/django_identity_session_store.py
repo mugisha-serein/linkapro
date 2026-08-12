@@ -1,4 +1,8 @@
-from application.identity.shared.ports import SessionBootstrapReader, SessionRepository, SessionSecurityStateReader
+from application.identity.shared.ports import (
+    SessionBootstrapReader,
+    SessionRepository,
+    SessionSecurityStateReader,
+)
 from infrastructure.identity.django_session_revocation import (
     is_token_revoked_for_user,
     token_version_matches_active_user,
@@ -14,7 +18,9 @@ from infrastructure.identity.django_session_tracking import (
 )
 
 
-class DjangoIdentitySessionStore(SessionRepository, SessionSecurityStateReader, SessionBootstrapReader):
+class DjangoIdentitySessionStore(
+    SessionRepository, SessionSecurityStateReader, SessionBootstrapReader
+):
     def create_identity_session(
         self,
         *,
@@ -32,10 +38,14 @@ class DjangoIdentitySessionStore(SessionRepository, SessionSecurityStateReader, 
             ip_hash=ip_hash,
         )
 
-    def touch_identity_session(self, session_id: str | None, token_family: str | None = None) -> None:
+    def touch_identity_session(
+        self, session_id: str | None, token_family: str | None = None
+    ) -> None:
         touch_identity_session(session_id, token_family)
 
-    def identity_session_is_active(self, session_id: str | None, token_family: str | None = None) -> bool:
+    def identity_session_is_active(
+        self, session_id: str | None, token_family: str | None = None
+    ) -> bool:
         return identity_session_is_active(session_id, token_family)
 
     def is_token_revoked_for_user(self, user_id, issued_at) -> bool:
@@ -44,7 +54,9 @@ class DjangoIdentitySessionStore(SessionRepository, SessionSecurityStateReader, 
     def token_version_matches_active_user(self, user_id, token_version) -> bool:
         return token_version_matches_active_user(user_id, token_version)
 
-    def get_bootstrap_claims(self, user_id, session_id: str | None = None) -> dict | None:
+    def get_bootstrap_claims(
+        self, user_id, session_id: str | None = None
+    ) -> dict | None:
         return get_bootstrap_claims(user_id, session_id=session_id)
 
     def revoke_identity_session(

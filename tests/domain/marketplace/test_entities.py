@@ -1,9 +1,8 @@
 import uuid
-import pytest
-from datetime import datetime
 
-from domain.marketplace.entities import VendorListing, Review
-from domain.shared.utils import utc_now
+import pytest
+
+from domain.marketplace.entities import Review, VendorListing
 
 
 class TestVendorListing:
@@ -40,7 +39,7 @@ class TestReview:
                 vendor_id=uuid.uuid4(),
                 author_user_id=uuid.uuid4(),
                 rating=0,
-                comment="Test", 
+                comment="Test",
             )
         with pytest.raises(ValueError, match="Rating must be between 1 and 5"):
             Review(

@@ -10,22 +10,27 @@ from application.vendors.analytics.dtos import (
     VendorAnalyticsDTO,
     VendorDashboardSummaryDTO,
     VendorPortfolioQualityTrendDTO,
+    VendorViewsTrendPointDTO,
     VendorVisibilityTrendDTO,
     VendorVisibilityTrendPointDTO,
-    VendorViewsTrendPointDTO,
 )
-from application.vendors.shared.dtos import PageDTO
 from application.vendors.errors import VendorResourceNotFound
+from application.vendors.shared.dtos import PageDTO
 from domain.vendors.profile.entity import VendorProfile as DomainVendorProfile
 from domain.vendors.profile.entity import profile_completion_errors_for
 from domain.vendors.shared.pagination import PageRequest
-from interface.vendors.models import Inquiry, PortfolioImage, ServicePackage, VendorProfile as DjangoVendorProfile
 from infrastructure.repos.analytics.metrics import (
     inquiry_response_metrics,
-    portfolio_quality_trend as load_portfolio_quality_trend,
     total_views_trend,
+)
+from infrastructure.repos.analytics.metrics import (
+    portfolio_quality_trend as load_portfolio_quality_trend,
+)
+from infrastructure.repos.analytics.metrics import (
     visibility_trend as load_visibility_trend,
 )
+from interface.vendors.models import Inquiry, PortfolioImage, ServicePackage
+from interface.vendors.models import VendorProfile as DjangoVendorProfile
 
 
 class DjangoVendorAnalyticsReadRepositoryMixin:
@@ -78,14 +83,20 @@ class DjangoVendorAnalyticsReadRepositoryMixin:
             pagination_mode="cursor" if page.cursor else "offset",
         )
 
-    def total_views_trend(self, vendor_id: uuid.UUID, months: int = 6) -> tuple[VendorViewsTrendPointDTO, ...]:
+    def total_views_trend(
+        self, vendor_id: uuid.UUID, months: int = 6
+    ) -> tuple[VendorViewsTrendPointDTO, ...]:
         self._require_vendor(vendor_id)
         return tuple(
-            VendorViewsTrendPointDTO(month=str(point["month"]), views=int(point["views"]))
+            VendorViewsTrendPointDTO(
+                month=str(point["month"]), views=int(point["views"])
+            )
             for point in total_views_trend(vendor_id, months)
         )
 
-    def visibility_trend(self, vendor_id: uuid.UUID, months: int = 6) -> VendorVisibilityTrendDTO:
+    def visibility_trend(
+        self, vendor_id: uuid.UUID, months: int = 6
+    ) -> VendorVisibilityTrendDTO:
         self._require_vendor(vendor_id)
         trend = load_visibility_trend(vendor_id, months=months)
         return VendorVisibilityTrendDTO(
@@ -101,10 +112,14 @@ class DjangoVendorAnalyticsReadRepositoryMixin:
                 )
                 for point in trend["points"]
             ),
-            unavailable_metrics=tuple(str(metric) for metric in trend["unavailable_metrics"]),
+            unavailable_metrics=tuple(
+                str(metric) for metric in trend["unavailable_metrics"]
+            ),
         )
 
-    def portfolio_quality_trend(self, vendor_id: uuid.UUID) -> VendorPortfolioQualityTrendDTO:
+    def portfolio_quality_trend(
+        self, vendor_id: uuid.UUID
+    ) -> VendorPortfolioQualityTrendDTO:
         self._require_vendor(vendor_id)
         trend = load_portfolio_quality_trend(vendor_id)
         return VendorPortfolioQualityTrendDTO(
@@ -115,7 +130,9 @@ class DjangoVendorAnalyticsReadRepositoryMixin:
             ),
             scored_images=int(trend["scored_images"]),
             points=tuple(dict(point) for point in trend["points"]),
-            unavailable_metrics=tuple(str(metric) for metric in trend["unavailable_metrics"]),
+            unavailable_metrics=tuple(
+                str(metric) for metric in trend["unavailable_metrics"]
+            ),
             schema_gap=str(trend["schema_gap"]),
             proposed_schema=dict(trend["proposed_schema"]),
         )
@@ -142,7 +159,9 @@ class DjangoVendorAnalyticsReadRepositoryMixin:
             ),
             pending_packages=Count(
                 "id",
-                filter=Q(approval_status=ServicePackage.ApprovalStatus.WAITING_APPROVAL),
+                filter=Q(
+                    approval_status=ServicePackage.ApprovalStatus.WAITING_APPROVAL
+                ),
             ),
             rejected_packages=Count(
                 "id",
@@ -153,7 +172,9 @@ class DjangoVendorAnalyticsReadRepositoryMixin:
 
         total_inquiries = inquiry_counts["total_inquiries"] or 0
         read_inquiries = inquiry_counts["read_inquiries"] or 0
-        response_rate = round((read_inquiries / total_inquiries) * 100) if total_inquiries else 0
+        response_rate = (
+            round((read_inquiries / total_inquiries) * 100) if total_inquiries else 0
+        )
 
         return {
             "profile_completion": self.dashboard_completion_percentage(
@@ -181,18 +202,26 @@ class DjangoVendorAnalyticsReadRepositoryMixin:
         try:
             return DjangoVendorProfile.objects.get(id=vendor_id)
         except DjangoVendorProfile.DoesNotExist as exc:
-            raise VendorResourceNotFound("Vendor not found.", code="vendor_not_found") from exc
+            raise VendorResourceNotFound(
+                "Vendor not found.", code="vendor_not_found"
+            ) from exc
 
     @staticmethod
     def strict_profile_completion_errors(profile: object) -> dict[str, list[str]]:
-        return profile_completion_errors_for(profile, DomainVendorProfile.required_profile_fields())
+        return profile_completion_errors_for(
+            profile, DomainVendorProfile.required_profile_fields()
+        )
 
     @classmethod
-    def dashboard_completion_percentage(cls, profile: object, portfolio_count: int, package_count: int) -> int:
+    def dashboard_completion_percentage(
+        cls, profile: object, portfolio_count: int, package_count: int
+    ) -> int:
         """Dashboard progress metric; strict submit eligibility is the domain completion error set."""
         required_fields = DomainVendorProfile.required_profile_fields()
         completion_errors = cls.strict_profile_completion_errors(profile)
-        filled = sum(1 for field_name in required_fields if field_name not in completion_errors)
+        filled = sum(
+            1 for field_name in required_fields if field_name not in completion_errors
+        )
         if portfolio_count:
             filled += 1
         if package_count:

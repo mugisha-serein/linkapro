@@ -2,6 +2,8 @@
 account lifecycle transitions (extracted from the User aggregate in T1, and
 now driven by one explicit transition table in T2)."""
 
+from typing import ClassVar
+
 import pytest
 
 from domain.identity.account import (
@@ -76,7 +78,11 @@ class TestEnsureCanActivate:
             (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, True, None),
             # Unverified accounts can never be activated.
             (AccountStatus.PENDING_VERIFICATION, False, AccountCannotBeActivated),
-            (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, False, AccountCannotBeActivated),
+            (
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+                False,
+                AccountCannotBeActivated,
+            ),
             # Suspended/locked accounts must go through restore()/unlock().
             (AccountStatus.SUSPENDED, True, AccountMustBeRestoredBeforeActivation),
             (
@@ -94,7 +100,9 @@ class TestEnsureCanActivate:
             (AccountStatus.ACTIVE, True, AccountCannotBeActivated),
         ],
     )
-    def test_guard_rejects_every_non_activation_source(self, status, is_verified, expected_error):
+    def test_guard_rejects_every_non_activation_source(
+        self, status, is_verified, expected_error
+    ):
         if expected_error is None:
             AccountStatusPolicy.ensure_can_activate(
                 status=status,
@@ -114,7 +122,7 @@ class TestTransitionTable:
 
     # action -> the exact from-statuses the table defines for it. Missing
     # pairs must raise AccountTransitionNotAllowed.
-    EXPECTED_SOURCES: dict[AccountAction, set[AccountStatus]] = {
+    EXPECTED_SOURCES: ClassVar[dict[AccountAction, set[AccountStatus]]] = {
         AccountAction.VERIFY: {
             AccountStatus.PENDING_VERIFICATION,
             AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
@@ -193,7 +201,9 @@ class TestTransitionTable:
             is AccountStatus.DEACTIVATED
         )
         assert (
-            AccountStatusPolicy.transition(status="pending_verification", action="verify")
+            AccountStatusPolicy.transition(
+                status="pending_verification", action="verify"
+            )
             is AccountStatus.ACTIVE
         )
 
@@ -243,39 +253,71 @@ class TestNextStatusTransitions:
         ("status", "expected"),
         [
             (AccountStatus.ACTIVE, AccountStatus.DEACTIVATED),
-            (AccountStatus.PENDING_VERIFICATION, AccountStatus.DEACTIVATED_PENDING_VERIFICATION),
+            (
+                AccountStatus.PENDING_VERIFICATION,
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+            ),
             (AccountStatus.SUSPENDED, AccountStatus.DEACTIVATED),
-            (AccountStatus.SUSPENDED_PENDING_VERIFICATION, AccountStatus.DEACTIVATED_PENDING_VERIFICATION),
+            (
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+            ),
             (AccountStatus.LOCKED, AccountStatus.DEACTIVATED),
-            (AccountStatus.LOCKED_PENDING_VERIFICATION, AccountStatus.DEACTIVATED_PENDING_VERIFICATION),
+            (
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+            ),
         ],
     )
     def test_next_status_after_deactivation(self, status, expected):
-        assert AccountStatusPolicy.next_status_after_deactivation(status=status) is expected
+        assert (
+            AccountStatusPolicy.next_status_after_deactivation(status=status)
+            is expected
+        )
 
     @pytest.mark.parametrize(
         ("status", "expected"),
         [
             (AccountStatus.ACTIVE, AccountStatus.SUSPENDED),
-            (AccountStatus.PENDING_VERIFICATION, AccountStatus.SUSPENDED_PENDING_VERIFICATION),
+            (
+                AccountStatus.PENDING_VERIFICATION,
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+            ),
             (AccountStatus.DEACTIVATED, AccountStatus.SUSPENDED),
-            (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, AccountStatus.SUSPENDED_PENDING_VERIFICATION),
+            (
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+            ),
             (AccountStatus.LOCKED, AccountStatus.SUSPENDED),
-            (AccountStatus.LOCKED_PENDING_VERIFICATION, AccountStatus.SUSPENDED_PENDING_VERIFICATION),
+            (
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+            ),
         ],
     )
     def test_next_status_after_suspension(self, status, expected):
-        assert AccountStatusPolicy.next_status_after_suspension(status=status) is expected
+        assert (
+            AccountStatusPolicy.next_status_after_suspension(status=status) is expected
+        )
 
     @pytest.mark.parametrize(
         ("status", "expected"),
         [
             (AccountStatus.ACTIVE, AccountStatus.LOCKED),
-            (AccountStatus.PENDING_VERIFICATION, AccountStatus.LOCKED_PENDING_VERIFICATION),
+            (
+                AccountStatus.PENDING_VERIFICATION,
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+            ),
             (AccountStatus.DEACTIVATED, AccountStatus.LOCKED),
-            (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, AccountStatus.LOCKED_PENDING_VERIFICATION),
+            (
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+            ),
             (AccountStatus.SUSPENDED, AccountStatus.LOCKED),
-            (AccountStatus.SUSPENDED_PENDING_VERIFICATION, AccountStatus.LOCKED_PENDING_VERIFICATION),
+            (
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+            ),
         ],
     )
     def test_next_status_after_lock(self, status, expected):
@@ -290,14 +332,24 @@ class TestNextStatusTransitions:
         ],
     )
     def test_next_status_after_activation(self, status, expected):
-        assert AccountStatusPolicy.next_status_after_activation(status=status) is expected
+        assert (
+            AccountStatusPolicy.next_status_after_activation(status=status) is expected
+        )
 
     @pytest.mark.parametrize(
         ("status", "is_verified", "expected"),
         [
             # Restricted-before-verification accounts return to pending.
-            (AccountStatus.SUSPENDED_PENDING_VERIFICATION, False, AccountStatus.PENDING_VERIFICATION),
-            (AccountStatus.LOCKED_PENDING_VERIFICATION, False, AccountStatus.PENDING_VERIFICATION),
+            (
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+                False,
+                AccountStatus.PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+                False,
+                AccountStatus.PENDING_VERIFICATION,
+            ),
             # A verified suspended/locked/deactivated account restores to ACTIVE.
             (AccountStatus.SUSPENDED, True, AccountStatus.ACTIVE),
             (AccountStatus.LOCKED, True, AccountStatus.ACTIVE),
@@ -323,8 +375,16 @@ class TestNextStatusTransitions:
     @pytest.mark.parametrize(
         ("status", "is_verified", "expected"),
         [
-            (AccountStatus.SUSPENDED_PENDING_VERIFICATION, False, AccountStatus.PENDING_VERIFICATION),
-            (AccountStatus.LOCKED_PENDING_VERIFICATION, False, AccountStatus.PENDING_VERIFICATION),
+            (
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+                False,
+                AccountStatus.PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+                False,
+                AccountStatus.PENDING_VERIFICATION,
+            ),
             (AccountStatus.SUSPENDED, True, AccountStatus.ACTIVE),
             (AccountStatus.LOCKED, True, AccountStatus.ACTIVE),
             (AccountStatus.DEACTIVATED, True, AccountStatus.ACTIVE),

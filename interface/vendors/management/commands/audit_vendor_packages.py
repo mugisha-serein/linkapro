@@ -2,10 +2,10 @@ import json
 
 from django.core.management.base import BaseCommand
 
-from interface.vendors.models import ServicePackage as DjangoPackage
 from domain.vendors.packages.entity import ServicePackage
 from domain.vendors.packages.errors import PackageValidationError
 from domain.vendors.shared.aggregate import VendorDomainError
+from interface.vendors.models import ServicePackage as DjangoPackage
 
 
 class Command(BaseCommand):
@@ -53,4 +53,6 @@ class Command(BaseCommand):
         if invalid_count:
             raise SystemExit(1)
 
-        self.stdout.write(self.style.SUCCESS("No invalid vendor service packages found."))
+        self.stdout.write(
+            self.style.SUCCESS("No invalid vendor service packages found.")
+        )

@@ -1,7 +1,6 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Optional
 
 from domain.events.checklists.errors import InvalidChecklistItem
 from domain.events.checklists.value_objects import ChecklistItemStatus
@@ -16,8 +15,8 @@ class ChecklistItem:
     checklist_id: uuid.UUID
     description: str
     status: ChecklistItemStatus = ChecklistItemStatus.PENDING
-    due_date: Optional[date] = None
-    assigned_to: Optional[str] = None
+    due_date: date | None = None
+    assigned_to: str | None = None
     order: int = 0
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
@@ -33,7 +32,9 @@ class ChecklistItem:
         self.status = ChecklistItemStatus.IN_PROGRESS
         self.updated_at = utc_now()
 
-    def update(self, description: str | None = None, due_date: date | None = None) -> None:
+    def update(
+        self, description: str | None = None, due_date: date | None = None
+    ) -> None:
         changed = False
         if description is not None:
             self._validate_description(description)

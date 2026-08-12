@@ -27,10 +27,14 @@ def build_email_verification_url(token: str) -> str:
 def _frontend_url() -> str:
     frontend_url = (getattr(settings, "FRONTEND_URL", "") or "").strip().rstrip("/")
     if not frontend_url:
-        logger.error("email_backend_misconfigured", extra={"reason": "frontend_url_missing"})
+        logger.error(
+            "email_backend_misconfigured", extra={"reason": "frontend_url_missing"}
+        )
         raise ValueError("FRONTEND_URL is not configured")
     if not settings.DEBUG and not frontend_url.lower().startswith("https://"):
-        logger.error("email_backend_misconfigured", extra={"reason": "frontend_url_not_https"})
+        logger.error(
+            "email_backend_misconfigured", extra={"reason": "frontend_url_not_https"}
+        )
         raise ValueError("FRONTEND_URL must use HTTPS in production")
     return frontend_url
 
@@ -48,7 +52,9 @@ def _format_timeout(timeout: timedelta) -> str:
 
 
 class DjangoEmailVerificationSender(EmailVerificationSender):
-    def send_email_verification(self, *, to: str, token: EmailVerificationToken) -> None:
+    def send_email_verification(
+        self, *, to: str, token: EmailVerificationToken
+    ) -> None:
         verify_url = build_email_verification_url(token.reveal_for_email_verification())
         context = {"verify_url": verify_url}
         timeout = getattr(settings, "EMAIL_VERIFICATION_TIMEOUT", None)

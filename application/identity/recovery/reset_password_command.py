@@ -1,7 +1,7 @@
 """Command for completing password reset."""
 
-from dataclasses import dataclass, field
 import re
+from dataclasses import dataclass, field
 
 from domain.identity.credentials import PlainPassword
 
@@ -25,9 +25,15 @@ class PasswordResetTokenInput:
         if not normalized:
             raise InvalidPasswordResetTokenInput("Password reset token is required")
         if normalized != self.value:
-            raise InvalidPasswordResetTokenInput("Password reset token cannot have leading or trailing whitespace")
-        if any(ord(character) < 32 or ord(character) == 127 for character in normalized):
-            raise InvalidPasswordResetTokenInput("Password reset token cannot contain control characters")
+            raise InvalidPasswordResetTokenInput(
+                "Password reset token cannot have leading or trailing whitespace"
+            )
+        if any(
+            ord(character) < 32 or ord(character) == 127 for character in normalized
+        ):
+            raise InvalidPasswordResetTokenInput(
+                "Password reset token cannot contain control characters"
+            )
 
     def reveal_for_password_reset(self) -> str:
         return self.value
@@ -46,8 +52,12 @@ class SecurityMetadataHash:
     _HEX_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
     def __post_init__(self) -> None:
-        if not isinstance(self.value, str) or not self._HEX_SHA256.fullmatch(self.value):
-            raise InvalidSecurityMetadataHash("Security metadata hash must be a lowercase SHA-256 hex digest")
+        if not isinstance(self.value, str) or not self._HEX_SHA256.fullmatch(
+            self.value
+        ):
+            raise InvalidSecurityMetadataHash(
+                "Security metadata hash must be a lowercase SHA-256 hex digest"
+            )
 
     def __str__(self) -> str:
         return self.value

@@ -1,8 +1,7 @@
 """OAuth identity persistence port."""
 
-from abc import ABC, abstractmethod
-from typing import Optional
 import uuid
+from abc import ABC, abstractmethod
 
 from domain.identity.oauth import OAuthProvider, OAuthToken
 
@@ -11,7 +10,7 @@ class OAuthIdentityRepository(ABC):
     @abstractmethod
     def get_by_provider_and_user(
         self, provider: OAuthProvider, provider_user_id: str
-    ) -> Optional[OAuthToken]:
+    ) -> OAuthToken | None:
         """Retrieve token by provider and external user ID."""
 
     @abstractmethod
@@ -21,7 +20,7 @@ class OAuthIdentityRepository(ABC):
     @abstractmethod
     def get_by_user_and_provider(
         self, user_id: uuid.UUID, provider: OAuthProvider
-    ) -> Optional[OAuthToken]:
+    ) -> OAuthToken | None:
         """Retrieve token by internal user and provider."""
 
     @abstractmethod

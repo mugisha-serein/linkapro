@@ -1,8 +1,7 @@
 """TOTP secret persistence port."""
 
-from abc import ABC, abstractmethod
-from typing import Optional
 import uuid
+from abc import ABC, abstractmethod
 
 from domain.identity.mfa import TOTPSecret
 
@@ -13,7 +12,7 @@ class TotpSecretRepository(ABC):
         """Persist the user's TOTP secret."""
 
     @abstractmethod
-    def get_totp_secret(self, user_id: uuid.UUID) -> Optional[TOTPSecret]:
+    def get_totp_secret(self, user_id: uuid.UUID) -> TOTPSecret | None:
         """Retrieve the user's TOTP secret."""
 
     @abstractmethod

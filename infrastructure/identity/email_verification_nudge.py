@@ -27,10 +27,9 @@ def was_recently_emailed(email: str) -> bool:
         return bool(cache.get(_nudge_key(email)))
     except Exception as exc:
         # Fail open: if the cache is down we cannot know, so let the send proceed.
-        logger.error(
+        logger.exception(
             "verification_email_nudge_check_failed",
             extra={"error_type": exc.__class__.__name__},
-            exc_info=True,
         )
         return False
 
@@ -41,10 +40,9 @@ def mark_email_sent(email: str) -> None:
         cache.set(_nudge_key(email), "1", timeout=_cooldown_seconds())
     except Exception as exc:
         # Best-effort: a failed marker write must not undo a successful send.
-        logger.error(
+        logger.exception(
             "verification_email_nudge_mark_failed",
             extra={"error_type": exc.__class__.__name__},
-            exc_info=True,
         )
 
 

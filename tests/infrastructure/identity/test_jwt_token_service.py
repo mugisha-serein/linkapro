@@ -1,10 +1,12 @@
-import pytest
 import uuid
-from datetime import timedelta
+from datetime import UTC, timedelta
+
 import jwt
-from django.test import override_settings
+import pytest
 from django.conf import settings
+from django.test import override_settings
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
+
 from domain.identity.verification import EmailVerificationToken
 from infrastructure.identity.jwt_token_service import JWTTokenService
 
@@ -19,17 +21,19 @@ def test_password_reset_token_roundtrip():
     assert payload["env"] == settings.TOKEN_ENV
     assert payload["jti"]
 
+
 def test_invalid_token_returns_none():
     service = JWTTokenService()
     assert service.decode_password_reset_token_payload("garbage") is None
 
+
 pytestmark = pytest.mark.django_db
+
 
 @override_settings(
     SECRET_KEY="*5f*tl1v=p0v=(l9f6e)*c7a-bq6mr=sl-!ub3hn42cq0m3br5",
-    SIMPLE_JWT={"SIGNING_KEY": "*5f*tl1v=p0v=(l9f6e)*c7a-bq6mr=sl-!ub3hn42cq0m3br5"}
+    SIMPLE_JWT={"SIGNING_KEY": "*5f*tl1v=p0v=(l9f6e)*c7a-bq6mr=sl-!ub3hn42cq0m3br5"},
 )
-
 def test_wrong_token_type_returns_none():
     service = JWTTokenService()
     token = service.create_access_token("user-123", "planner")
@@ -178,7 +182,10 @@ def test_email_verification_and_temp_tokens_use_token_env():
     assert temp_payload["env"] == "identity-prod"
     assert temp_payload["jti"]
     assert temp_payload["challenge_id"] == challenge_id
-    assert service.verify_email_verification_token(EmailVerificationToken(email_token)) == "challenge-123"
+    assert (
+        service.verify_email_verification_token(EmailVerificationToken(email_token))
+        == "challenge-123"
+    )
     grant = service.inspect_mfa_login_grant(temp_token)
     assert grant is not None
     assert str(grant.account_id) == user_id
@@ -186,7 +193,11 @@ def test_email_verification_and_temp_tokens_use_token_env():
     assert grant.grant_id == temp_payload["jti"]
 
 
-@override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="legacy-test", ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=True)
+@override_settings(
+    TOKEN_ENV="identity-prod",
+    PAYMENT_ENV="legacy-test",
+    ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=True,
+)
 def test_legacy_payment_env_password_reset_token_accepted(caplog):
     now = settings.PASSWORD_RESET_TIMEOUT
     token = jwt.encode(
@@ -203,11 +214,18 @@ def test_legacy_payment_env_password_reset_token_accepted(caplog):
     )
     caplog.set_level("WARNING", logger="infrastructure.identity.jwt_token_service")
 
-    assert JWTTokenService().decode_password_reset_token_payload(token)["user_id"] == "user-123"
+    assert (
+        JWTTokenService().decode_password_reset_token_payload(token)["user_id"]
+        == "user-123"
+    )
     assert "legacy_payment_env_token_accepted_for_identity" in caplog.text
 
 
-@override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="legacy-test", ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=False)
+@override_settings(
+    TOKEN_ENV="identity-prod",
+    PAYMENT_ENV="legacy-test",
+    ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=False,
+)
 def test_legacy_payment_env_password_reset_token_rejected_when_disabled():
     token = jwt.encode(
         {
@@ -236,6 +254,6 @@ def test_missing_token_env_raises_clear_error(caplog):
 
 
 def datetime_utc_plus(delta):
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    return datetime.now(timezone.utc) + delta
+    return datetime.now(UTC) + delta

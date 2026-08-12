@@ -1,8 +1,10 @@
 import uuid
+
 from django.db import models
 from django.utils import timezone
-from interface.identity.models import User
+
 from interface.events.models import Event
+from interface.identity.models import User
 
 
 class ExportJob(models.Model):
@@ -19,10 +21,16 @@ class ExportJob(models.Model):
         FAILED = "failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="export_jobs")
-    requested_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="export_jobs")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="export_jobs"
+    )
+    requested_by = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="export_jobs"
+    )
     export_type = models.CharField(max_length=20, choices=ExportType.choices)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     file_url = models.URLField(blank=True, null=True)
     error_message = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -46,7 +54,9 @@ class DocumentDomainEventOutbox(models.Model):
     event_type = models.CharField(max_length=120)
     payload = models.JSONField(default=dict)
     occurred_at = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     attempts = models.PositiveIntegerField(default=0)
     last_error = models.TextField(blank=True, null=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
@@ -56,6 +66,11 @@ class DocumentDomainEventOutbox(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=["status", "next_attempt_at"], name="docs_event_status_next_idx"),
-            models.Index(fields=["aggregate_id", "aggregate_version"], name="docs_event_aggregate_idx"),
+            models.Index(
+                fields=["status", "next_attempt_at"], name="docs_event_status_next_idx"
+            ),
+            models.Index(
+                fields=["aggregate_id", "aggregate_version"],
+                name="docs_event_aggregate_idx",
+            ),
         ]

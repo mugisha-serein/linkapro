@@ -1,6 +1,8 @@
 """Change an authenticated account password."""
 
-from application.identity.credentials.change_password_command import ChangePasswordCommand
+from application.identity.credentials.change_password_command import (
+    ChangePasswordCommand,
+)
 from application.identity.errors import InvalidCredentialsError, UserNotFoundError
 from application.identity.sessions import RevokeAllSessionsUseCase
 from application.identity.shared.ports import (
@@ -9,7 +11,11 @@ from application.identity.shared.ports import (
     IdentityUnitOfWork,
     PasswordHasher,
 )
-from domain.identity.credentials import PasswordChangePolicy, PasswordHash, PasswordPolicy
+from domain.identity.credentials import (
+    PasswordChangePolicy,
+    PasswordHash,
+    PasswordPolicy,
+)
 
 
 class ChangePasswordUseCase:

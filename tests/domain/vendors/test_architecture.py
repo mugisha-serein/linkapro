@@ -3,7 +3,6 @@ import importlib
 import os
 from pathlib import Path
 
-
 FORBIDDEN_IMPORT_ROOTS = {
     "application",
     "celery",
@@ -45,7 +44,9 @@ def test_vendor_domain_has_no_framework_or_infrastructure_imports():
             for imported_name in imported_names:
                 root = imported_name.split(".", 1)[0]
                 if root in FORBIDDEN_IMPORT_ROOTS:
-                    offenders.append(f"{path.relative_to(domain_root)} imports {imported_name}")
+                    offenders.append(
+                        f"{path.relative_to(domain_root)} imports {imported_name}"
+                    )
 
     assert offenders == []
 
@@ -95,7 +96,9 @@ def test_vendor_domain_modules_import_and_public_exports_exist():
 def test_django_setup_smoke_for_admin_autodiscovery():
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "interface.settings.test")
     os.environ["DATABASE_URL"] = "sqlite:///:memory:"
-    os.environ["FASTAPI_DATABASE_URL"] = "postgresql+asyncpg://user:pass@localhost/linkapro_test"
+    os.environ["FASTAPI_DATABASE_URL"] = (
+        "postgresql+asyncpg://user:pass@localhost/linkapro_test"
+    )
 
     django = importlib.import_module("django")
     django.setup()
@@ -113,7 +116,12 @@ def test_vendor_domain_protected_state_is_mutated_only_by_entities():
             if not isinstance(node, ast.Assign):
                 continue
             for target in node.targets:
-                if isinstance(target, ast.Attribute) and target.attr in PROTECTED_ASSIGNMENT_FIELDS:
-                    offenders.append(f"{path.relative_to(domain_root)} assigns {target.attr}")
+                if (
+                    isinstance(target, ast.Attribute)
+                    and target.attr in PROTECTED_ASSIGNMENT_FIELDS
+                ):
+                    offenders.append(
+                        f"{path.relative_to(domain_root)} assigns {target.attr}"
+                    )
 
     assert offenders == []

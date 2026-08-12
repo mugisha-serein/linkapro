@@ -12,10 +12,10 @@ from application.vendors.analytics.queries import (
     GetVendorViewsTrendQuery,
     ListRecentVendorActivityQuery,
 )
-from interface.common.api_responses import api_error
-from interface.common.permissions import IsVendor
 from domain.vendors.shared.pagination import PageRequest
 from infrastructure.repos.analytics.metrics import recent_security_actions
+from interface.common.api_responses import api_error
+from interface.common.permissions import IsVendor
 
 from ..api_contracts import map_vendor_exception
 from ..services import get_query_handlers
@@ -50,7 +50,9 @@ class VendorAnalyticsView(APIView):
     permission_classes = [IsAuthenticated, IsVendor]
 
     def get(self, request):
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         try:
@@ -70,7 +72,9 @@ class VendorActivityView(APIView):
     permission_classes = [IsAuthenticated, IsVendor]
 
     def get(self, request):
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         raw_limit = request.query_params.get("limit", "10")
@@ -92,7 +96,12 @@ class VendorActivityView(APIView):
                 vendor_id=profile.id,
                 page=PageRequest(limit=limit, offset=0),
             )
-            return Response([asdict(item) for item in get_query_handlers().get_recent_activity(query).items])
+            return Response(
+                [
+                    asdict(item)
+                    for item in get_query_handlers().get_recent_activity(query).items
+                ]
+            )
         except Exception as exc:
             mapped = map_vendor_exception(exc)
             if mapped is not None:
@@ -104,7 +113,9 @@ class VendorViewsTrendView(APIView):
     permission_classes = [IsAuthenticated, IsVendor]
 
     def get(self, request):
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         raw_months = request.query_params.get("months", "6")
@@ -126,7 +137,9 @@ class VendorViewsTrendView(APIView):
                 vendor_id=profile.id,
                 months=months,
             )
-            return Response([asdict(item) for item in get_query_handlers().get_views_trend(query)])
+            return Response(
+                [asdict(item) for item in get_query_handlers().get_views_trend(query)]
+            )
         except Exception as exc:
             mapped = map_vendor_exception(exc)
             if mapped is not None:
@@ -138,7 +151,9 @@ class VendorPortfolioQualityTrendView(APIView):
     permission_classes = [IsAuthenticated, IsVendor]
 
     def get(self, request):
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         try:
@@ -146,7 +161,9 @@ class VendorPortfolioQualityTrendView(APIView):
                 actor=_actor(request),
                 vendor_id=profile.id,
             )
-            return Response(asdict(get_query_handlers().get_portfolio_quality_trend(query)))
+            return Response(
+                asdict(get_query_handlers().get_portfolio_quality_trend(query))
+            )
         except Exception as exc:
             mapped = map_vendor_exception(exc)
             if mapped is not None:
@@ -158,7 +175,9 @@ class VendorSecurityActionsView(APIView):
     permission_classes = [IsAuthenticated, IsVendor]
 
     def get(self, request):
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         raw_limit = request.query_params.get("limit", "10")

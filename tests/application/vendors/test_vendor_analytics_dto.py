@@ -1,26 +1,26 @@
 from __future__ import annotations
 
-from dataclasses import FrozenInstanceError, fields
 import inspect
-from typing import get_type_hints
 import uuid
+from dataclasses import FrozenInstanceError, fields
+from typing import get_type_hints
 
 import pytest
 
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.analytics.dtos import (
     VendorAnalyticsDTO,
     VendorPortfolioQualityTrendDTO,
     VendorVisibilityTrendDTO,
     VendorVisibilityTrendPointDTO,
 )
-from application.vendors.shared.query_handlers import VendorQueryHandlers
 from application.vendors.analytics.ports import VendorReadPort
 from application.vendors.analytics.queries import (
     GetVendorAnalyticsQuery,
     GetVendorPortfolioQualityTrendQuery,
     GetVendorVisibilityTrendQuery,
 )
+from application.vendors.shared.commands import AuthenticatedActor
+from application.vendors.shared.query_handlers import VendorQueryHandlers
 
 
 class StrictUnusedRepository:

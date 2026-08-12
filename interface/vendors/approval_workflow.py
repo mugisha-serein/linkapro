@@ -41,7 +41,15 @@ def approve_pending_vendor_submission(vendor_id: UUID) -> VendorApprovalResult:
         vendor.approved_at = now
         vendor.rejected_at = None
         vendor.rejection_reason = None
-        vendor.save(update_fields=["status", "approved_at", "rejected_at", "rejection_reason", "updated_at"])
+        vendor.save(
+            update_fields=[
+                "status",
+                "approved_at",
+                "rejected_at",
+                "rejection_reason",
+                "updated_at",
+            ]
+        )
 
         package_ids = list(
             ServicePackage.objects.select_for_update()
@@ -54,12 +62,15 @@ def approve_pending_vendor_submission(vendor_id: UUID) -> VendorApprovalResult:
         )
         packages_approved = 0
         if package_ids:
-            packages_approved = ServicePackage.objects.filter(id__in=package_ids).update(
+            packages_approved = ServicePackage.objects.filter(
+                id__in=package_ids
+            ).update(
                 approval_status=ServicePackage.ApprovalStatus.APPROVED,
                 rejection_reason=None,
                 is_active=True,
                 last_approved_at=now,
-                next_vendor_edit_allowed_at=now + ServicePackage.vendor_edit_cooldown_delta(),
+                next_vendor_edit_allowed_at=now
+                + ServicePackage.vendor_edit_cooldown_delta(),
                 updated_at=now,
             )
 
@@ -82,7 +93,9 @@ def approve_pending_vendor_submission(vendor_id: UUID) -> VendorApprovalResult:
         ]
         portfolio_items_approved = 0
         if eligible_portfolio_ids:
-            portfolio_items_approved = PortfolioImage.objects.filter(id__in=eligible_portfolio_ids).update(
+            portfolio_items_approved = PortfolioImage.objects.filter(
+                id__in=eligible_portfolio_ids
+            ).update(
                 visibility_status=PortfolioImage.VisibilityStatus.APPROVED,
                 rejection_reason=None,
                 is_active=True,
@@ -93,5 +106,6 @@ def approve_pending_vendor_submission(vendor_id: UUID) -> VendorApprovalResult:
             vendor=vendor,
             packages_approved=packages_approved,
             portfolio_items_approved=portfolio_items_approved,
-            portfolio_items_skipped=len(portfolio_candidates) - len(eligible_portfolio_ids),
+            portfolio_items_skipped=len(portfolio_candidates)
+            - len(eligible_portfolio_ids),
         )

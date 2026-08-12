@@ -1,4 +1,5 @@
 """Password reset policy."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -15,7 +16,9 @@ from .recovery_errors import (
 
 @dataclass(frozen=True)
 class PasswordResetPolicy:
-    def ensure_token_can_be_used(self, token: PasswordResetToken, *, now: datetime) -> None:
+    def ensure_token_can_be_used(
+        self, token: PasswordResetToken, *, now: datetime
+    ) -> None:
         if token.status is not PasswordResetTokenStatus.ACTIVE:
             if token.status is PasswordResetTokenStatus.USED:
                 raise PasswordResetAlreadyUsed("Invalid or expired reset token")

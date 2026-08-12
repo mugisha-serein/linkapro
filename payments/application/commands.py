@@ -1,11 +1,12 @@
 """Command objects for payment write operations."""
-from dataclasses import dataclass
-from typing import Optional, Dict, Any
-from uuid import UUID
-from datetime import datetime
 
-from payments.domain.value_objects import Money, Currency
-from payments.domain.enums import PaymentMethod, PaymentEnv
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+from uuid import UUID
+
+from payments.domain.enums import PaymentEnv, PaymentMethod
+from payments.domain.value_objects import Money
 
 
 @dataclass(frozen=True)
@@ -16,9 +17,9 @@ class InitiatePaymentCommand:
     idempotency_key: str
     redirect_base_url: str
     customer_email: str
-    customer_name: Optional[str] = None
-    context_reference: Optional[str] = None
-    metadata: Optional[Dict[str, Any]] = None
+    customer_name: str | None = None
+    context_reference: str | None = None
+    metadata: dict[str, Any] | None = None
     environment: PaymentEnv = PaymentEnv.TEST
 
 
@@ -26,10 +27,10 @@ class InitiatePaymentCommand:
 class ProcessWebhookCommand:
     event_id: str
     event_type: str
-    payload: Dict[str, Any]
-    headers: Dict[str, str]
+    payload: dict[str, Any]
+    headers: dict[str, str]
     now: datetime
-    encrypted_payload: Optional[str] = None 
+    encrypted_payload: str | None = None
 
 
 @dataclass(frozen=True)
@@ -41,5 +42,5 @@ class ExpireStalePaymentsCommand:
 class RequestRefundCommand:
     payment_reference: str
     requested_by: UUID
-    reason: Optional[str] = None
+    reason: str | None = None
     now: datetime = None  # Optional; if not provided, handler uses utc_now()

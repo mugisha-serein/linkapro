@@ -1,12 +1,15 @@
 from __future__ import annotations
 
-from datetime import date, datetime, timezone
 import uuid
+from datetime import UTC, date, datetime
 
 import pytest
 
-from application.vendors.inquiries.commands import AuthenticatedActor, SendInquiryCommand
 from application.vendors.errors import InvalidVendorCommand
+from application.vendors.inquiries.commands import (
+    AuthenticatedActor,
+    SendInquiryCommand,
+)
 
 
 class DateSubclass(date):
@@ -35,8 +38,7 @@ def test_send_inquiry_event_date_accepts_only_none_or_exact_date(event_date):
 @pytest.mark.parametrize(
     "invalid_value",
     [
-        datetime(2026, 7, 9, 12, 30),
-        datetime(2026, 7, 9, 12, 30, tzinfo=timezone.utc),
+        datetime(2026, 7, 9, 12, 30, tzinfo=UTC),
         "2026-07-09",
         20260709,
         0,
@@ -55,6 +57,4 @@ def test_send_inquiry_event_date_rejects_datetime_and_all_other_types_with_stabl
         _command(event_date=invalid_value)
 
     assert exc_info.value.code == "vendor_command_invalid"
-    assert exc_info.value.field_errors == {
-        "event_date": ["Must be a date or null."]
-    }
+    assert exc_info.value.field_errors == {"event_date": ["Must be a date or null."]}

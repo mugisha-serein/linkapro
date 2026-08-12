@@ -1,7 +1,8 @@
 import uuid
-import pytest
 from dataclasses import fields
-from datetime import datetime, UTC
+from datetime import UTC, datetime
+
+import pytest
 
 from domain.identity.account import (
     UserActivated,
@@ -15,14 +16,13 @@ from domain.identity.account import (
 )
 from domain.identity.authentication import UserLoggedIn
 from domain.identity.authorization import UserRoleChanged
-from domain.identity.credentials import Email
-from domain.identity.credentials import UserPasswordChanged
+from domain.identity.credentials import Email, UserPasswordChanged
 from domain.identity.mfa import UserTwoFactorDisabled, UserTwoFactorEnabled
 from domain.identity.oauth import UserOAuthLinked
 from domain.identity.recovery import PasswordResetRequested
 from domain.identity.shared import InvalidSecurityReasonError, SecurityReason
-from domain.identity.verification import UserVerified
 from domain.identity.verification import (
+    UserVerified,
     VerificationAttemptFailed,
     VerificationChallengeExpiredEvent,
     VerificationChallengeIssued,
@@ -73,7 +73,9 @@ class TestIdentityEvents:
             for field_name in event_field_names:
                 if field_name in allowed_fields:
                     continue
-                assert not any(fragment in field_name for fragment in forbidden_fragments)
+                assert not any(
+                    fragment in field_name for fragment in forbidden_fragments
+                )
 
     def test_event_reason_is_security_reason(self):
         event = UserDeactivated(

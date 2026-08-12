@@ -1,6 +1,7 @@
 """Identity verification domain model."""
-from .resend_policy import VerificationResendPolicy
+
 from .email_verification_token import EmailVerificationToken
+from .resend_policy import VerificationResendPolicy
 from .verification_challenge import VerificationChallenge
 from .verification_code import VerificationCode
 from .verification_errors import (
@@ -16,17 +17,19 @@ from .verification_errors import (
 from .verification_events import (
     UserVerified,
     VerificationAttemptFailed,
-    VerificationChallengeExpired as VerificationChallengeExpiredEvent,
     VerificationChallengeIssued,
     VerificationChallengeResent,
     VerificationChallengeSucceeded,
+)
+from .verification_events import (
+    VerificationChallengeExpired as VerificationChallengeExpiredEvent,
 )
 from .verification_policy import VerificationPolicy
 from .verification_purpose import VerificationPurpose
 
 __all__ = [
-    "InvalidVerificationCode",
     "EmailVerificationToken",
+    "InvalidVerificationCode",
     "UserVerified",
     "VerificationAttemptFailed",
     "VerificationAttemptLimitExceeded",

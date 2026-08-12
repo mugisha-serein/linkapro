@@ -1,8 +1,8 @@
 """Typed token claims and issuance request DTOs."""
 
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-import uuid
 
 from domain.identity.sessions import RefreshTokenSnapshot, TokenFamily
 
@@ -80,10 +80,10 @@ class MfaLoginGrant:
 __all__ = [
     "AccessTokenClaims",
     "IssuedTokenPair",
+    "MfaLoginGrant",
     "RefreshTokenClaims",
     "RotatedTokenPairRequest",
     "StepUpTokenRequest",
     "TokenBootstrapClaims",
     "TokenClaims",
-    "MfaLoginGrant",
 ]

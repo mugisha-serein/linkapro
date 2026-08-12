@@ -12,7 +12,10 @@ from datetime import datetime
 from django.conf import settings
 from django.core.cache import cache
 
-from application.identity.oauth.google_login_command import GoogleLoginCommand, ProviderIdentity
+from application.identity.oauth.google_login_command import (
+    GoogleLoginCommand,
+    ProviderIdentity,
+)
 from application.identity.oauth.pending_oauth_link import PendingOAuthLink
 from application.identity.shared.ports import PendingOAuthLinkStore
 from domain.identity.account import AccountRole
@@ -28,7 +31,6 @@ from payments.helpers.encryption import (
 )
 from payments.infrastructure.crypto import decrypt_field, encrypt_field
 from payments.infrastructure.vault_key_provider import VaultKeyProvider
-
 
 logger = logging.getLogger(__name__)
 
@@ -62,10 +64,14 @@ def _serialize(link: PendingOAuthLink) -> dict:
             "email_verified": identity.email_verified,
             "access_token": link.command.access_token.reveal_for_provider_sync(),
             "refresh_token": (
-                link.command.refresh_token.reveal_for_provider_sync() if link.command.refresh_token else None
+                link.command.refresh_token.reveal_for_provider_sync()
+                if link.command.refresh_token
+                else None
             ),
             "expires_at": link.command.expires_at.isoformat(),
-            "signup_role": link.command.signup_role.value if link.command.signup_role else None,
+            "signup_role": link.command.signup_role.value
+            if link.command.signup_role
+            else None,
         },
     }
 
@@ -168,10 +174,9 @@ class DjangoPendingOAuthLinkStore(PendingOAuthLinkStore):
         except Exception as exc:
             # Fail closed: a corrupted/tampered payload or Vault outage must
             # not surface as a 500; the user simply redoes the Google flow.
-            logger.error(
+            logger.exception(
                 "pending_oauth_link_decrypt_failed",
                 extra={"error_type": exc.__class__.__name__},
-                exc_info=True,
             )
             return None
         try:

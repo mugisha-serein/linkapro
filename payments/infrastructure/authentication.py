@@ -1,5 +1,6 @@
 from rest_framework_simplejwt.authentication import JWTAuthentication
 from rest_framework_simplejwt.exceptions import InvalidToken
+
 from application.identity.shared.ports import SESSION_ID_CLAIM
 from infrastructure.identity.django_session_revocation import (
     AUTH_TOKEN_VERSION_CLAIM,
@@ -48,7 +49,12 @@ class HardenedJWTAuthentication(JWTAuthentication):
         if not identity_session_is_active(session_id, family):
             raise InvalidToken("Identity session has been revoked")
 
-        if accepted_identity_token_env(token_env, context="access_token_authentication") is None:
+        if (
+            accepted_identity_token_env(
+                token_env, context="access_token_authentication"
+            )
+            is None
+        ):
             raise InvalidToken("Token environment mismatch")
 
         return user, validated_token

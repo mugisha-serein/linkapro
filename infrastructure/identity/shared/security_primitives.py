@@ -1,16 +1,15 @@
 import ssl
 from urllib.parse import urlparse
 
-from django.contrib.auth.hashers import check_password, make_password
 from django.conf import settings
+from django.contrib.auth.hashers import check_password, make_password
 from django.core.exceptions import ImproperlyConfigured
 from django.utils import timezone
 from redis import Redis
 
 from application.identity.shared.dtos import MfaLoginGrant
-from application.identity.shared.ports import TokenRevocationStore, PasswordHasher
+from application.identity.shared.ports import PasswordHasher, TokenRevocationStore
 from domain.identity.credentials import PasswordHash, PlainPassword
-
 
 _DUMMY_PASSWORD_HASH = make_password("LinkaproDummyPassword1!")
 _VALID_REDIS_SCHEMES = {"redis", "rediss"}
@@ -74,4 +73,8 @@ def _validate_redis_url(url: str | None) -> str:
 
 
 def _redis_ssl_options(url: str | None) -> dict[str, ssl.VerifyMode]:
-    return {"ssl_cert_reqs": ssl.CERT_REQUIRED} if urlparse(url or "").scheme == "rediss" else {}
+    return (
+        {"ssl_cert_reqs": ssl.CERT_REQUIRED}
+        if urlparse(url or "").scheme == "rediss"
+        else {}
+    )

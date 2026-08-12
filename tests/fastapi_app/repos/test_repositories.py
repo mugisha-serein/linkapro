@@ -1,16 +1,17 @@
 import uuid
-import pytest
-from datetime import datetime, timezone
 from decimal import Decimal
+
+import pytest
 from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from domain.marketplace.entities import Review, VendorListing
+from fastapi_app.marketplace.models import ReviewModel, VendorListingModel
 from fastapi_app.repositories import (
-    AsyncVendorListingRepository,
     AsyncReviewRepository,
+    AsyncVendorListingRepository,
 )
-from domain.marketplace.entities import VendorListing, Review
-from fastapi_app.marketplace.models import VendorListingModel, ReviewModel
+
 
 class TestAsyncVendorListingRepository:
     @pytest.mark.asyncio
@@ -37,25 +38,29 @@ class TestAsyncVendorListingRepository:
         repo = AsyncVendorListingRepository(session)
         vendor_id = uuid.uuid4()
 
-        await repo.save(VendorListing(
-            id=uuid.uuid4(),
-            vendor_id=vendor_id,
-            business_name="Original",
-            category="photography",
-            description="desc",
-            service_area="Kigali",
-            cover_image_url=None,
-        ))
+        await repo.save(
+            VendorListing(
+                id=uuid.uuid4(),
+                vendor_id=vendor_id,
+                business_name="Original",
+                category="photography",
+                description="desc",
+                service_area="Kigali",
+                cover_image_url=None,
+            )
+        )
 
-        await repo.save(VendorListing(
-            id=uuid.uuid4(),
-            vendor_id=vendor_id,
-            business_name="Updated",
-            category="photography",
-            description="desc",
-            service_area="Kigali",
-            cover_image_url=None,
-        ))
+        await repo.save(
+            VendorListing(
+                id=uuid.uuid4(),
+                vendor_id=vendor_id,
+                business_name="Updated",
+                category="photography",
+                description="desc",
+                service_area="Kigali",
+                cover_image_url=None,
+            )
+        )
 
         retrieved = await repo.get_by_vendor_id(vendor_id)
         assert retrieved is not None
@@ -67,7 +72,9 @@ class TestAsyncVendorListingRepository:
         pass
 
     @pytest.mark.asyncio
-    async def test_search_filters_visible_listings_and_returns_pricing(self, session: AsyncSession):
+    async def test_search_filters_visible_listings_and_returns_pricing(
+        self, session: AsyncSession
+    ):
         await session.execute(delete(ReviewModel))
         await session.execute(delete(VendorListingModel))
         await session.commit()
@@ -105,7 +112,9 @@ class TestAsyncVendorListingRepository:
         await session.commit()
 
         repo = AsyncVendorListingRepository(session)
-        listings, total = await repo.search(category="photography", min_rating=4.0, max_price=Decimal("15000.00"))
+        listings, total = await repo.search(
+            category="photography", min_rating=4.0, max_price=Decimal("15000.00")
+        )
 
         assert total == 1
         assert [listing.vendor_id for listing in listings] == [vendor_id]
@@ -118,15 +127,17 @@ class TestAsyncReviewRepository:
     async def test_save_and_list(self, session: AsyncSession):
         listing_repo = AsyncVendorListingRepository(session)
         vendor_id = uuid.uuid4()
-        await listing_repo.save(VendorListing(
-            id=uuid.uuid4(),
-            vendor_id=vendor_id,
-            business_name="Biz",
-            category="photo",
-            description="...",
-            service_area="Kigali",
-            cover_image_url=None,
-        ))
+        await listing_repo.save(
+            VendorListing(
+                id=uuid.uuid4(),
+                vendor_id=vendor_id,
+                business_name="Biz",
+                category="photo",
+                description="...",
+                service_area="Kigali",
+                cover_image_url=None,
+            )
+        )
 
         repo = AsyncReviewRepository(session)
         review = Review(
@@ -146,31 +157,39 @@ class TestAsyncReviewRepository:
         assert len(reviews) == 1
 
     @pytest.mark.asyncio
-    async def test_save_commits_review_and_rating_update_once(self, session: AsyncSession):
+    async def test_save_commits_review_and_rating_update_once(
+        self, session: AsyncSession
+    ):
         counting_session = CountingAsyncSession(session)
         listing_repo = AsyncVendorListingRepository(counting_session)
         vendor_id = uuid.uuid4()
-        await listing_repo.save(VendorListing(
-            id=uuid.uuid4(),
-            vendor_id=vendor_id,
-            business_name="Biz",
-            category="photo",
-            description="...",
-            service_area="Kigali",
-            cover_image_url=None,
-        ))
+        await listing_repo.save(
+            VendorListing(
+                id=uuid.uuid4(),
+                vendor_id=vendor_id,
+                business_name="Biz",
+                category="photo",
+                description="...",
+                service_area="Kigali",
+                cover_image_url=None,
+            )
+        )
         counting_session.commit_count = 0
 
         repo = AsyncReviewRepository(counting_session)
-        await repo.save(Review(
-            id=uuid.uuid4(),
-            vendor_id=vendor_id,
-            author_user_id=uuid.uuid4(),
-            rating=4,
-            comment="Good",
-        ))
+        await repo.save(
+            Review(
+                id=uuid.uuid4(),
+                vendor_id=vendor_id,
+                author_user_id=uuid.uuid4(),
+                rating=4,
+                comment="Good",
+            )
+        )
 
-        listing = await session.scalar(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id))
+        listing = await session.scalar(
+            select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+        )
         assert counting_session.commit_count == 1
         assert listing.average_rating == 4.0
         assert listing.total_reviews == 1

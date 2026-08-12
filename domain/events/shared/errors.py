@@ -3,4 +3,3 @@
 
 class DomainError(Exception):
     """Base class for event-domain errors."""
-

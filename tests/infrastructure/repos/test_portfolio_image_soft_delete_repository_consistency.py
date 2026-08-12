@@ -1,15 +1,17 @@
-from datetime import datetime, timezone as dt_timezone
+import uuid
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import Mock
-import uuid
 
 from domain.vendors.portfolio.entity import PortfolioImage
 from infrastructure.repos.portfolio import django_repository as repo_module
-from infrastructure.repos.portfolio.django_repository import DjangoPortfolioImageRepository
+from infrastructure.repos.portfolio.django_repository import (
+    DjangoPortfolioImageRepository,
+)
 
 
 def _portfolio_model(image_id=None, vendor_id=None):
-    now = datetime(2026, 1, 1, tzinfo=dt_timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     return SimpleNamespace(
         id=image_id or uuid.uuid4(),
         vendor_id=vendor_id or uuid.uuid4(),
@@ -94,7 +96,7 @@ def test_save_uses_all_objects_so_soft_deleted_images_are_updated(monkeypatch):
 def test_delete_marks_portfolio_image_inactive_deleted_and_records_deleter(monkeypatch):
     image_id = uuid.uuid4()
     deleted_by_id = uuid.uuid4()
-    deleted_at = datetime(2026, 1, 2, tzinfo=dt_timezone.utc)
+    deleted_at = datetime(2026, 1, 2, tzinfo=UTC)
     model = _portfolio_model(image_id=image_id)
     all_objects = _Manager(model)
 
@@ -109,5 +111,11 @@ def test_delete_marks_portfolio_image_inactive_deleted_and_records_deleter(monke
     assert model.deleted_by_id == deleted_by_id
     assert all_objects.calls == [{"id": image_id}]
     model.save.assert_called_once_with(
-        update_fields=["is_active", "is_deleted", "deleted_at", "deleted_by", "updated_at"]
+        update_fields=[
+            "is_active",
+            "is_deleted",
+            "deleted_at",
+            "deleted_by",
+            "updated_at",
+        ]
     )

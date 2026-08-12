@@ -1,6 +1,8 @@
-import pytest
 from decimal import Decimal
-from payments.domain.value_objects import Money, Currency, DomainValidationError
+
+import pytest
+
+from payments.domain.value_objects import Currency, DomainValidationError, Money
 
 
 class TestCurrency:

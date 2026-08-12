@@ -5,11 +5,11 @@ from application.identity.dtos import UserDTO
 from application.identity.errors import DuplicateUserError
 from application.identity.shared.mappers import to_user_dto
 from application.identity.shared.ports import (
+    AccountRepository,
     Clock,
     EventOutbox,
-    IdGenerator,
     IdentityUnitOfWork,
-    AccountRepository,
+    IdGenerator,
     PasswordHasher,
 )
 from domain.identity.account import User

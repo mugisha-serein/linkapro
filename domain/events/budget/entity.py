@@ -1,15 +1,14 @@
 import uuid
 from dataclasses import dataclass, field
-from decimal import Decimal
 from datetime import datetime
-from typing import Optional, Union
+from decimal import Decimal
 
 from domain.events.budget.errors import NegativeBudgetAmount
 from domain.events.budget.value_objects import BudgetCategory
 from domain.events.shared.money import Money
 from domain.shared.utils import utc_now
 
-BudgetAmountInput = Union[Money, Decimal, int, str, float]
+BudgetAmountInput = Money | Decimal | int | str | float
 
 
 @dataclass
@@ -21,8 +20,8 @@ class BudgetLine:
     category: BudgetCategory
     description: str
     estimated_cost: Money
-    actual_cost: Optional[Money] = None
-    notes: Optional[str] = None
+    actual_cost: Money | None = None
+    notes: str | None = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
 

@@ -1,19 +1,19 @@
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 import inspect
-from threading import Barrier, Lock
 import uuid
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier, Lock
 from typing import get_type_hints
 
 import pytest
 
 import application.vendors.shared.ports as vendor_ports
-from application.vendors.portfolio.commands import AddPortfolioImageCommand
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.errors import VendorApplicationConfigurationError
-from application.vendors.shared.handlers import VendorCommandHandlers
+from application.vendors.portfolio.commands import AddPortfolioImageCommand
 from application.vendors.portfolio.ports import PortfolioImageCreationPort
+from application.vendors.shared.commands import AuthenticatedActor
+from application.vendors.shared.handlers import VendorCommandHandlers
 from domain.shared.utils import utc_now
 from domain.vendors.portfolio.entity import PortfolioImage
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
@@ -23,19 +23,44 @@ class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class VendorRepo:
@@ -49,7 +74,9 @@ class VendorRepo:
 
 
 class AllowOwner:
-    def assert_actor_owns_vendor(self, actor: AuthenticatedActor, vendor_id: uuid.UUID) -> None:
+    def assert_actor_owns_vendor(
+        self, actor: AuthenticatedActor, vendor_id: uuid.UUID
+    ) -> None:
         return None
 
 
@@ -70,10 +97,17 @@ class StrictAtomicPortfolioCreationFake:
     def create_at_next_order(self, *, vendor_id: uuid.UUID, image_factory):
         self._start.wait(timeout=5)
         with self._lock:
-            next_order = max(
-                (image.order for image in self.images if image.vendor_id == vendor_id),
-                default=-1,
-            ) + 1
+            next_order = (
+                max(
+                    (
+                        image.order
+                        for image in self.images
+                        if image.vendor_id == vendor_id
+                    ),
+                    default=-1,
+                )
+                + 1
+            )
             image = image_factory(next_order)
             assert image.vendor_id == vendor_id
             assert image.order == next_order
@@ -133,7 +167,10 @@ def test_portfolio_image_creation_port_replaces_order_allocator_contract():
     assert hints["return"] is PortfolioImage
 
     handler_signature = inspect.signature(VendorCommandHandlers.__init__)
-    assert handler_signature.parameters["portfolio_creation_port"].default is inspect.Parameter.empty
+    assert (
+        handler_signature.parameters["portfolio_creation_port"].default
+        is inspect.Parameter.empty
+    )
 
 
 def test_handler_composition_requires_atomic_portfolio_creation_port():

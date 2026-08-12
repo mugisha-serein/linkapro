@@ -10,7 +10,9 @@ def api_success(code, message, data=None, status=200, extra=None, request=None):
     }
     if extra:
         payload.update(extra)
-    request_id = getattr(request, "correlation_id", None) if request is not None else None
+    request_id = (
+        getattr(request, "correlation_id", None) if request is not None else None
+    )
     if request_id:
         payload["request_id"] = request_id
     return Response(payload, status=status)
@@ -38,7 +40,9 @@ def api_error_payload(code, message, field_errors=None, extra=None, request=None
     }
     if extra:
         payload.update(extra)
-    request_id = getattr(request, "correlation_id", None) if request is not None else None
+    request_id = (
+        getattr(request, "correlation_id", None) if request is not None else None
+    )
     if request_id:
         payload["request_id"] = request_id
     return payload

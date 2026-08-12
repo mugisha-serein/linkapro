@@ -1,20 +1,22 @@
 import uuid
+from datetime import timedelta
 from unittest.mock import Mock, patch
 
 import pytest
-from datetime import timedelta
 from django.utils import timezone
 
+from domain.shared.utils import utc_now
 from interface.identity.models import User
 from interface.payments.models import WebhookEvent
-from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
 from payments.domain.entities import Payment as DomainPayment
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
 from payments.domain.value_objects import Currency, Money
-from payments.infrastructure.repositories import DjangoPaymentRepository, DjangoWebhookEventRepository
+from payments.infrastructure.repositories import (
+    DjangoPaymentRepository,
+    DjangoWebhookEventRepository,
+)
 from payments.infrastructure.retry_scheduler import CeleryRetryScheduler
 from payments.tasks import process_webhook_retry
-from domain.shared.utils import utc_now
-
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -26,7 +28,7 @@ def _build_key_provider():
 
     def wrap_dek(dek):
         nonlocal counter
-        wrapped = f"wrapped-dek-{counter}".encode("utf-8")
+        wrapped = f"wrapped-dek-{counter}".encode()
         counter += 1
         wrapped_to_dek[wrapped] = dek
         return wrapped
@@ -39,7 +41,9 @@ def _build_key_provider():
 class TestWebhookRetryTask:
     def test_retry_replays_persisted_webhook_and_resets_counter(self):
         key_provider = _build_key_provider()
-        payment_repo = DjangoPaymentRepository(key_provider=key_provider, redis_client=Mock())
+        payment_repo = DjangoPaymentRepository(
+            key_provider=key_provider, redis_client=Mock()
+        )
         webhook_repo = DjangoWebhookEventRepository(key_provider=key_provider)
 
         user = User.objects.create_user(
@@ -84,9 +88,15 @@ class TestWebhookRetryTask:
         handler._process_webhook.side_effect = replay_webhook
         scheduler = Mock()
 
-        with patch("payments.tasks.build_payment_key_provider", return_value=key_provider), \
-             patch("payments.tasks.build_payment_command_handlers", return_value=handler), \
-             patch("payments.tasks.CeleryRetryScheduler", return_value=scheduler):
+        with (
+            patch(
+                "payments.tasks.build_payment_key_provider", return_value=key_provider
+            ),
+            patch(
+                "payments.tasks.build_payment_command_handlers", return_value=handler
+            ),
+            patch("payments.tasks.CeleryRetryScheduler", return_value=scheduler),
+        ):
             result = process_webhook_retry.apply(args=["flw_retry_ref"]).get()
 
         assert result["status"] == "completed"
@@ -107,9 +117,15 @@ class TestWebhookRetryTask:
         handler = Mock()
         scheduler = Mock()
 
-        with patch("payments.tasks.build_payment_key_provider", return_value=key_provider), \
-             patch("payments.tasks.build_payment_command_handlers", return_value=handler), \
-             patch("payments.tasks.CeleryRetryScheduler", return_value=scheduler):
+        with (
+            patch(
+                "payments.tasks.build_payment_key_provider", return_value=key_provider
+            ),
+            patch(
+                "payments.tasks.build_payment_command_handlers", return_value=handler
+            ),
+            patch("payments.tasks.CeleryRetryScheduler", return_value=scheduler),
+        ):
             result = process_webhook_retry.apply(args=["flw_terminal_ref"]).get()
 
         assert result["status"] == "terminal"
@@ -122,7 +138,9 @@ class TestWebhookRetryTask:
 
         scheduler = CeleryRetryScheduler(redis_client=redis_client, max_attempts=3)
 
-        with patch("payments.infrastructure.retry_scheduler.current_app.send_task") as send_task:
+        with patch(
+            "payments.infrastructure.retry_scheduler.current_app.send_task"
+        ) as send_task:
             for _ in range(4):
                 scheduler.schedule_webhook_retry("flw_bound_ref", 30)
 

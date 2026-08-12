@@ -1,4 +1,5 @@
 """MFA method identifiers."""
+
 from enum import Enum
 
 

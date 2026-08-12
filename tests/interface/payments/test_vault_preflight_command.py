@@ -75,7 +75,9 @@ def test_vault_preflight_allows_local_http(monkeypatch):
 
     call_command("vault_preflight", stdout=stdout)
 
-    assert "OK: TLS trust skipped for local/test HTTP Vault address" in stdout.getvalue()
+    assert (
+        "OK: TLS trust skipped for local/test HTTP Vault address" in stdout.getvalue()
+    )
 
 
 @override_settings(VAULT_ADDR="")
@@ -92,7 +94,9 @@ def test_vault_preflight_fails_when_address_missing(monkeypatch):
 def test_vault_preflight_fails_when_sealed(monkeypatch):
     from interface.payments.management.commands import vault_preflight
 
-    monkeypatch.setattr(vault_preflight, "VaultKeyProvider", lambda: _Provider(sealed=True))
+    monkeypatch.setattr(
+        vault_preflight, "VaultKeyProvider", lambda: _Provider(sealed=True)
+    )
 
     with pytest.raises(CommandError, match="Vault is sealed"):
         call_command("vault_preflight", stdout=StringIO())
@@ -102,7 +106,9 @@ def test_vault_preflight_fails_when_sealed(monkeypatch):
 def test_vault_preflight_fails_when_round_trip_mismatches(monkeypatch):
     from interface.payments.management.commands import vault_preflight
 
-    monkeypatch.setattr(vault_preflight, "VaultKeyProvider", lambda: _Provider(mismatch=True))
+    monkeypatch.setattr(
+        vault_preflight, "VaultKeyProvider", lambda: _Provider(mismatch=True)
+    )
 
     with pytest.raises(CommandError, match="round-trip mismatch"):
         call_command("vault_preflight", stdout=StringIO())
@@ -112,7 +118,9 @@ def test_vault_preflight_fails_when_round_trip_mismatches(monkeypatch):
 def test_vault_preflight_failure_path_does_not_leak_secrets(monkeypatch):
     from interface.payments.management.commands import vault_preflight
 
-    monkeypatch.setattr(vault_preflight, "VaultKeyProvider", lambda: _Provider(mismatch=True))
+    monkeypatch.setattr(
+        vault_preflight, "VaultKeyProvider", lambda: _Provider(mismatch=True)
+    )
     stdout = StringIO()
 
     with pytest.raises(CommandError) as raised:

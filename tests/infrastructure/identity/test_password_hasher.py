@@ -1,6 +1,7 @@
 from domain.identity.credentials import PasswordHash, PlainPassword
 from infrastructure.identity.shared.security_primitives import DjangoPasswordHasher
 
+
 def test_hash_and_verify():
     hasher = DjangoPasswordHasher()
     plain = PlainPassword("MySecret123!")

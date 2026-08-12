@@ -40,11 +40,15 @@ def test_portfolio_task_uses_remote_url_when_temp_path_is_stale(monkeypatch):
     monkeypatch.setattr("tasks.image_tasks.MediaQualityAnalyzer", Analyzer)
     monkeypatch.setattr(
         "tasks.image_tasks.default_storage.open",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("remote media should not open temp file")),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("remote media should not open temp file")
+        ),
     )
     monkeypatch.setattr(
         "tasks.image_tasks.CloudinaryAdapter.upload_image",
-        lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("remote media should not be re-uploaded")),
+        lambda *_args, **_kwargs: (_ for _ in ()).throw(
+            AssertionError("remote media should not be re-uploaded")
+        ),
     )
 
     result = process_vendor_portfolio_media_task.run(str(image.id))

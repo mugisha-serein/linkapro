@@ -6,8 +6,8 @@ from typing import Any
 from django.core.files.storage import default_storage
 from django.db import transaction
 
-from interface.vendors.models import PortfolioImage
 from infrastructure.adapters.cloudinary_adapter import CloudinaryAdapter
+from interface.vendors.models import PortfolioImage
 from tasks.image_tasks import process_vendor_portfolio_media_task
 
 logger = logging.getLogger(__name__)
@@ -26,13 +26,17 @@ RECOVERY_CATEGORIES = (
     MISSING_SOURCE_UNRECOVERABLE,
 )
 
-UNRECOVERABLE_MESSAGE = (
-    "Portfolio media source is no longer available. Upload the file again to continue review."
-)
+UNRECOVERABLE_MESSAGE = "Portfolio media source is no longer available. Upload the file again to continue review."
 
 
-def recover_stuck_portfolio_media(*, dry_run: bool = True, limit: int | None = None) -> dict[str, Any]:
-    queryset = PortfolioImage.objects.filter(is_active=True).select_related("vendor").order_by("created_at")
+def recover_stuck_portfolio_media(
+    *, dry_run: bool = True, limit: int | None = None
+) -> dict[str, Any]:
+    queryset = (
+        PortfolioImage.objects.filter(is_active=True)
+        .select_related("vendor")
+        .order_by("created_at")
+    )
     if limit is not None:
         queryset = queryset[:limit]
 
@@ -83,9 +87,15 @@ def _recover_portfolio_image(image: PortfolioImage, *, dry_run: bool) -> dict[st
     return _mark_unrecoverable(image, dry_run=dry_run)
 
 
-def _queue_existing_remote_media(image: PortfolioImage, url: str, *, dry_run: bool) -> dict[str, Any]:
+def _queue_existing_remote_media(
+    image: PortfolioImage, url: str, *, dry_run: bool
+) -> dict[str, Any]:
     if dry_run:
-        return _item(image, HAS_CLOUDINARY_URL_NEEDS_PROCESSING, "Existing Cloudinary URL can be requeued.")
+        return _item(
+            image,
+            HAS_CLOUDINARY_URL_NEEDS_PROCESSING,
+            "Existing Cloudinary URL can be requeued.",
+        )
 
     updates = {
         "secure_url": image.secure_url or url,
@@ -116,7 +126,9 @@ def _restore_from_cloudinary_public_id(
         )
 
     try:
-        resource = CloudinaryAdapter().get_resource(public_id, resource_type=_resource_type(image))
+        resource = CloudinaryAdapter().get_resource(
+            public_id, resource_type=_resource_type(image)
+        )
     except Exception:
         logger.exception(
             "Portfolio media Cloudinary lookup failed.",
@@ -154,9 +166,15 @@ def _restore_from_cloudinary_public_id(
     )
 
 
-def _upload_existing_temp_file(image: PortfolioImage, *, dry_run: bool) -> dict[str, Any]:
+def _upload_existing_temp_file(
+    image: PortfolioImage, *, dry_run: bool
+) -> dict[str, Any]:
     if dry_run:
-        return _item(image, HAS_TEMP_FILE_CAN_UPLOAD, "Existing temp file can be uploaded to shared storage.")
+        return _item(
+            image,
+            HAS_TEMP_FILE_CAN_UPLOAD,
+            "Existing temp file can be uploaded to shared storage.",
+        )
 
     temp_upload_path = image.temp_upload_path
     try:
@@ -169,7 +187,9 @@ def _upload_existing_temp_file(image: PortfolioImage, *, dry_run: bool) -> dict[
                     resource_type="video",
                 )
             else:
-                result = CloudinaryAdapter().upload_image(upload_file, fallback_to_storage=False)
+                result = CloudinaryAdapter().upload_image(
+                    upload_file, fallback_to_storage=False
+                )
     except Exception:
         logger.exception(
             "Portfolio media temp-file recovery upload failed.",
@@ -225,7 +245,9 @@ def _mark_unrecoverable(image: PortfolioImage, *, dry_run: bool) -> dict[str, An
                 "updated_at",
             ]
         )
-    logger.warning("Portfolio media marked unrecoverable.", extra={"image_id": str(image.id)})
+    logger.warning(
+        "Portfolio media marked unrecoverable.", extra={"image_id": str(image.id)}
+    )
     return _item(
         image,
         MISSING_SOURCE_UNRECOVERABLE,
@@ -254,7 +276,9 @@ def _prepare_for_processing(image: PortfolioImage, updates: dict[str, Any]) -> N
                 "updated_at",
             ]
         )
-    logger.info("Portfolio media requeued for processing.", extra={"image_id": str(image.id)})
+    logger.info(
+        "Portfolio media requeued for processing.", extra={"image_id": str(image.id)}
+    )
 
 
 def _dispatch_processing(image: PortfolioImage) -> None:
@@ -311,7 +335,10 @@ def _temp_file_exists(path: str | None) -> bool:
     try:
         return default_storage.exists(path)
     except Exception:
-        logger.exception("Portfolio temp-file existence check failed.", extra={"temp_upload_path": path})
+        logger.exception(
+            "Portfolio temp-file existence check failed.",
+            extra={"temp_upload_path": path},
+        )
         return False
 
 
@@ -322,8 +349,11 @@ def _delete_temp_file(path: str | None, *, image_id: str) -> None:
     try:
         if default_storage.exists(path):
             default_storage.delete(path)
-    except Exception:
-        logger.warning("Failed to delete recovered portfolio temp file.", extra={"image_id": image_id})
+    except Exception:  # noqa: BLE001 - deliberate boundary catch
+        logger.warning(
+            "Failed to delete recovered portfolio temp file.",
+            extra={"image_id": image_id},
+        )
 
 
 def _clean(value: str | None) -> str | None:
