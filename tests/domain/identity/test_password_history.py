@@ -11,7 +11,10 @@ from domain.identity.credentials import (
 
 
 def _verifier(plain_password: PlainPassword, password_hash: PasswordHash) -> bool:
-    return password_hash.reveal_for_password_verification() == f"hash:{plain_password.value}"
+    return (
+        password_hash.reveal_for_password_verification()
+        == f"hash:{plain_password.value}"
+    )
 
 
 def test_password_history_rejects_recently_used_password():

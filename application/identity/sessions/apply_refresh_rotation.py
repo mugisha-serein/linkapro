@@ -1,15 +1,19 @@
 """Apply domain refresh-rotation decisions to persistence ports."""
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from application.identity.shared.dtos.token_claims import RefreshTokenClaims
 from application.identity.shared.ports import SessionRepository, TokenRevocationStore
-from domain.identity.sessions import RefreshRotationDecision, RefreshTokenSnapshot, SessionRevoked
+from domain.identity.sessions import (
+    RefreshRotationDecision,
+    RefreshTokenSnapshot,
+    SessionRevoked,
+)
 
 
 def remaining_ttl(claims: RefreshTokenClaims) -> int:
-    expires_at = datetime.fromtimestamp(int(claims.expires_at), tz=timezone.utc)
-    ttl = int((expires_at - datetime.now(timezone.utc)).total_seconds())
+    expires_at = datetime.fromtimestamp(int(claims.expires_at), tz=UTC)
+    ttl = int((expires_at - datetime.now(UTC)).total_seconds())
     return max(ttl, 1)
 
 
@@ -26,7 +30,9 @@ def apply_refresh_decision(
     if decision.revoke_family:
         blacklist.blacklist_family(token_snapshot.family.id)
     if decision.touch_session:
-        session_repository.touch_identity_session(token_snapshot.session_id, token_snapshot.family.id)
+        session_repository.touch_identity_session(
+            token_snapshot.session_id, token_snapshot.family.id
+        )
     if decision.revoke_session and decision.reason is not None:
         session_repository.revoke_identity_session(
             session_id=token_snapshot.session_id,

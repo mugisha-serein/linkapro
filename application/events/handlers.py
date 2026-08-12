@@ -1,41 +1,69 @@
 """Command and query handlers for events."""
-import uuid
-from datetime import datetime, date
-from typing import Optional, List
 
-from domain.events.entities import (
-    Event, Checklist, ChecklistItem, BudgetLine, GuestEntry, TimelineBlock,
-    ChecklistItemStatus
-)
-from domain.events.interfaces import (
-    IEventRepository, IChecklistRepository, IChecklistItemRepository,
-    IBudgetLineRepository, IGuestEntryRepository, ITimelineBlockRepository
-)
+import uuid
+from datetime import date
+
 from application.events.budget.command_handlers import BudgetCommandHandlers
 from application.events.budget.mappers import to_budget_dto
 from application.events.budget.query_handlers import BudgetQueryHandlers
 from application.events.checklists.command_handlers import ChecklistCommandHandlers
-from application.events.checklists.mappers import to_checklist_dto, to_checklist_item_dto
+from application.events.checklists.mappers import (
+    to_checklist_dto,
+    to_checklist_item_dto,
+)
 from application.events.checklists.query_handlers import ChecklistQueryHandlers
-from application.events.event.command_handlers import EventCommandHandlers as EventOnlyCommandHandlers
+from application.events.event.command_handlers import (
+    EventCommandHandlers as EventOnlyCommandHandlers,
+)
 from application.events.event.mappers import to_event_dto
-from application.events.event.query_handlers import EventQueryHandlers as EventOnlyQueryHandlers
+from application.events.event.query_handlers import (
+    EventQueryHandlers as EventOnlyQueryHandlers,
+)
 from application.events.guests.command_handlers import GuestCommandHandlers
 from application.events.guests.mappers import to_guest_dto
 from application.events.guests.query_handlers import GuestQueryHandlers
 from application.events.timeline.command_handlers import TimelineCommandHandlers
 from application.events.timeline.mappers import to_timeline_dto
 from application.events.timeline.query_handlers import TimelineQueryHandlers
+from domain.events.entities import (
+    BudgetLine,
+    Checklist,
+    ChecklistItem,
+    ChecklistItemStatus,
+    Event,
+    GuestEntry,
+    TimelineBlock,
+)
+from domain.events.interfaces import (
+    IBudgetLineRepository,
+    IChecklistItemRepository,
+    IChecklistRepository,
+    IEventRepository,
+    IGuestEntryRepository,
+    ITimelineBlockRepository,
+)
+
 from .commands import (
-    CreateEventCommand, UpdateEventCommand, DeleteEventCommand,
-    CreateChecklistCommand, AddChecklistItemCommand, UpdateChecklistItemCommand,
-    AddBudgetLineCommand, UpdateBudgetLineCommand,
-    AddGuestCommand, UpdateGuestCommand,
+    AddBudgetLineCommand,
+    AddChecklistItemCommand,
+    AddGuestCommand,
     AddTimelineBlockCommand,
+    CreateChecklistCommand,
+    CreateEventCommand,
+    DeleteEventCommand,
+    UpdateBudgetLineCommand,
+    UpdateChecklistItemCommand,
+    UpdateEventCommand,
+    UpdateGuestCommand,
 )
 from .dtos import (
-    EventDTO, ChecklistDTO, ChecklistItemDTO, BudgetLineDTO,
-    GuestEntryDTO, TimelineBlockDTO, DashboardSummaryDTO
+    BudgetLineDTO,
+    ChecklistDTO,
+    ChecklistItemDTO,
+    DashboardSummaryDTO,
+    EventDTO,
+    GuestEntryDTO,
+    TimelineBlockDTO,
 )
 
 
@@ -58,10 +86,14 @@ class EventCommandHandlers:
         self.timeline_repo = timeline_repo
         self.event_dispatcher = event_dispatcher
         self.event_handlers = EventOnlyCommandHandlers(event_repo, event_dispatcher)
-        self.checklist_handlers = ChecklistCommandHandlers(checklist_repo, checklist_item_repo, event_dispatcher)
+        self.checklist_handlers = ChecklistCommandHandlers(
+            checklist_repo, checklist_item_repo, event_dispatcher
+        )
         self.budget_handlers = BudgetCommandHandlers(budget_repo, event_dispatcher)
         self.guest_handlers = GuestCommandHandlers(guest_repo, event_dispatcher)
-        self.timeline_handlers = TimelineCommandHandlers(timeline_repo, event_dispatcher)
+        self.timeline_handlers = TimelineCommandHandlers(
+            timeline_repo, event_dispatcher
+        )
 
     def create_event(self, cmd: CreateEventCommand) -> EventDTO:
         return self.event_handlers.create_event(cmd)
@@ -78,7 +110,9 @@ class EventCommandHandlers:
     def add_checklist_item(self, cmd: AddChecklistItemCommand) -> ChecklistItemDTO:
         return self.checklist_handlers.add_checklist_item(cmd)
 
-    def update_checklist_item(self, cmd: UpdateChecklistItemCommand) -> ChecklistItemDTO:
+    def update_checklist_item(
+        self, cmd: UpdateChecklistItemCommand
+    ) -> ChecklistItemDTO:
         return self.checklist_handlers.update_checklist_item(cmd)
 
     def add_budget_line(self, cmd: AddBudgetLineCommand) -> BudgetLineDTO:
@@ -98,8 +132,12 @@ class EventCommandHandlers:
 
     # DTO converters
     @staticmethod
-    def _to_event_dto(e: Event, vendors_count: int = 0, progress_percent: float = 0.0) -> EventDTO:
-        return to_event_dto(e, vendors_count=vendors_count, progress_percent=progress_percent)
+    def _to_event_dto(
+        e: Event, vendors_count: int = 0, progress_percent: float = 0.0
+    ) -> EventDTO:
+        return to_event_dto(
+            e, vendors_count=vendors_count, progress_percent=progress_percent
+        )
 
     @staticmethod
     def _to_checklist_dto(c: Checklist) -> ChecklistDTO:
@@ -120,10 +158,11 @@ class EventCommandHandlers:
     @staticmethod
     def _to_timeline_dto(t: TimelineBlock) -> TimelineBlockDTO:
         return to_timeline_dto(t)
-    
+
+
 class EventQueryHandlers:
     """Read-only queries for events."""
-    
+
     def __init__(
         self,
         event_repo: IEventRepository,
@@ -140,18 +179,20 @@ class EventQueryHandlers:
         self.guest_repo = guest_repo
         self.timeline_repo = timeline_repo
         self.event_query_handlers = EventOnlyQueryHandlers(event_repo)
-        self.checklist_query_handlers = ChecklistQueryHandlers(checklist_repo, checklist_item_repo)
+        self.checklist_query_handlers = ChecklistQueryHandlers(
+            checklist_repo, checklist_item_repo
+        )
         self.budget_query_handlers = BudgetQueryHandlers(budget_repo)
         self.guest_query_handlers = GuestQueryHandlers(guest_repo)
         self.timeline_query_handlers = TimelineQueryHandlers(timeline_repo)
 
-    def get_event(self, event_id: uuid.UUID) -> Optional[EventDTO]:
+    def get_event(self, event_id: uuid.UUID) -> EventDTO | None:
         event = self.event_query_handlers.get_event(event_id)
         if not event:
             return None
         return self._enrich_event(event)
 
-    def list_events_by_planner(self, planner_id: uuid.UUID) -> List[EventDTO]:
+    def list_events_by_planner(self, planner_id: uuid.UUID) -> list[EventDTO]:
         events = self.event_query_handlers.list_events_by_planner(planner_id)
         return [self._enrich_event(e) for e in events]
 
@@ -163,64 +204,72 @@ class EventQueryHandlers:
         for cl in checklists:
             items = self.checklist_item_repo.list_by_checklist(cl.id)
             total_items += len(items)
-            completed_items += len([i for i in items if i.status == ChecklistItemStatus.COMPLETED])
-        
+            completed_items += len(
+                [i for i in items if i.status == ChecklistItemStatus.COMPLETED]
+            )
+
         progress = (completed_items / total_items * 100) if total_items > 0 else 0.0
-        
+
         return EventCommandHandlers._to_event_dto(
-            e, 
-            vendors_count=0, # Placeholder
-            progress_percent=round(progress, 1)
+            e,
+            vendors_count=0,  # Placeholder
+            progress_percent=round(progress, 1),
         )
 
-    def get_checklist(self, checklist_id: uuid.UUID) -> Optional[ChecklistDTO]:
+    def get_checklist(self, checklist_id: uuid.UUID) -> ChecklistDTO | None:
         return self.checklist_query_handlers.get_checklist(checklist_id)
 
-    def list_checklists_by_event(self, event_id: uuid.UUID) -> List[ChecklistDTO]:
+    def list_checklists_by_event(self, event_id: uuid.UUID) -> list[ChecklistDTO]:
         return self.checklist_query_handlers.list_checklists_by_event(event_id)
 
-    def list_checklist_items(self, checklist_id: uuid.UUID) -> List[ChecklistItemDTO]:
+    def list_checklist_items(self, checklist_id: uuid.UUID) -> list[ChecklistItemDTO]:
         return self.checklist_query_handlers.list_checklist_items(checklist_id)
 
-    def list_budget_lines(self, event_id: uuid.UUID) -> List[BudgetLineDTO]:
+    def list_budget_lines(self, event_id: uuid.UUID) -> list[BudgetLineDTO]:
         return self.budget_query_handlers.list_budget_lines(event_id)
 
-    def list_guests(self, event_id: uuid.UUID) -> List[GuestEntryDTO]:
+    def list_guests(self, event_id: uuid.UUID) -> list[GuestEntryDTO]:
         return self.guest_query_handlers.list_guests(event_id)
 
-    def list_timeline_blocks(self, event_id: uuid.UUID) -> List[TimelineBlockDTO]:
+    def list_timeline_blocks(self, event_id: uuid.UUID) -> list[TimelineBlockDTO]:
         return self.timeline_query_handlers.list_timeline_blocks(event_id)
 
     def get_dashboard_summary(self, planner_id: uuid.UUID) -> DashboardSummaryDTO:
         events = self.list_events_by_planner(planner_id)
         active_events_count = len(events)
-        
+
         open_tasks = []
         total_estimated = 0.0
         total_actual = 0.0
-        
+
         for event in events:
             # Tasks
             checklists = self.list_checklists_by_event(event.id)
             for cl in checklists:
                 items = self.list_checklist_items(cl.id)
                 open_tasks.extend([i for i in items if i.status != "completed"])
-            
+
             # Budget
             lines = self.list_budget_lines(event.id)
             for line in lines:
                 total_estimated += float(line.estimated_cost)
-                total_actual += float(line.actual_cost) if line.actual_cost is not None else 0.0
-        
-        budget_usage = (total_actual / total_estimated * 100) if total_estimated > 0 else 0.0
-        
+                total_actual += (
+                    float(line.actual_cost) if line.actual_cost is not None else 0.0
+                )
+
+        budget_usage = (
+            (total_actual / total_estimated * 100) if total_estimated > 0 else 0.0
+        )
+
         # Sort events by date
         sorted_events = sorted(events, key=lambda x: x.event_date)
         upcoming = sorted_events[:3]
-        
+
         # Sort tasks by due date (if any) or just take first 5
-        recent_tasks = sorted(open_tasks, key=lambda x: x.due_date if x.due_date else date.max)[:5]
-        
+        recent_tasks = sorted(
+            open_tasks, key=lambda x: x.due_date if x.due_date else date.max
+        )[:5]
+
         return DashboardSummaryDTO(
             active_events_count=active_events_count,
             open_tasks_count=len(open_tasks),

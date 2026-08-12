@@ -11,7 +11,6 @@ from infrastructure.identity.django_mfa_recovery_codes import (
     SecureRecoveryCodeGenerator,
 )
 
-
 pytestmark = pytest.mark.django_db
 
 

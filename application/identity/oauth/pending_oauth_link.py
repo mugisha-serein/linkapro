@@ -9,12 +9,11 @@ grant; the account owner later proves the password and the link completes.
 
 from __future__ import annotations
 
+import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-import secrets
 
 from application.identity.oauth.google_login_command import GoogleLoginCommand
-
 
 PENDING_OAUTH_LINK_TTL_SECONDS = 600
 

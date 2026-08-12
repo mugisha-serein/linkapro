@@ -1,4 +1,5 @@
 """MFA-domain errors."""
+
 from domain.identity.shared import DomainError
 
 

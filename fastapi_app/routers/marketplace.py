@@ -6,8 +6,11 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from application.marketplace.search_service import MarketplaceSearchCriteria, MarketplaceSearchService
 from application.marketplace.queries import GetVendorListingQuery, GetVendorReviewsQuery
+from application.marketplace.search_service import (
+    MarketplaceSearchCriteria,
+    MarketplaceSearchService,
+)
 from fastapi_app.database import get_session
 from fastapi_app.dependencies import (
     get_marketplace_client_identifier,
@@ -16,9 +19,7 @@ from fastapi_app.dependencies import (
     get_query_handlers,
 )
 from fastapi_app.marketplace.models import VendorListingModel
-from fastapi_app.schemas import (
-    SearchResponse, VendorListingResponse, ReviewResponse
-)
+from fastapi_app.schemas import ReviewResponse, SearchResponse, VendorListingResponse
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -26,7 +27,9 @@ logger = logging.getLogger(__name__)
 
 @router.get("/health")
 async def marketplace_health(session: AsyncSession = Depends(get_session)):
-    listings_count_result = await session.execute(select(func.count()).select_from(VendorListingModel))
+    listings_count_result = await session.execute(
+        select(func.count()).select_from(VendorListingModel)
+    )
     approved_count_result = await session.execute(
         select(func.count())
         .select_from(VendorListingModel)
@@ -37,6 +40,7 @@ async def marketplace_health(session: AsyncSession = Depends(get_session)):
         "listings_count": int(listings_count_result.scalar_one()),
         "approved_listings_count": int(approved_count_result.scalar_one()),
     }
+
 
 @router.get("/search", response_model=SearchResponse)
 async def search_vendors(
@@ -73,10 +77,11 @@ async def search_vendors(
         )
         raise
 
+
 @router.get("/vendors/{vendor_id}", response_model=VendorListingResponse)
 async def get_vendor(
     vendor_id: str,
-    handlers = Depends(get_query_handlers),
+    handlers=Depends(get_query_handlers),
 ):
     query = GetVendorListingQuery(vendor_id=vendor_id)
     listing = await handlers.get_vendor_listing(query)
@@ -84,14 +89,17 @@ async def get_vendor(
         raise HTTPException(status_code=404, detail="Vendor not found")
     return VendorListingResponse.from_dto(listing)
 
+
 @router.get("/vendors/{vendor_id}/reviews", response_model=list[ReviewResponse])
 async def get_vendor_reviews(
     vendor_id: str,
     page: int = Query(1, ge=1),
     page_size: int = Query(10, ge=1, le=50),
-    handlers = Depends(get_query_handlers),
+    handlers=Depends(get_query_handlers),
 ):
-    listing = await handlers.get_vendor_listing(GetVendorListingQuery(vendor_id=vendor_id))
+    listing = await handlers.get_vendor_listing(
+        GetVendorListingQuery(vendor_id=vendor_id)
+    )
     if not listing:
         raise HTTPException(status_code=404, detail="Vendor not found")
     query = GetVendorReviewsQuery(vendor_id=vendor_id, page=page, page_size=page_size)

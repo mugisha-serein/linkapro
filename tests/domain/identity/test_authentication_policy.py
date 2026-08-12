@@ -3,16 +3,22 @@ from datetime import timedelta
 
 import pytest
 
-from domain.identity.account import AccountStatus, AccountSuspended, AccountTemporarilyLocked, User, UserRole
+from domain.identity.account import (
+    AccountStatus,
+    AccountSuspended,
+    AccountTemporarilyLocked,
+    User,
+    UserRole,
+)
 from domain.identity.authentication import (
-    AccountEmailUnverified,
-    AccountLockoutPolicy,
-    AuthenticationNotAllowed,
-    FailedAttemptCounter,
     REASON_EMAIL_UNVERIFIED,
     REASON_INACTIVE,
     REASON_LOCKED,
     REASON_SUSPENDED,
+    AccountEmailUnverified,
+    AccountLockoutPolicy,
+    AuthenticationNotAllowed,
+    FailedAttemptCounter,
     ensure_authentication_allowed,
     evaluate_authentication_eligibility,
 )
@@ -45,7 +51,9 @@ def _user(*, status: AccountStatus, two_factor_enabled: bool = False) -> User:
         (AccountStatus.LOCKED_PENDING_VERIFICATION, REASON_LOCKED),
     ],
 )
-def test_ineligible_account_statuses_cannot_authenticate_with_specific_reason(status, reason):
+def test_ineligible_account_statuses_cannot_authenticate_with_specific_reason(
+    status, reason
+):
     decision = evaluate_authentication_eligibility(_user(status=status))
 
     assert decision.allowed is False
@@ -75,11 +83,15 @@ def test_authentication_policy_raises_specific_domain_errors():
     with pytest.raises(AccountSuspended):
         ensure_authentication_allowed(_user(status=AccountStatus.SUSPENDED))
     with pytest.raises(AccountSuspended):
-        ensure_authentication_allowed(_user(status=AccountStatus.SUSPENDED_PENDING_VERIFICATION))
+        ensure_authentication_allowed(
+            _user(status=AccountStatus.SUSPENDED_PENDING_VERIFICATION)
+        )
     with pytest.raises(AccountTemporarilyLocked):
         ensure_authentication_allowed(_user(status=AccountStatus.LOCKED))
     with pytest.raises(AccountTemporarilyLocked):
-        ensure_authentication_allowed(_user(status=AccountStatus.LOCKED_PENDING_VERIFICATION))
+        ensure_authentication_allowed(
+            _user(status=AccountStatus.LOCKED_PENDING_VERIFICATION)
+        )
     with pytest.raises(AccountEmailUnverified):
         ensure_authentication_allowed(_user(status=AccountStatus.PENDING_VERIFICATION))
     with pytest.raises(AuthenticationNotAllowed):
@@ -111,7 +123,9 @@ def test_account_lockout_policy_ignores_failures_outside_observation_window():
         lock_duration=timedelta(minutes=10),
     )
 
-    counter = policy.record_failure(FailedAttemptCounter(), now=now - timedelta(minutes=20))
+    counter = policy.record_failure(
+        FailedAttemptCounter(), now=now - timedelta(minutes=20)
+    )
     counter = policy.record_failure(counter, now=now)
     decision = policy.evaluate(counter, now=now)
 

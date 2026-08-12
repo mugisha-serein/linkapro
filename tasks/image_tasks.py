@@ -5,9 +5,9 @@ from celery import shared_task
 from django.core.files.storage import default_storage
 from django.db import transaction
 
-from interface.vendors.models import PortfolioImage
 from infrastructure.adapters.cloudinary_adapter import CloudinaryAdapter
 from infrastructure.adapters.media_quality_analyzer import MediaQualityAnalyzer
+from interface.vendors.models import PortfolioImage
 
 logger = logging.getLogger(__name__)
 
@@ -37,7 +37,11 @@ def process_vendor_portfolio_media_task(self, image_id: str):
             extra={"image_id": str(image.id), "vendor_id": str(image.vendor_id)},
         )
         return {"status": "failed", "image_id": str(image.id)}
-    if not file_url and image.temp_upload_path and not default_storage.exists(image.temp_upload_path):
+    if (
+        not file_url
+        and image.temp_upload_path
+        and not default_storage.exists(image.temp_upload_path)
+    ):
         _mark_failed(image, "Uploaded media is no longer available.")
         logger.warning(
             "Portfolio media temp file missing.",
@@ -53,7 +57,14 @@ def process_vendor_portfolio_media_task(self, image_id: str):
         image.upload_status = PortfolioImage.UploadStatus.PROCESSING
         image.upload_error = None
         image.failure_reason = None
-        image.save(update_fields=["upload_status", "upload_error", "failure_reason", "updated_at"])
+        image.save(
+            update_fields=[
+                "upload_status",
+                "upload_error",
+                "failure_reason",
+                "updated_at",
+            ]
+        )
 
     storage_path = None if file_url else image.temp_upload_path
     quality_result = MediaQualityAnalyzer().analyze(
@@ -79,7 +90,9 @@ def process_vendor_portfolio_media_task(self, image_id: str):
         try:
             with default_storage.open(image.temp_upload_path, "rb") as upload_file:
                 if image.media_type == PortfolioImage.MediaType.IMAGE:
-                    result = CloudinaryAdapter().upload_image(upload_file, fallback_to_storage=False)
+                    result = CloudinaryAdapter().upload_image(
+                        upload_file, fallback_to_storage=False
+                    )
                 else:
                     result = CloudinaryAdapter().upload_file(
                         upload_file,
@@ -90,7 +103,10 @@ def process_vendor_portfolio_media_task(self, image_id: str):
         except Exception as exc:
             safe_error = "Portfolio media upload failed. Please try again."
             _mark_failed(image, safe_error)
-            logger.exception("Vendor portfolio media upload failed.", extra={"image_id": str(image.id)})
+            logger.exception(
+                "Vendor portfolio media upload failed.",
+                extra={"image_id": str(image.id)},
+            )
             if self.request.retries < self.max_retries:
                 raise self.retry(exc=exc)
             return {"status": "failed", "image_id": str(image.id)}
@@ -99,7 +115,9 @@ def process_vendor_portfolio_media_task(self, image_id: str):
     image.public_id = result.get("public_id") or image.public_id
     image.secure_url = result.get("secure_url") or image.secure_url
     image.cloudinary_public_id = result.get("public_id") or image.cloudinary_public_id
-    image.cloudinary_secure_url = result.get("secure_url") or image.cloudinary_secure_url
+    image.cloudinary_secure_url = (
+        result.get("secure_url") or image.cloudinary_secure_url
+    )
     image.upload_status = PortfolioImage.UploadStatus.UPLOADED
     image.visibility_status = (
         PortfolioImage.VisibilityStatus.WAITING_APPROVAL
@@ -135,8 +153,11 @@ def process_vendor_portfolio_media_task(self, image_id: str):
     try:
         if temp_upload_path and default_storage.exists(temp_upload_path):
             default_storage.delete(temp_upload_path)
-    except Exception:
-        logger.warning("Failed to delete temporary portfolio upload.", extra={"image_id": str(image.id)})
+    except Exception:  # noqa: BLE001 - deliberate boundary catch
+        logger.warning(
+            "Failed to delete temporary portfolio upload.",
+            extra={"image_id": str(image.id)},
+        )
 
     return {"status": "completed", "image_id": str(image.id)}
 
@@ -148,7 +169,9 @@ def upload_vendor_portfolio_image_task(self, image_id: str):
 
 @shared_task
 def upload_portfolio_image_task(image_file, vendor_id):
-    raise RuntimeError("Direct file-object portfolio uploads are disabled. Use process_vendor_portfolio_media_task.")
+    raise RuntimeError(
+        "Direct file-object portfolio uploads are disabled. Use process_vendor_portfolio_media_task."
+    )
 
 
 def _mark_failed(image: PortfolioImage, message: str) -> None:
@@ -157,7 +180,16 @@ def _mark_failed(image: PortfolioImage, message: str) -> None:
     image.failure_reason = message
     image.local_preview_url = None
     image.visibility_status = PortfolioImage.VisibilityStatus.PRIVATE
-    image.save(update_fields=["upload_status", "upload_error", "failure_reason", "local_preview_url", "visibility_status", "updated_at"])
+    image.save(
+        update_fields=[
+            "upload_status",
+            "upload_error",
+            "failure_reason",
+            "local_preview_url",
+            "visibility_status",
+            "updated_at",
+        ]
+    )
 
 
 def _quality_status_for_result(status: str) -> str:

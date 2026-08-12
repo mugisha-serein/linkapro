@@ -1,14 +1,15 @@
 import os
+from collections.abc import AsyncGenerator
 from pathlib import Path
-from typing import AsyncGenerator
 
 from dotenv import load_dotenv
 from sqlalchemy.ext.asyncio import (
     AsyncSession,
-    create_async_engine,
     async_sessionmaker,
+    create_async_engine,
 )
 from sqlalchemy.orm import declarative_base
+
 from fastapi_app.config import get_database_engine_options, normalize_database_url
 
 BASE_DIR = Path(__file__).resolve().parents[1]

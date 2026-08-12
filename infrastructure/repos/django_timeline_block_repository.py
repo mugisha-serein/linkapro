@@ -1,21 +1,22 @@
 import uuid
-from typing import Optional, List
+
 from django.core.exceptions import ObjectDoesNotExist
 
 from domain.events.entities import TimelineBlock as DomainBlock
 from domain.events.interfaces import ITimelineBlockRepository
-from interface.events.models import TimelineBlock as DjangoBlock, Event as DjangoEvent
+from interface.events.models import Event as DjangoEvent
+from interface.events.models import TimelineBlock as DjangoBlock
 
 
 class DjangoTimelineBlockRepository(ITimelineBlockRepository):
-    def get_by_id(self, block_id: uuid.UUID) -> Optional[DomainBlock]:
+    def get_by_id(self, block_id: uuid.UUID) -> DomainBlock | None:
         try:
             obj = DjangoBlock.objects.select_related("event").get(id=block_id)
             return self._to_domain(obj)
         except ObjectDoesNotExist:
             return None
 
-    def list_by_event(self, event_id: uuid.UUID) -> List[DomainBlock]:
+    def list_by_event(self, event_id: uuid.UUID) -> list[DomainBlock]:
         objs = DjangoBlock.objects.filter(event_id=event_id).order_by("order")
         return [self._to_domain(o) for o in objs]
 

@@ -1,21 +1,41 @@
 from __future__ import annotations
 
-from application.vendors.shared.handlers import VendorCommandHandlers
-from application.vendors.shared.query_handlers import VendorQueryHandlers
 from application.vendors.inquiries.ports import InquiryAbuseProtectionPort
 from application.vendors.portfolio.ports import PortfolioImageCreationPort
-from application.vendors.shared.ports import VendorAggregateUnitOfWork, VendorAuthorizationPort
-from infrastructure.adapters.django_vendor_idempotency import DjangoVendorIdempotencyAdapter
+from application.vendors.shared.handlers import VendorCommandHandlers
+from application.vendors.shared.ports import (
+    VendorAggregateUnitOfWork,
+    VendorAuthorizationPort,
+)
+from application.vendors.shared.query_handlers import VendorQueryHandlers
+from infrastructure.adapters.django_vendor_idempotency import (
+    DjangoVendorIdempotencyAdapter,
+)
 from infrastructure.repos.inquiries.django_repository import DjangoInquiryRepository
-from infrastructure.repos.packages.django_repository import DjangoServicePackageRepository
-from infrastructure.repos.portfolio.django_creation import DjangoPortfolioImageCreationPort
-from infrastructure.repos.portfolio.django_reorder_uow import DjangoPortfolioReorderUnitOfWork
-from infrastructure.repos.portfolio.django_repository import DjangoPortfolioImageRepository
-from infrastructure.repos.profile.django_aggregate_uow import DjangoVendorAggregateUnitOfWork
-from infrastructure.repos.profile.django_read_repository import DjangoVendorReadRepository
+from infrastructure.repos.packages.django_repository import (
+    DjangoServicePackageRepository,
+)
+from infrastructure.repos.portfolio.django_creation import (
+    DjangoPortfolioImageCreationPort,
+)
+from infrastructure.repos.portfolio.django_reorder_uow import (
+    DjangoPortfolioReorderUnitOfWork,
+)
+from infrastructure.repos.portfolio.django_repository import (
+    DjangoPortfolioImageRepository,
+)
+from infrastructure.repos.profile.django_aggregate_uow import (
+    DjangoVendorAggregateUnitOfWork,
+)
+from infrastructure.repos.profile.django_read_repository import (
+    DjangoVendorReadRepository,
+)
 from infrastructure.repos.profile.django_repository import DjangoVendorProfileRepository
 
-from .adapters import DjangoInquiryAbuseProtectionAdapter, DjangoVendorAuthorizationAdapter
+from .adapters import (
+    DjangoInquiryAbuseProtectionAdapter,
+    DjangoVendorAuthorizationAdapter,
+)
 
 
 def get_command_handlers(

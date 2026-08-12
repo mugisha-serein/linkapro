@@ -5,7 +5,6 @@ from rest_framework.test import APIClient
 from interface.identity.models import User
 from interface.vendors.models import ServicePackage, VendorProfile
 
-
 pytestmark = pytest.mark.django_db
 
 

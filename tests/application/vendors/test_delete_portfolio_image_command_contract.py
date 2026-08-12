@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import MISSING, fields
 import inspect
 import uuid
+from dataclasses import MISSING, fields
 
 import pytest
 

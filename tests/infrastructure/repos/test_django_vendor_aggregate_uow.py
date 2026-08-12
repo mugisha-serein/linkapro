@@ -6,12 +6,15 @@ import pytest
 
 from application.vendors.errors import VendorApplicationConfigurationError
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile
+from infrastructure.adapters.django_vendor_event_outbox import (
+    DjangoVendorEventOutboxDispatcher,
+)
+from infrastructure.repos.profile.django_aggregate_uow import (
+    DjangoVendorAggregateUnitOfWork,
+)
 from interface.identity.models import User
 from interface.vendors.models import VendorDomainEventOutbox
 from interface.vendors.models import VendorProfile as DjangoVendorProfile
-from infrastructure.adapters.django_vendor_event_outbox import DjangoVendorEventOutboxDispatcher
-from infrastructure.repos.profile.django_aggregate_uow import DjangoVendorAggregateUnitOfWork
-
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -32,7 +35,9 @@ def _profile_with_events(user_id: uuid.UUID, count: int = 1) -> VendorProfile:
 
 
 def test_add_persists_aggregate_and_pending_events_atomically():
-    user = User.objects.create_user(email="vendor-uow@example.com", password="Password1!", role="vendor")
+    user = User.objects.create_user(
+        email="vendor-uow@example.com", password="Password1!", role="vendor"
+    )
     profile = _profile_with_events(user.id)
     expected_event = profile._events[0]
 
@@ -51,7 +56,9 @@ def test_outbox_failure_rolls_back_aggregate_and_keeps_pending_events():
         def dispatch(self, event) -> None:
             raise RuntimeError("outbox unavailable")
 
-    user = User.objects.create_user(email="vendor-uow-fail@example.com", password="Password1!", role="vendor")
+    user = User.objects.create_user(
+        email="vendor-uow-fail@example.com", password="Password1!", role="vendor"
+    )
     profile = _profile_with_events(user.id)
     expected_event_id = profile._events[0].event_id
     uow = DjangoVendorAggregateUnitOfWork(event_outbox=FailingOutbox())
@@ -61,7 +68,9 @@ def test_outbox_failure_rolls_back_aggregate_and_keeps_pending_events():
 
     assert not DjangoVendorProfile.objects.filter(id=profile.id).exists()
     assert [event.event_id for event in profile._events] == [expected_event_id]
-    assert not VendorDomainEventOutbox.objects.filter(event_id=expected_event_id).exists()
+    assert not VendorDomainEventOutbox.objects.filter(
+        event_id=expected_event_id
+    ).exists()
 
 
 def test_aggregate_persistence_failure_creates_no_outbox_rows():
@@ -69,7 +78,9 @@ def test_aggregate_persistence_failure_creates_no_outbox_rows():
         def add(self, aggregate):
             raise RuntimeError("aggregate persistence failed")
 
-    user = User.objects.create_user(email="vendor-uow-persist@example.com", password="Password1!", role="vendor")
+    user = User.objects.create_user(
+        email="vendor-uow-persist@example.com", password="Password1!", role="vendor"
+    )
     profile = _profile_with_events(user.id)
     event_id = profile._events[0].event_id
     uow = DjangoVendorAggregateUnitOfWork(vendor_repo=FailingRepository())
@@ -93,11 +104,15 @@ def test_pending_events_are_persisted_in_aggregate_order():
         def dispatch(self, event) -> None:
             self.event_ids.append(event.event_id)
 
-    user = User.objects.create_user(email="vendor-uow-order@example.com", password="Password1!", role="vendor")
+    user = User.objects.create_user(
+        email="vendor-uow-order@example.com", password="Password1!", role="vendor"
+    )
     profile = _profile_with_events(user.id, count=3)
     expected = [event.event_id for event in profile._events]
     outbox = RecordingOutbox()
-    uow = DjangoVendorAggregateUnitOfWork(vendor_repo=IdentityRepository(), event_outbox=outbox)
+    uow = DjangoVendorAggregateUnitOfWork(
+        vendor_repo=IdentityRepository(), event_outbox=outbox
+    )
 
     saved = uow.add_with_pending_events(profile)
 
@@ -107,12 +122,16 @@ def test_pending_events_are_persisted_in_aggregate_order():
 
 
 def test_event_id_retry_is_idempotent(monkeypatch):
-    user = User.objects.create_user(email="vendor-uow-retry@example.com", password="Password1!", role="vendor")
+    user = User.objects.create_user(
+        email="vendor-uow-retry@example.com", password="Password1!", role="vendor"
+    )
     profile = _profile_with_events(user.id)
     event = profile._events[0]
     dispatcher = DjangoVendorEventOutboxDispatcher()
     scheduled: list[uuid.UUID] = []
-    monkeypatch.setattr(dispatcher, "_schedule", lambda event_id: scheduled.append(event_id))
+    monkeypatch.setattr(
+        dispatcher, "_schedule", lambda event_id: scheduled.append(event_id)
+    )
 
     dispatcher.dispatch(event)
     dispatcher.dispatch(event)
@@ -122,5 +141,7 @@ def test_event_id_retry_is_idempotent(monkeypatch):
 
 
 def test_unsupported_aggregate_fails_with_configuration_error():
-    with pytest.raises(VendorApplicationConfigurationError, match="Unsupported vendor aggregate type"):
+    with pytest.raises(
+        VendorApplicationConfigurationError, match="Unsupported vendor aggregate type"
+    ):
         DjangoVendorAggregateUnitOfWork().add_with_pending_events(object())

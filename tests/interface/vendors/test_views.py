@@ -1,24 +1,33 @@
-import uuid
 import importlib
+import uuid
 from datetime import timedelta
 from io import BytesIO, StringIO
 
 import pytest
 from django.apps import apps
 from django.core.files.base import ContentFile
-from django.core.management import call_command
 from django.core.files.storage import default_storage
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from interface.identity.models import User
 from interface.governance.models import MarketplaceProjectionOutbox
-from interface.vendors.models import Inquiry, PortfolioImage, ServicePackage, VerificationDocument, VendorProfile as DjangoProfile
+from interface.identity.models import User
+from interface.vendors.models import (
+    Inquiry,
+    PortfolioImage,
+    ServicePackage,
+    VerificationDocument,
+)
+from interface.vendors.models import VendorProfile as DjangoProfile
 from tasks.document_tasks import process_vendor_verification_document_task
-from tasks.image_tasks import process_vendor_portfolio_media_task, upload_vendor_portfolio_image_task
+from tasks.image_tasks import (
+    process_vendor_portfolio_media_task,
+    upload_vendor_portfolio_image_task,
+)
 
 pytestmark = pytest.mark.django_db
 clear_private_portfolio_preview_urls = importlib.import_module(
@@ -44,7 +53,10 @@ class TestVendorProfileViews:
         response = self.client.get(url)
         assert response.status_code == 404
         assert response.data["onboarding"]["profile_status"] == "missing"
-        assert response.data["action"] == {"method": "POST", "path": "/api/django/vendors/profile/"}
+        assert response.data["action"] == {
+            "method": "POST",
+            "path": "/api/django/vendors/profile/",
+        }
 
     def test_get_profile_status_returns_missing_contract_when_none(self):
         response = self.client.get(reverse("vendor-profile-status"))
@@ -52,7 +64,10 @@ class TestVendorProfileViews:
         assert response.status_code == 200
         assert response.data["profile"] is None
         assert response.data["onboarding"]["profile_status"] == "missing"
-        assert response.data["onboarding"]["action"] == {"method": "POST", "path": "/api/django/vendors/profile/"}
+        assert response.data["onboarding"]["action"] == {
+            "method": "POST",
+            "path": "/api/django/vendors/profile/",
+        }
 
     def test_create_profile_success(self):
         url = reverse("vendor-profile")
@@ -285,7 +300,12 @@ class TestVendorProfileViews:
             contact_phone="123",
             status="pending_review",
         )
-        Inquiry.objects.create(vendor=profile, client_name="Client", client_email="client@example.com", message="Need help")
+        Inquiry.objects.create(
+            vendor=profile,
+            client_name="Client",
+            client_email="client@example.com",
+            message="Need help",
+        )
 
         response = self.client.get(reverse("vendor-activity"))
 
@@ -334,7 +354,9 @@ class TestVendorProfileViews:
         assert response.status_code == 400
         assert response.data["success"] is False
         assert response.data["code"] == "vendor_activity_limit_invalid"
-        assert response.data["field_errors"] == {"limit": ["Enter an integer from 1 to 100."]}
+        assert response.data["field_errors"] == {
+            "limit": ["Enter an integer from 1 to 100."]
+        }
 
     def test_rejected_vendor_cannot_access_dashboard_summary_until_resubmitted(self):
         DjangoProfile.objects.create(
@@ -466,68 +488,108 @@ class TestVendorBrandingMediaViews:
     def test_vendor_profile_response_includes_branding_media_urls(self):
         self.profile.profile_image_url = "https://cdn.example.com/profile.jpg"
         self.profile.cover_image_url = "https://cdn.example.com/cover.jpg"
-        self.profile.save(update_fields=["profile_image_url", "cover_image_url", "updated_at"])
+        self.profile.save(
+            update_fields=["profile_image_url", "cover_image_url", "updated_at"]
+        )
 
         response = self.client.get(reverse("vendor-profile"))
 
         assert response.status_code == 200
-        assert response.data["profile_image_url"] == "https://cdn.example.com/profile.jpg"
+        assert (
+            response.data["profile_image_url"] == "https://cdn.example.com/profile.jpg"
+        )
         assert response.data["cover_image_url"] == "https://cdn.example.com/cover.jpg"
 
     def test_profile_image_upload_saves_branding_fields(self):
-        image = SimpleUploadedFile("logo.jpg", valid_image_bytes(size=(300, 300)), content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "logo.jpg", valid_image_bytes(size=(300, 300)), content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("vendor-profile-image"), {"image": image}, format="multipart")
+        response = self.client.post(
+            reverse("vendor-profile-image"), {"image": image}, format="multipart"
+        )
 
         assert response.status_code == 200
         self.profile.refresh_from_db()
         assert self.profile.profile_image_public_id == "vendor_profile_images/uploaded"
-        assert self.profile.profile_image_url == "https://res.cloudinary.com/demo/vendor_profile_images/uploaded.jpg"
+        assert (
+            self.profile.profile_image_url
+            == "https://res.cloudinary.com/demo/vendor_profile_images/uploaded.jpg"
+        )
         assert response.data["profile_image_url"] == self.profile.profile_image_url
 
-    def test_cover_image_upload_saves_branding_fields_and_enqueues_projection(self, django_capture_on_commit_callbacks):
-        image = SimpleUploadedFile("cover.jpg", valid_image_bytes(size=(1200, 500)), content_type="image/jpeg")
+    def test_cover_image_upload_saves_branding_fields_and_enqueues_projection(
+        self, django_capture_on_commit_callbacks
+    ):
+        image = SimpleUploadedFile(
+            "cover.jpg", valid_image_bytes(size=(1200, 500)), content_type="image/jpeg"
+        )
 
         with django_capture_on_commit_callbacks(execute=True):
-            response = self.client.post(reverse("vendor-cover-image"), {"image": image}, format="multipart")
+            response = self.client.post(
+                reverse("vendor-cover-image"), {"image": image}, format="multipart"
+            )
 
         assert response.status_code == 200
         self.profile.refresh_from_db()
         assert self.profile.cover_image_public_id == "vendor_cover_images/uploaded"
-        assert self.profile.cover_image_url == "https://res.cloudinary.com/demo/vendor_cover_images/uploaded.jpg"
+        assert (
+            self.profile.cover_image_url
+            == "https://res.cloudinary.com/demo/vendor_cover_images/uploaded.jpg"
+        )
         assert response.data["cover_image_url"] == self.profile.cover_image_url
-        assert MarketplaceProjectionOutbox.objects.filter(vendor_id=self.profile.id).count() == 1
+        assert (
+            MarketplaceProjectionOutbox.objects.filter(
+                vendor_id=self.profile.id
+            ).count()
+            == 1
+        )
 
     def test_profile_image_rejects_invalid_file_type(self):
         image = SimpleUploadedFile("logo.txt", b"not-image", content_type="text/plain")
 
-        response = self.client.post(reverse("vendor-profile-image"), {"image": image}, format="multipart")
+        response = self.client.post(
+            reverse("vendor-profile-image"), {"image": image}, format="multipart"
+        )
 
         assert response.status_code == 400
         assert response.data["code"] == "vendor_profile_image_invalid"
         assert "Only JPEG" in response.data["field_errors"]["image"][0]
 
     def test_cover_image_rejects_too_small_image(self):
-        image = SimpleUploadedFile("cover.jpg", valid_image_bytes(size=(800, 400)), content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "cover.jpg", valid_image_bytes(size=(800, 400)), content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("vendor-cover-image"), {"image": image}, format="multipart")
+        response = self.client.post(
+            reverse("vendor-cover-image"), {"image": image}, format="multipart"
+        )
 
         assert response.status_code == 400
         assert response.data["code"] == "vendor_cover_image_invalid"
-        assert response.data["field_errors"]["image"][0] == "Image is too small. Minimum size is 1200x500px."
+        assert (
+            response.data["field_errors"]["image"][0]
+            == "Image is too small. Minimum size is 1200x500px."
+        )
 
     def test_missing_vendor_profile_cannot_upload_branding_media(self):
         self.profile.delete()
-        image = SimpleUploadedFile("logo.jpg", valid_image_bytes(size=(300, 300)), content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "logo.jpg", valid_image_bytes(size=(300, 300)), content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("vendor-profile-image"), {"image": image}, format="multipart")
+        response = self.client.post(
+            reverse("vendor-profile-image"), {"image": image}, format="multipart"
+        )
 
         assert response.status_code == 404
         assert response.data["code"] == "vendor_profile_incomplete"
 
     def test_vendor_branding_delete_does_not_affect_another_vendor(self):
         other = DjangoProfile.objects.create(
-            user=User.objects.create_user(email="other-vendor@example.com", password="pass123", role="vendor"),
+            user=User.objects.create_user(
+                email="other-vendor@example.com", password="pass123", role="vendor"
+            ),
             business_name="Other Studio",
             category="photography",
             description="A complete vendor branding description.",
@@ -539,7 +601,9 @@ class TestVendorBrandingMediaViews:
         )
         self.profile.profile_image_url = "https://cdn.example.com/profile.jpg"
         self.profile.profile_image_public_id = "vendor_profile_images/current"
-        self.profile.save(update_fields=["profile_image_url", "profile_image_public_id", "updated_at"])
+        self.profile.save(
+            update_fields=["profile_image_url", "profile_image_public_id", "updated_at"]
+        )
 
         response = self.client.delete(reverse("vendor-profile-image"))
 
@@ -551,10 +615,14 @@ class TestVendorBrandingMediaViews:
         assert other.profile_image_url == "https://cdn.example.com/other-profile.jpg"
         assert other.profile_image_public_id == "vendor_profile_images/other"
 
-    def test_deleting_cover_image_clears_fields(self, django_capture_on_commit_callbacks):
+    def test_deleting_cover_image_clears_fields(
+        self, django_capture_on_commit_callbacks
+    ):
         self.profile.cover_image_url = "https://cdn.example.com/cover.jpg"
         self.profile.cover_image_public_id = "vendor_cover_images/current"
-        self.profile.save(update_fields=["cover_image_url", "cover_image_public_id", "updated_at"])
+        self.profile.save(
+            update_fields=["cover_image_url", "cover_image_public_id", "updated_at"]
+        )
 
         with django_capture_on_commit_callbacks(execute=True):
             response = self.client.delete(reverse("vendor-cover-image"))
@@ -564,7 +632,12 @@ class TestVendorBrandingMediaViews:
         assert self.profile.cover_image_url is None
         assert self.profile.cover_image_public_id is None
         assert response.data["cover_image_url"] is None
-        assert MarketplaceProjectionOutbox.objects.filter(vendor_id=self.profile.id).count() == 1
+        assert (
+            MarketplaceProjectionOutbox.objects.filter(
+                vendor_id=self.profile.id
+            ).count()
+            == 1
+        )
 
 
 class TestPortfolioImageViews:
@@ -618,16 +691,26 @@ class TestPortfolioImageViews:
         )
 
         url = reverse("portfolio-list")
-        image = SimpleUploadedFile("portfolio.jpg", valid_image_bytes(), content_type="image/jpeg")
-        response = self.client.post(url, {"media": image, "caption": "My photo"}, format="multipart")
+        image = SimpleUploadedFile(
+            "portfolio.jpg", valid_image_bytes(), content_type="image/jpeg"
+        )
+        response = self.client.post(
+            url, {"media": image, "caption": "My photo"}, format="multipart"
+        )
 
         assert response.status_code == 202
         assert response.data["status"] == "queued"
         assert response.data["processing_deferred"] is False
         assert response.data["job_id"]
-        assert response.data["message"] == "Portfolio item received. Review will continue automatically."
+        assert (
+            response.data["message"]
+            == "Portfolio item received. Review will continue automatically."
+        )
         assert response.data["item"]["local_preview_url"] is None
-        assert response.data["item"]["display_url"] == "https://res.cloudinary.com/demo/uploaded.jpg"
+        assert (
+            response.data["item"]["display_url"]
+            == "https://res.cloudinary.com/demo/uploaded.jpg"
+        )
         assert "temp_upload_path" not in response.data["item"]
         assert self.profile.images.count() == 1
         stored = self.profile.images.get()
@@ -638,7 +721,10 @@ class TestPortfolioImageViews:
         assert stored.original_filename == "portfolio.jpg"
         assert stored.local_preview_url is None
         assert stored.temp_upload_path is None
-        assert stored.cloudinary_secure_url == "https://res.cloudinary.com/demo/uploaded.jpg"
+        assert (
+            stored.cloudinary_secure_url
+            == "https://res.cloudinary.com/demo/uploaded.jpg"
+        )
         assert queued == [str(stored.id)]
 
     @pytest.mark.parametrize(
@@ -648,7 +734,9 @@ class TestPortfolioImageViews:
             ("portfolio.webp", "image/webp", "WEBP"),
         ],
     )
-    def test_upload_valid_png_and_webp_return_202(self, filename, content_type, image_format, monkeypatch):
+    def test_upload_valid_png_and_webp_return_202(
+        self, filename, content_type, image_format, monkeypatch
+    ):
         monkeypatch.setattr(
             "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
             lambda image_id: None,
@@ -659,7 +747,9 @@ class TestPortfolioImageViews:
             content_type=content_type,
         )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
 
         assert response.status_code == 202
         stored = PortfolioImage.objects.get()
@@ -673,9 +763,15 @@ class TestPortfolioImageViews:
             "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
             lambda image_id: queued.append(image_id),
         )
-        video = SimpleUploadedFile("highlight.mp4", b"\x00\x00\x00\x18ftypmp42" + b"0" * 128, content_type="video/mp4")
+        video = SimpleUploadedFile(
+            "highlight.mp4",
+            b"\x00\x00\x00\x18ftypmp42" + b"0" * 128,
+            content_type="video/mp4",
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": video}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": video}, format="multipart"
+        )
 
         assert response.status_code == 202
         stored = PortfolioImage.objects.get()
@@ -688,76 +784,127 @@ class TestPortfolioImageViews:
             "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
             lambda image_id: None,
         )
-        video = SimpleUploadedFile("highlight.webm", b"\x1aE\xdf\xa3" + b"0" * 128, content_type="video/webm")
+        video = SimpleUploadedFile(
+            "highlight.webm", b"\x1aE\xdf\xa3" + b"0" * 128, content_type="video/webm"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": video}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": video}, format="multipart"
+        )
 
         assert response.status_code == 202
         assert PortfolioImage.objects.get().media_type == PortfolioImage.MediaType.VIDEO
 
     def test_upload_video_over_10mb_returns_400(self):
-        video = SimpleUploadedFile("large.mp4", b"\x00\x00\x00\x18ftypmp42" + (b"0" * (10 * 1024 * 1024 + 1)), content_type="video/mp4")
+        video = SimpleUploadedFile(
+            "large.mp4",
+            b"\x00\x00\x00\x18ftypmp42" + (b"0" * (10 * 1024 * 1024 + 1)),
+            content_type="video/mp4",
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": video}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": video}, format="multipart"
+        )
 
         assert response.status_code == 400
         assert response.data["code"] == "portfolio_media_invalid"
-        assert response.data["field_errors"]["media"][0] == "Videos must be 10MB or smaller."
+        assert (
+            response.data["field_errors"]["media"][0]
+            == "Videos must be 10MB or smaller."
+        )
 
     def test_upload_invalid_file_type_returns_400(self):
-        image = SimpleUploadedFile("portfolio.txt", b"not-image", content_type="text/plain")
+        image = SimpleUploadedFile(
+            "portfolio.txt", b"not-image", content_type="text/plain"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"image": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"image": image}, format="multipart"
+        )
 
         assert response.status_code == 400
         assert response.data["code"] == "portfolio_media_invalid"
-        assert "Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed." in response.data["field_errors"]["media"][0]
+        assert (
+            "Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."
+            in response.data["field_errors"]["media"][0]
+        )
         assert self.profile.images.count() == 0
 
     def test_upload_heic_image_returns_structured_400(self):
-        image = SimpleUploadedFile("portfolio.heic", b"heic-data", content_type="image/heic")
+        image = SimpleUploadedFile(
+            "portfolio.heic", b"heic-data", content_type="image/heic"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
 
         assert response.status_code == 400
-        assert response.data["field_errors"]["media"][0] == "Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."
+        assert (
+            response.data["field_errors"]["media"][0]
+            == "Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."
+        )
 
     @override_settings(VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE=4)
     def test_upload_oversized_file_returns_400(self):
-        image = SimpleUploadedFile("portfolio.jpg", b"too-large", content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "portfolio.jpg", b"too-large", content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
 
         assert response.status_code == 400
         assert "too large" in response.data["field_errors"]["media"][0]
         assert self.profile.images.count() == 0
 
     def test_upload_low_resolution_image_returns_400(self):
-        image = SimpleUploadedFile("tiny.jpg", valid_image_bytes(size=(320, 240)), content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "tiny.jpg", valid_image_bytes(size=(320, 240)), content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
 
         assert response.status_code == 400
-        assert response.data["field_errors"]["media"][0] == "This image is too small. Upload a clearer, higher-resolution photo."
+        assert (
+            response.data["field_errors"]["media"][0]
+            == "This image is too small. Upload a clearer, higher-resolution photo."
+        )
 
     def test_corrupt_video_returns_structured_400(self):
-        video = SimpleUploadedFile("highlight.mp4", b"not-a-real-video", content_type="video/mp4")
+        video = SimpleUploadedFile(
+            "highlight.mp4", b"not-a-real-video", content_type="video/mp4"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": video}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": video}, format="multipart"
+        )
 
         assert response.status_code == 400
-        assert response.data["field_errors"]["media"][0] == "This video could not be read. Upload a valid MP4, WEBM, or MOV highlight video."
+        assert (
+            response.data["field_errors"]["media"][0]
+            == "This video could not be read. Upload a valid MP4, WEBM, or MOV highlight video."
+        )
 
-    def test_draft_vendor_with_saved_profile_can_upload_private_media(self, monkeypatch):
+    def test_draft_vendor_with_saved_profile_can_upload_private_media(
+        self, monkeypatch
+    ):
         self.profile.status = DjangoProfile.Status.DRAFT
         self.profile.save(update_fields=["status", "updated_at"])
         monkeypatch.setattr(
             "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
             lambda image_id: None,
         )
-        image = SimpleUploadedFile("draft.jpg", valid_image_bytes(), content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "draft.jpg", valid_image_bytes(), content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
 
         assert response.status_code == 202
         stored = PortfolioImage.objects.get()
@@ -767,12 +914,18 @@ class TestPortfolioImageViews:
         self.profile.status = DjangoProfile.Status.REJECTED
         self.profile.rejection_reason = "Please update your profile."
         self.profile.save(update_fields=["status", "rejection_reason", "updated_at"])
-        image = SimpleUploadedFile("rejected.jpg", valid_image_bytes(), content_type="image/jpeg")
+        image = SimpleUploadedFile(
+            "rejected.jpg", valid_image_bytes(), content_type="image/jpeg"
+        )
 
-        response = self.client.post(reverse("portfolio-list"), {"media": image}, format="multipart")
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
 
         assert response.status_code == 403
-        assert response.data["field_errors"]["media"][0] == "Please update your profile."
+        assert (
+            response.data["field_errors"]["media"][0] == "Please update your profile."
+        )
         assert response.data["onboarding"]["profile_status"] == "rejected"
 
     def test_list_includes_upload_status_for_existing_completed_images(self):
@@ -832,11 +985,17 @@ class TestPortfolioImageViews:
         broken.refresh_from_db()
         cloudinary.refresh_from_db()
         assert broken.local_preview_url is None
-        assert cloudinary.cloudinary_secure_url == "https://res.cloudinary.com/demo/portfolio.jpg"
+        assert (
+            cloudinary.cloudinary_secure_url
+            == "https://res.cloudinary.com/demo/portfolio.jpg"
+        )
         assert cloudinary.local_preview_url is None
 
     def test_celery_task_marks_image_completed_on_cloudinary_success(self, monkeypatch):
-        temp_path = default_storage.save("vendor_portfolio_uploads/test/portfolio.jpg", ContentFile(valid_image_bytes()))
+        temp_path = default_storage.save(
+            "vendor_portfolio_uploads/test/portfolio.jpg",
+            ContentFile(valid_image_bytes()),
+        )
         image = PortfolioImage.objects.create(
             vendor=self.profile,
             caption="Queued",
@@ -863,17 +1022,24 @@ class TestPortfolioImageViews:
         assert result["status"] == "completed"
         assert image.upload_status == PortfolioImage.UploadStatus.UPLOADED
         assert image.quality_status == PortfolioImage.QualityStatus.PASSED
-        assert image.visibility_status == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+        assert (
+            image.visibility_status == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+        )
         assert image.secure_url == "https://res.cloudinary.com/demo/portfolio.jpg"
         assert image.public_id == "vendor_portfolio/portfolio"
-        assert image.cloudinary_secure_url == "https://res.cloudinary.com/demo/portfolio.jpg"
+        assert (
+            image.cloudinary_secure_url
+            == "https://res.cloudinary.com/demo/portfolio.jpg"
+        )
         assert image.local_preview_url is None
         assert image.temp_upload_path is None
         assert image.analyzer_score == 90
         assert image.analyzer_summary == "Image quality preflight passed."
         assert not default_storage.exists(temp_path)
 
-    def test_celery_task_processes_existing_remote_media_without_local_temp(self, monkeypatch):
+    def test_celery_task_processes_existing_remote_media_without_local_temp(
+        self, monkeypatch
+    ):
         image = PortfolioImage.objects.create(
             vendor=self.profile,
             caption="Queued",
@@ -909,7 +1075,9 @@ class TestPortfolioImageViews:
         monkeypatch.setattr("tasks.image_tasks.MediaQualityAnalyzer", Analyzer)
         monkeypatch.setattr(
             "tasks.image_tasks.CloudinaryAdapter.upload_image",
-            lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("remote media should not be re-uploaded")),
+            lambda *args, **kwargs: (_ for _ in ()).throw(
+                AssertionError("remote media should not be re-uploaded")
+            ),
         )
 
         result = process_vendor_portfolio_media_task.run(str(image.id))
@@ -924,7 +1092,10 @@ class TestPortfolioImageViews:
         assert image.temp_upload_path is None
 
     def test_celery_task_marks_image_failed_on_cloudinary_failure(self, monkeypatch):
-        temp_path = default_storage.save("vendor_portfolio_uploads/test/failure.jpg", ContentFile(valid_image_bytes()))
+        temp_path = default_storage.save(
+            "vendor_portfolio_uploads/test/failure.jpg",
+            ContentFile(valid_image_bytes()),
+        )
         image = PortfolioImage.objects.create(
             vendor=self.profile,
             caption="Queued",
@@ -937,10 +1108,14 @@ class TestPortfolioImageViews:
 
         monkeypatch.setattr(
             "infrastructure.adapters.cloudinary_adapter.CloudinaryAdapter.upload_image",
-            lambda self, file, fallback_to_storage=False: (_ for _ in ()).throw(RuntimeError("network down")),
+            lambda self, file, fallback_to_storage=False: (_ for _ in ()).throw(
+                RuntimeError("network down")
+            ),
         )
 
-        process_vendor_portfolio_media_task.request.retries = process_vendor_portfolio_media_task.max_retries
+        process_vendor_portfolio_media_task.request.retries = (
+            process_vendor_portfolio_media_task.max_retries
+        )
         result = process_vendor_portfolio_media_task.run(str(image.id))
 
         image.refresh_from_db()
@@ -964,7 +1139,9 @@ class TestPortfolioImageViews:
         response = self.client.delete(reverse("portfolio-detail", args=[image.id]))
 
         assert response.status_code == 200
-        assert response.data["message"] == "Portfolio item removed from active listings."
+        assert (
+            response.data["message"] == "Portfolio item removed from active listings."
+        )
         image = PortfolioImage.all_objects.get(id=image.id)
         assert image.is_deleted is True
         assert image.is_active is False
@@ -1032,7 +1209,9 @@ class TestVerificationDocumentViews:
             "tasks.document_tasks.process_vendor_verification_document_task.delay",
             lambda document_id: queued.append(document_id),
         )
-        document_file = SimpleUploadedFile("license.pdf", valid_pdf_bytes(), content_type="application/pdf")
+        document_file = SimpleUploadedFile(
+            "license.pdf", valid_pdf_bytes(), content_type="application/pdf"
+        )
 
         response = self.client.post(
             reverse("vendor-verification-documents"),
@@ -1044,18 +1223,29 @@ class TestVerificationDocumentViews:
         assert response.data["status"] == "queued"
         assert response.data["document_id"]
         assert response.data["processing_deferred"] is False
-        assert response.data["message"] == "Document received. Verification will continue automatically."
+        assert (
+            response.data["message"]
+            == "Document received. Verification will continue automatically."
+        )
         assert response.data["onboarding"]["profile_status"] == "draft"
         stored = VerificationDocument.objects.get()
         assert stored.upload_status == VerificationDocument.UploadStatus.QUEUED
-        assert stored.verification_status == VerificationDocument.VerificationStatus.PENDING_REVIEW
+        assert (
+            stored.verification_status
+            == VerificationDocument.VerificationStatus.PENDING_REVIEW
+        )
         assert stored.mime_type == "application/pdf"
         assert stored.secure_url == "https://res.cloudinary.com/demo/uploaded.pdf"
-        assert stored.cloudinary_secure_url == "https://res.cloudinary.com/demo/uploaded.pdf"
+        assert (
+            stored.cloudinary_secure_url
+            == "https://res.cloudinary.com/demo/uploaded.pdf"
+        )
         assert stored.temp_upload_path is None
         assert queued == [str(stored.id)]
 
-    def test_pdf_verification_document_returns_202_when_task_dispatch_fails(self, monkeypatch):
+    def test_pdf_verification_document_returns_202_when_task_dispatch_fails(
+        self, monkeypatch
+    ):
         def raise_broker_error(document_id):
             raise RuntimeError("broker unavailable")
 
@@ -1063,7 +1253,9 @@ class TestVerificationDocumentViews:
             "tasks.document_tasks.process_vendor_verification_document_task.delay",
             raise_broker_error,
         )
-        document_file = SimpleUploadedFile("license.pdf", valid_pdf_bytes(), content_type="application/pdf")
+        document_file = SimpleUploadedFile(
+            "license.pdf", valid_pdf_bytes(), content_type="application/pdf"
+        )
 
         response = self.client.post(
             reverse("vendor-verification-documents"),
@@ -1074,15 +1266,23 @@ class TestVerificationDocumentViews:
         assert response.status_code == 202
         assert response.data["status"] == "queued"
         assert response.data["processing_deferred"] is True
-        assert response.data["message"] == "Document received. Verification will continue automatically."
+        assert (
+            response.data["message"]
+            == "Document received. Verification will continue automatically."
+        )
         assert response.data["onboarding"]["can_access_dashboard"] is False
         stored = VerificationDocument.objects.get()
-        assert stored.upload_status == VerificationDocument.UploadStatus.PROCESSING_DEFERRED
+        assert (
+            stored.upload_status
+            == VerificationDocument.UploadStatus.PROCESSING_DEFERRED
+        )
         assert stored.secure_url == "https://res.cloudinary.com/demo/uploaded.pdf"
         assert stored.temp_upload_path is None
 
     def test_non_pdf_verification_document_returns_400(self):
-        document_file = SimpleUploadedFile("license.png", b"not-pdf", content_type="image/png")
+        document_file = SimpleUploadedFile(
+            "license.png", b"not-pdf", content_type="image/png"
+        )
 
         response = self.client.post(
             reverse("vendor-verification-documents"),
@@ -1095,7 +1295,9 @@ class TestVerificationDocumentViews:
         assert VerificationDocument.objects.count() == 0
 
     def test_corrupt_pdf_verification_document_returns_400(self):
-        document_file = SimpleUploadedFile("license.pdf", b"%PDF-1.4\nnot enough", content_type="application/pdf")
+        document_file = SimpleUploadedFile(
+            "license.pdf", b"%PDF-1.4\nnot enough", content_type="application/pdf"
+        )
 
         response = self.client.post(
             reverse("vendor-verification-documents"),
@@ -1109,7 +1311,9 @@ class TestVerificationDocumentViews:
 
     @override_settings(VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB=0)
     def test_oversized_pdf_verification_document_returns_400(self):
-        document_file = SimpleUploadedFile("license.pdf", valid_pdf_bytes(), content_type="application/pdf")
+        document_file = SimpleUploadedFile(
+            "license.pdf", valid_pdf_bytes(), content_type="application/pdf"
+        )
 
         response = self.client.post(
             reverse("vendor-verification-documents"),
@@ -1122,7 +1326,10 @@ class TestVerificationDocumentViews:
         assert VerificationDocument.objects.count() == 0
 
     def test_celery_document_task_stores_cloudinary_metadata(self, monkeypatch):
-        temp_path = default_storage.save("vendor_verification_uploads/test/license.pdf", ContentFile(valid_pdf_bytes()))
+        temp_path = default_storage.save(
+            "vendor_verification_uploads/test/license.pdf",
+            ContentFile(valid_pdf_bytes()),
+        )
         document = VerificationDocument.objects.create(
             vendor=self.profile,
             document_type="trade_license",
@@ -1145,15 +1352,23 @@ class TestVerificationDocumentViews:
         document.refresh_from_db()
         assert result["status"] == "completed"
         assert document.upload_status == VerificationDocument.UploadStatus.COMPLETED
-        assert document.verification_status == VerificationDocument.VerificationStatus.NEEDS_MANUAL_REVIEW
+        assert (
+            document.verification_status
+            == VerificationDocument.VerificationStatus.NEEDS_MANUAL_REVIEW
+        )
         assert document.cloudinary_public_id == "vendor_verification_documents/license"
-        assert document.cloudinary_secure_url == "https://res.cloudinary.com/demo/license.pdf"
+        assert (
+            document.cloudinary_secure_url
+            == "https://res.cloudinary.com/demo/license.pdf"
+        )
         assert document.secure_url == "https://res.cloudinary.com/demo/license.pdf"
         assert document.odcr_status == "unavailable"
         assert document.temp_upload_path is None
         assert not default_storage.exists(temp_path)
 
-    def test_celery_document_task_processes_existing_remote_document_without_local_temp(self, monkeypatch):
+    def test_celery_document_task_processes_existing_remote_document_without_local_temp(
+        self, monkeypatch
+    ):
         document = VerificationDocument.objects.create(
             vendor=self.profile,
             document_type="trade_license",
@@ -1168,7 +1383,9 @@ class TestVerificationDocumentViews:
         )
         monkeypatch.setattr(
             "tasks.document_tasks.CloudinaryAdapter.upload_file",
-            lambda *args, **kwargs: (_ for _ in ()).throw(AssertionError("remote document should not be re-uploaded")),
+            lambda *args, **kwargs: (_ for _ in ()).throw(
+                AssertionError("remote document should not be re-uploaded")
+            ),
         )
 
         result = process_vendor_verification_document_task.run(str(document.id))
@@ -1176,12 +1393,20 @@ class TestVerificationDocumentViews:
         document.refresh_from_db()
         assert result["status"] == "completed"
         assert document.upload_status == VerificationDocument.UploadStatus.COMPLETED
-        assert document.verification_status == VerificationDocument.VerificationStatus.NEEDS_MANUAL_REVIEW
-        assert document.cloudinary_secure_url == "https://res.cloudinary.com/demo/license.pdf"
+        assert (
+            document.verification_status
+            == VerificationDocument.VerificationStatus.NEEDS_MANUAL_REVIEW
+        )
+        assert (
+            document.cloudinary_secure_url
+            == "https://res.cloudinary.com/demo/license.pdf"
+        )
         assert document.temp_upload_path is None
 
     def test_celery_document_task_failure_marks_failed(self, monkeypatch):
-        temp_path = default_storage.save("vendor_verification_uploads/test/fail.pdf", ContentFile(valid_pdf_bytes()))
+        temp_path = default_storage.save(
+            "vendor_verification_uploads/test/fail.pdf", ContentFile(valid_pdf_bytes())
+        )
         document = VerificationDocument.objects.create(
             vendor=self.profile,
             document_type="trade_license",
@@ -1193,20 +1418,33 @@ class TestVerificationDocumentViews:
         )
         monkeypatch.setattr(
             "infrastructure.adapters.cloudinary_adapter.CloudinaryAdapter.upload_file",
-            lambda self, file_obj, folder="exports", public_id=None, resource_type="raw": (_ for _ in ()).throw(RuntimeError("network down")),
+            lambda self, file_obj, folder="exports", public_id=None, resource_type="raw": (
+                (_ for _ in ()).throw(RuntimeError("network down"))
+            ),
         )
 
-        process_vendor_verification_document_task.request.retries = process_vendor_verification_document_task.max_retries
+        process_vendor_verification_document_task.request.retries = (
+            process_vendor_verification_document_task.max_retries
+        )
         result = process_vendor_verification_document_task.run(str(document.id))
 
         document.refresh_from_db()
         assert result["status"] == "failed"
         assert document.upload_status == VerificationDocument.UploadStatus.FAILED
-        assert document.verification_status == VerificationDocument.VerificationStatus.FAILED
-        assert document.failure_reason == "Verification document upload failed. Please try again."
+        assert (
+            document.verification_status
+            == VerificationDocument.VerificationStatus.FAILED
+        )
+        assert (
+            document.failure_reason
+            == "Verification document upload failed. Please try again."
+        )
 
     def test_deferred_document_command_processes_staged_documents(self, monkeypatch):
-        temp_path = default_storage.save("vendor_verification_uploads/test/deferred.pdf", ContentFile(valid_pdf_bytes()))
+        temp_path = default_storage.save(
+            "vendor_verification_uploads/test/deferred.pdf",
+            ContentFile(valid_pdf_bytes()),
+        )
         document = VerificationDocument.objects.create(
             vendor=self.profile,
             document_type="trade_license",
@@ -1225,11 +1463,16 @@ class TestVerificationDocumentViews:
         )
         stdout = StringIO()
 
-        call_command("process_deferred_vendor_documents", "--process-inline", stdout=stdout)
+        call_command(
+            "process_deferred_vendor_documents", "--process-inline", stdout=stdout
+        )
 
         document.refresh_from_db()
         assert document.upload_status == VerificationDocument.UploadStatus.COMPLETED
-        assert document.verification_status == VerificationDocument.VerificationStatus.NEEDS_MANUAL_REVIEW
+        assert (
+            document.verification_status
+            == VerificationDocument.VerificationStatus.NEEDS_MANUAL_REVIEW
+        )
         assert "processed=1" in stdout.getvalue()
 
     def test_existing_cloudinary_document_records_serialize(self):
@@ -1249,7 +1492,10 @@ class TestVerificationDocumentViews:
 
         assert response.status_code == 200
         assert response.data[0]["original_filename"] == "license.pdf"
-        assert response.data[0]["cloudinary_secure_url"] == "https://res.cloudinary.com/demo/license.pdf"
+        assert (
+            response.data[0]["cloudinary_secure_url"]
+            == "https://res.cloudinary.com/demo/license.pdf"
+        )
         assert response.data[0]["upload_status"] == "completed"
         assert response.data[0]["verification_status"] == "pending_review"
 
@@ -1289,7 +1535,9 @@ class TestServicePackageViews:
         return payload
 
     def test_vendor_creates_package_waiting_approval_and_sees_it(self):
-        response = self.client.post(reverse("package-list"), self.package_payload(), format="json")
+        response = self.client.post(
+            reverse("package-list"), self.package_payload(), format="json"
+        )
 
         assert response.status_code == 201
         assert response.data["approval_status"] == "waiting_approval"
@@ -1347,10 +1595,16 @@ class TestServicePackageViews:
         assert response.data["success"] is False
         assert response.data["code"] == "vendor_package_edit_cooldown_active"
         assert response.data["cooldown_days"] == 15
-        assert response.data["next_allowed_at"] == package.next_vendor_edit_allowed_at.isoformat()
+        assert (
+            response.data["next_allowed_at"]
+            == package.next_vendor_edit_allowed_at.isoformat()
+        )
         assert package.approval_status == ServicePackage.ApprovalStatus.APPROVED
         assert package.is_active is True
-        assert package.description == "A premier package with enough detail for admin approval and planner clarity."
+        assert (
+            package.description
+            == "A premier package with enough detail for admin approval and planner clarity."
+        )
 
     def test_vendor_delete_soft_deletes_and_hides_package(self):
         package = ServicePackage.objects.create(
@@ -1376,7 +1630,9 @@ class TestServicePackageViews:
         assert self.client.get(reverse("package-list")).data == []
 
     def test_vendor_cannot_edit_or_delete_another_vendor_package(self):
-        other_user = User.objects.create_user(email="other-vendor@example.com", password="pass123", role="vendor")
+        other_user = User.objects.create_user(
+            email="other-vendor@example.com", password="pass123", role="vendor"
+        )
         other_profile = DjangoProfile.objects.create(
             user=other_user,
             business_name="Other Studio",
@@ -1401,7 +1657,9 @@ class TestServicePackageViews:
             {"name": "Hijacked Package"},
             format="json",
         )
-        delete_response = self.client.delete(reverse("package-detail", args=[package.id]))
+        delete_response = self.client.delete(
+            reverse("package-detail", args=[package.id])
+        )
 
         package.refresh_from_db()
         assert patch_response.status_code == 404

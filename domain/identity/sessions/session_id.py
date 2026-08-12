@@ -1,4 +1,5 @@
 """Session identifier value object."""
+
 from dataclasses import dataclass
 
 

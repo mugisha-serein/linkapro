@@ -2,7 +2,10 @@ import uuid
 
 import pytest
 
-from application.identity.recovery import NO_ACTIVE_ACCOUNT_REASON, RequestPasswordResetUseCase
+from application.identity.recovery import (
+    NO_ACTIVE_ACCOUNT_REASON,
+    RequestPasswordResetUseCase,
+)
 from domain.identity.credentials import InvalidEmailError
 
 

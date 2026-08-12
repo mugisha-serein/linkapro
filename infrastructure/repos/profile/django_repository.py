@@ -1,20 +1,23 @@
 import logging
 import uuid
-from typing import Optional
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError, transaction
 from django.db.models import F
 
 from application.vendors.errors import DuplicateVendorProfile
-from domain.vendors.shared.aggregate import ConcurrentVendorUpdate, VendorDomainError
-from domain.vendors.profile.entity import VendorProfile as DomainProfile, VendorStatus, ServiceCategory
+from domain.vendors.profile.entity import ServiceCategory, VendorStatus
+from domain.vendors.profile.entity import VendorProfile as DomainProfile
 from domain.vendors.profile.interfaces import IVendorProfileRepository
+from domain.vendors.shared.aggregate import ConcurrentVendorUpdate, VendorDomainError
 from domain.vendors.shared.pagination import Page, PageRequest
-from interface.vendors.models import VendorProfile as DjangoProfile
-from interface.identity.models import User
-from interface.governance.marketplace_outbox import enqueue_vendor_delete_projection, enqueue_vendor_projection
 from infrastructure.repos.exceptions import RepositoryNotFoundError
+from interface.governance.marketplace_outbox import (
+    enqueue_vendor_delete_projection,
+    enqueue_vendor_projection,
+)
+from interface.identity.models import User
+from interface.vendors.models import VendorProfile as DjangoProfile
 
 logger = logging.getLogger(__name__)
 
@@ -53,24 +56,39 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
         except IntegrityError as exc:
             raise DuplicateVendorProfile() from exc
 
-    def get_by_id(self, vendor_id: uuid.UUID) -> Optional[DomainProfile]:
+    def get_by_id(self, vendor_id: uuid.UUID) -> DomainProfile | None:
         try:
-            return self._to_domain(DjangoProfile.objects.select_related("user").get(id=vendor_id))
+            return self._to_domain(
+                DjangoProfile.objects.select_related("user").get(id=vendor_id)
+            )
         except ObjectDoesNotExist:
             return None
 
-    def get_by_user_id(self, user_id: uuid.UUID) -> Optional[DomainProfile]:
+    def get_by_user_id(self, user_id: uuid.UUID) -> DomainProfile | None:
         try:
-            return self._to_domain(DjangoProfile.objects.select_related("user").get(user_id=user_id))
+            return self._to_domain(
+                DjangoProfile.objects.select_related("user").get(user_id=user_id)
+            )
         except ObjectDoesNotExist:
             return None
 
-    def list_by_status(self, status: VendorStatus, page: PageRequest | None = None) -> Page[DomainProfile]:
+    def list_by_status(
+        self, status: VendorStatus, page: PageRequest | None = None
+    ) -> Page[DomainProfile]:
         page = page or PageRequest()
-        queryset = DjangoProfile.objects.filter(status=status.value).select_related("user").order_by("-created_at", "id")
+        queryset = (
+            DjangoProfile.objects.filter(status=status.value)
+            .select_related("user")
+            .order_by("-created_at", "id")
+        )
         total = queryset.count()
         objs = list(queryset[page.offset : page.offset + page.limit])
-        return Page(items=[self._to_domain(o) for o in objs], total=total, limit=page.limit, offset=page.offset)
+        return Page(
+            items=[self._to_domain(o) for o in objs],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     def save(self, domain: DomainProfile, *, expected_version: int) -> DomainProfile:
         self._get_user(domain.user_id)
@@ -103,9 +121,13 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Vendor profile was updated or ownership no longer matches.",
-                    field_errors={"version": ["Vendor profile was updated by another request."]},
+                    field_errors={
+                        "version": ["Vendor profile was updated by another request."]
+                    },
                 )
-            obj = DjangoProfile.objects.select_related("user").get(id=domain.id, user_id=domain.user_id)
+            obj = DjangoProfile.objects.select_related("user").get(
+                id=domain.id, user_id=domain.user_id
+            )
             enqueue_vendor_projection(obj, reason="vendor_repository_saved")
             return self._to_domain(obj)
 
@@ -113,7 +135,9 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
         with transaction.atomic():
             deleted, _ = DjangoProfile.objects.filter(id=vendor_id).delete()
             if deleted:
-                enqueue_vendor_delete_projection(vendor_id, reason="vendor_repository_deleted")
+                enqueue_vendor_delete_projection(
+                    vendor_id, reason="vendor_repository_deleted"
+                )
 
     def _get_user(self, user_id: uuid.UUID):
         try:
@@ -122,7 +146,11 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
             raise RepositoryNotFoundError("User not found") from exc
 
     def _to_domain(self, model: DjangoProfile) -> DomainProfile:
-        lifecycle_values = [value for value in (model.submitted_at, model.approved_at, model.rejected_at) if value]
+        lifecycle_values = [
+            value
+            for value in (model.submitted_at, model.approved_at, model.rejected_at)
+            if value
+        ]
         updated_at = model.updated_at
         if lifecycle_values and updated_at and max(lifecycle_values) > updated_at:
             updated_at = max(lifecycle_values)
@@ -152,5 +180,8 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
                 updated_at=updated_at,
             )
         except VendorDomainError:
-            logger.exception("VendorProfile strict hydration failed.", extra={"vendor_id": str(model.id)})
+            logger.exception(
+                "VendorProfile strict hydration failed.",
+                extra={"vendor_id": str(model.id)},
+            )
             raise

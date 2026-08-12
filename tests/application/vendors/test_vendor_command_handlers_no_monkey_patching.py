@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 import ast
-from pathlib import Path
 import subprocess
 import sys
-
+from pathlib import Path
 
 HANDLER_METHODS = (
     "queue_portfolio_media",
@@ -76,7 +75,9 @@ def test_application_vendor_modules_contain_no_vendor_command_handler_assignment
     assignments: list[tuple[str, int]] = []
 
     for module_path in application_directory.glob("*.py"):
-        tree = ast.parse(module_path.read_text(encoding="utf-8"), filename=str(module_path))
+        tree = ast.parse(
+            module_path.read_text(encoding="utf-8"), filename=str(module_path)
+        )
         for node in ast.walk(tree):
             if not isinstance(node, (ast.Assign, ast.AnnAssign, ast.AugAssign)):
                 continue

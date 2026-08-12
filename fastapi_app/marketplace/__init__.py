@@ -1,3 +1,3 @@
-from .models import VendorListingModel, ReviewModel
+from .models import ReviewModel, VendorListingModel
 
-__all__ = ["VendorListingModel", "ReviewModel"]
+__all__ = ["ReviewModel", "VendorListingModel"]

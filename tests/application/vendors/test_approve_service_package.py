@@ -1,18 +1,18 @@
 from __future__ import annotations
 
-from decimal import Decimal
 import uuid
+from decimal import Decimal
 
 import pytest
 
-from application.vendors.packages.commands import ApproveServicePackageCommand
-from application.vendors.shared.commands import AuthenticatedActor, ModeratorActor
 from application.vendors.errors import (
     InvalidVendorCommand,
     VendorOperationForbidden,
     VendorResourceNotFound,
     VendorVersionConflict,
 )
+from application.vendors.packages.commands import ApproveServicePackageCommand
+from application.vendors.shared.commands import AuthenticatedActor, ModeratorActor
 from application.vendors.shared.handlers import VendorCommandHandlers
 from domain.vendors.packages.entity import PackageApprovalStatus, ServicePackage
 
@@ -21,19 +21,44 @@ class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class AllowModerator:
@@ -138,7 +163,9 @@ def test_approve_package_command_requires_moderator_and_coerces_ids():
             expected_version=3,
         )
 
-    assert exc_info.value.field_errors == {"moderator": ["Moderator actor is required."]}
+    assert exc_info.value.field_errors == {
+        "moderator": ["Moderator actor is required."]
+    }
 
 
 def test_approve_package_uses_moderator_authorization_scoped_lookup_and_mutation_contract():
@@ -165,7 +192,9 @@ def test_approve_package_uses_moderator_authorization_scoped_lookup_and_mutation
     saved, expected_version = aggregate_uow.save_calls[0]
     assert saved is package
     assert expected_version == 4
-    assert [event.__class__.__name__ for event in aggregate_uow.events] == ["ServicePackageApproved"]
+    assert [event.__class__.__name__ for event in aggregate_uow.events] == [
+        "ServicePackageApproved"
+    ]
     assert result.id == package.id
     assert result.vendor_id == vendor_id
     assert result.approval_status == PackageApprovalStatus.APPROVED.value

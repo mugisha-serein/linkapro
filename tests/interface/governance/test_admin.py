@@ -1,14 +1,19 @@
 import logging
-import uuid
+
 import pytest
 from django.test import override_settings
-from django.utils import timezone
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from interface.governance.models import AuditLog
 from interface.identity.models import PasswordResetEmailDelivery, User
-from interface.vendors.models import PortfolioImage, ServicePackage, VendorProfile, VerificationDocument
+from interface.vendors.models import (
+    PortfolioImage,
+    ServicePackage,
+    VendorProfile,
+    VerificationDocument,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -21,7 +26,9 @@ class TestVendorApprovalAdmin:
     )
     def test_admin_email_health_reports_reset_delivery_status(self):
         admin_user = User.objects.create_superuser("email-health-admin@t.com", "pass")
-        user = User.objects.create_user(email="reset-health@t.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="reset-health@t.com", password="p", role="planner"
+        )
         PasswordResetEmailDelivery.objects.create(
             user=user,
             email_hash="a" * 64,
@@ -53,7 +60,9 @@ class TestVendorApprovalAdmin:
         assert response.data["last_failure_at"]
 
     def test_admin_email_health_requires_admin_role(self):
-        vendor_user = User.objects.create_user("email-health-vendor@t.com", "pass", role="vendor")
+        vendor_user = User.objects.create_user(
+            "email-health-vendor@t.com", "pass", role="vendor"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=vendor_user)
 
@@ -63,7 +72,9 @@ class TestVendorApprovalAdmin:
 
     @override_settings(EMAIL_BACKEND="", DEFAULT_FROM_EMAIL="", FRONTEND_URL="")
     def test_admin_email_health_reports_unhealthy_config(self, caplog):
-        admin_user = User.objects.create_superuser("email-health-unhealthy@t.com", "pass")
+        admin_user = User.objects.create_superuser(
+            "email-health-unhealthy@t.com", "pass"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
         caplog.set_level(logging.ERROR, logger="interface.governance.views")
@@ -85,11 +96,18 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("admin@t.com", "pass")
         admin_client.force_login(admin_user)
 
-        vendor_user = User.objects.create_user(email="v@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="v@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
-            user=vendor_user, business_name="V", category="photography",
-            description="A complete vendor description.", service_area="a", contact_email="e", contact_phone="1",
-            status="pending_review"
+            user=vendor_user,
+            business_name="V",
+            category="photography",
+            description="A complete vendor description.",
+            service_area="a",
+            contact_email="e",
+            contact_phone="1",
+            status="pending_review",
         )
 
         changelist_url = reverse("admin:vendors_vendorprofile_changelist")
@@ -108,20 +126,27 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("admin@t.com", "pass")
         admin_client.force_login(admin_user)
 
-        vendor_user = User.objects.create_user(email="v@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="v@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
-            user=vendor_user, business_name="V", category="photography",
-            description="A complete vendor description.", service_area="a", contact_email="e", contact_phone="1",
-            status="pending_review"
+            user=vendor_user,
+            business_name="V",
+            category="photography",
+            description="A complete vendor description.",
+            service_area="a",
+            contact_email="e",
+            contact_phone="1",
+            status="pending_review",
         )
 
         changelist_url = reverse("admin:vendors_vendorprofile_changelist")
         data = {
             "action": "reject_selected",
             "_selected_action": [vendor.pk],
-            "reason": "Incomplete information"
+            "reason": "Incomplete information",
         }
-        response = admin_client.post(changelist_url, data, follow=True)
+        admin_client.post(changelist_url, data, follow=True)
 
         vendor.refresh_from_db()
         assert vendor.status == "rejected"
@@ -132,11 +157,18 @@ class TestVendorApprovalAdmin:
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
 
-        vendor_user = User.objects.create_user(email="draft@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="draft@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
-            user=vendor_user, business_name="Draft", category="photography",
-            description="d", service_area="a", contact_email="e@example.com", contact_phone="1",
-            status="draft"
+            user=vendor_user,
+            business_name="Draft",
+            category="photography",
+            description="d",
+            service_area="a",
+            contact_email="e@example.com",
+            contact_phone="1",
+            status="draft",
         )
 
         response = api_client.post(reverse("admin-vendor-approve", args=[vendor.id]))
@@ -145,7 +177,9 @@ class TestVendorApprovalAdmin:
         assert response.status_code == 400
         assert vendor.status == "draft"
 
-    def test_admin_api_approval_syncs_marketplace_listing(self, admin_client, monkeypatch):
+    def test_admin_api_approval_syncs_marketplace_listing(
+        self, admin_client, monkeypatch
+    ):
         calls = []
         monkeypatch.setattr(
             "interface.governance.views.sync_vendor_to_marketplace",
@@ -155,11 +189,18 @@ class TestVendorApprovalAdmin:
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
 
-        vendor_user = User.objects.create_user(email="pending@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="pending@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
-            user=vendor_user, business_name="Pending", category="photography",
-            description="A complete vendor description.", service_area="a", contact_email="e@example.com", contact_phone="1",
-            status="pending_review"
+            user=vendor_user,
+            business_name="Pending",
+            category="photography",
+            description="A complete vendor description.",
+            service_area="a",
+            contact_email="e@example.com",
+            contact_phone="1",
+            status="pending_review",
         )
 
         response = api_client.post(reverse("admin-vendor-approve", args=[vendor.id]))
@@ -177,7 +218,9 @@ class TestVendorApprovalAdmin:
         api_client.force_authenticate(user=admin_user)
 
         for status in ["draft", "pending_review", "approved", "rejected", "suspended"]:
-            vendor_user = User.objects.create_user(email=f"{status}@t.com", password="p", role="vendor")
+            vendor_user = User.objects.create_user(
+                email=f"{status}@t.com", password="p", role="vendor"
+            )
             VendorProfile.objects.create(
                 user=vendor_user,
                 business_name=f"{status} vendor",
@@ -196,9 +239,14 @@ class TestVendorApprovalAdmin:
         assert response.data["results"][0]["status"] == "suspended"
         assert response.data["status_counts"]["approved"] == 1
 
-    @pytest.mark.parametrize("vendor_status", ["draft", "pending_review", "approved", "rejected", "suspended"])
+    @pytest.mark.parametrize(
+        "vendor_status",
+        ["draft", "pending_review", "approved", "rejected", "suspended"],
+    )
     def test_admin_api_vendor_detail_returns_all_vendor_statuses(self, vendor_status):
-        admin_user = User.objects.create_superuser(f"detail-admin-{vendor_status}@t.com", "pass")
+        admin_user = User.objects.create_superuser(
+            f"detail-admin-{vendor_status}@t.com", "pass"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
         vendor_user = User.objects.create_user(
@@ -226,7 +274,9 @@ class TestVendorApprovalAdmin:
             currency="RWF",
             package_tier="standard",
         )
-        PortfolioImage.objects.create(vendor=vendor, media_type=PortfolioImage.MediaType.IMAGE)
+        PortfolioImage.objects.create(
+            vendor=vendor, media_type=PortfolioImage.MediaType.IMAGE
+        )
 
         response = api_client.get(reverse("admin-vendor-detail", args=[vendor.id]))
 
@@ -241,7 +291,9 @@ class TestVendorApprovalAdmin:
         assert detail["review_context"]["portfolio_count"] == 1
 
     def test_admin_api_vendor_detail_requires_admin_role(self):
-        vendor_user = User.objects.create_user(email="detail-vendor@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="detail-vendor@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Private detail",
@@ -261,7 +313,9 @@ class TestVendorApprovalAdmin:
 
     def test_pending_vendor_public_profile_404_but_admin_detail_visible(self):
         admin_user = User.objects.create_superuser("public-admin@t.com", "pass")
-        vendor_user = User.objects.create_user(email="public-pending@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="public-pending@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Pending public",
@@ -276,8 +330,12 @@ class TestVendorApprovalAdmin:
         admin_client = APIClient()
         admin_client.force_authenticate(user=admin_user)
 
-        public_response = public_client.get(reverse("public-vendor-profile", args=[vendor.id]))
-        admin_response = admin_client.get(reverse("admin-vendor-detail", args=[vendor.id]))
+        public_response = public_client.get(
+            reverse("public-vendor-profile", args=[vendor.id])
+        )
+        admin_response = admin_client.get(
+            reverse("admin-vendor-detail", args=[vendor.id])
+        )
 
         assert public_response.status_code == 404
         assert admin_response.status_code == 200
@@ -319,7 +377,8 @@ class TestVendorApprovalAdmin:
             package_tier="standard",
             approval_status=ServicePackage.ApprovalStatus.APPROVED,
             last_approved_at=approved_at,
-            next_vendor_edit_allowed_at=approved_at + ServicePackage.vendor_edit_cooldown_delta(),
+            next_vendor_edit_allowed_at=approved_at
+            + ServicePackage.vendor_edit_cooldown_delta(),
         )
         media = PortfolioImage.objects.create(
             vendor=vendor,
@@ -392,23 +451,47 @@ class TestVendorApprovalAdmin:
             "audit_logs",
         }
         assert detail["profile"]["custom_category"] == "Lighting"
-        assert detail["profile"]["profile_image_url"] == "https://cdn.example.test/profile.jpg"
+        assert (
+            detail["profile"]["profile_image_url"]
+            == "https://cdn.example.test/profile.jpg"
+        )
         assert detail["user"]["id"] == str(vendor_user.id)
         assert detail["user"]["email"] == vendor_user.email
         assert detail["packages"][0]["id"] == str(package.id)
-        assert detail["packages"][0]["approval_status"] == ServicePackage.ApprovalStatus.APPROVED
-        assert detail["packages"][0]["last_approved_at"] == package.last_approved_at.isoformat()
-        assert detail["packages"][0]["next_vendor_edit_allowed_at"] == package.next_vendor_edit_allowed_at.isoformat()
+        assert (
+            detail["packages"][0]["approval_status"]
+            == ServicePackage.ApprovalStatus.APPROVED
+        )
+        assert (
+            detail["packages"][0]["last_approved_at"]
+            == package.last_approved_at.isoformat()
+        )
+        assert (
+            detail["packages"][0]["next_vendor_edit_allowed_at"]
+            == package.next_vendor_edit_allowed_at.isoformat()
+        )
         assert detail["packages"][0]["can_edit_now"] is False
         assert detail["portfolio"][0]["id"] == str(media.id)
-        assert detail["portfolio"][0]["visibility_status"] == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
-        assert detail["portfolio"][0]["quality_status"] == PortfolioImage.QualityStatus.NEEDS_MANUAL_REVIEW
+        assert (
+            detail["portfolio"][0]["visibility_status"]
+            == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+        )
+        assert (
+            detail["portfolio"][0]["quality_status"]
+            == PortfolioImage.QualityStatus.NEEDS_MANUAL_REVIEW
+        )
         assert detail["portfolio"][0]["display_url"] == media.cloudinary_secure_url
         assert detail["portfolio"][0]["width"] == 1200
         assert detail["verification_documents"][0]["id"] == str(document.id)
-        assert detail["verification_documents"][0]["fraud_status"] == VerificationDocument.FraudStatus.REVIEW_REQUIRED
+        assert (
+            detail["verification_documents"][0]["fraud_status"]
+            == VerificationDocument.FraudStatus.REVIEW_REQUIRED
+        )
         assert detail["verification_documents"][0]["fraud_reasons"] == ["name_mismatch"]
-        assert detail["verification_documents"][0]["odcr_result_summary"] == "Business registration detected."
+        assert (
+            detail["verification_documents"][0]["odcr_result_summary"]
+            == "Business registration detected."
+        )
         assert detail["review_context"] == {
             "packages_count": 1,
             "pending_packages_count": 0,
@@ -484,7 +567,9 @@ class TestVendorApprovalAdmin:
         is_active,
         expected_actions,
     ):
-        admin_user = User.objects.create_superuser(f"actions-admin-{vendor_status}@t.com", "pass")
+        admin_user = User.objects.create_superuser(
+            f"actions-admin-{vendor_status}@t.com", "pass"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
         vendor_user = User.objects.create_user(
@@ -509,7 +594,9 @@ class TestVendorApprovalAdmin:
         assert response.status_code == 200
         assert response.data["data"]["available_actions"] == expected_actions
 
-    def test_admin_api_suspend_and_reinstate_vendor_updates_marketplace(self, admin_client, monkeypatch):
+    def test_admin_api_suspend_and_reinstate_vendor_updates_marketplace(
+        self, admin_client, monkeypatch
+    ):
         deleted = []
         synced = []
         monkeypatch.setattr(
@@ -523,7 +610,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("admin@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="approved@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="approved@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Approved",
@@ -535,14 +624,18 @@ class TestVendorApprovalAdmin:
             status="approved",
         )
 
-        suspend_response = api_client.post(reverse("admin-vendor-suspend", args=[vendor.id]))
+        suspend_response = api_client.post(
+            reverse("admin-vendor-suspend", args=[vendor.id])
+        )
         vendor.refresh_from_db()
 
         assert suspend_response.status_code == 200
         assert vendor.status == "suspended"
         assert deleted == [str(vendor.id)]
 
-        reinstate_response = api_client.post(reverse("admin-vendor-reinstate", args=[vendor.id]))
+        reinstate_response = api_client.post(
+            reverse("admin-vendor-reinstate", args=[vendor.id])
+        )
         vendor.refresh_from_db()
 
         assert reinstate_response.status_code == 200
@@ -553,7 +646,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("policy-reject-admin@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="policy-reject-vendor@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="policy-reject-vendor@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Policy Reject",
@@ -568,7 +663,9 @@ class TestVendorApprovalAdmin:
         response = api_client.post(reverse("admin-vendor-reject", args=[vendor.id]))
 
         vendor.refresh_from_db()
-        audit = AuditLog.objects.get(action_type=AuditLog.ActionType.REJECT_VENDOR, target_id=vendor.id)
+        audit = AuditLog.objects.get(
+            action_type=AuditLog.ActionType.REJECT_VENDOR, target_id=vendor.id
+        )
         assert response.status_code == 200
         assert response.data["reason"]["source"] == "system"
         assert response.data["reason"]["policy_code"] == "vendor_profile_reject"
@@ -581,7 +678,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("policy-admin-reason@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="policy-admin-reason-vendor@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="policy-admin-reason-vendor@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Policy Admin Reason",
@@ -600,15 +699,25 @@ class TestVendorApprovalAdmin:
         )
 
         vendor.refresh_from_db()
-        audit = AuditLog.objects.get(action_type=AuditLog.ActionType.REJECT_VENDOR, target_id=vendor.id)
+        audit = AuditLog.objects.get(
+            action_type=AuditLog.ActionType.REJECT_VENDOR, target_id=vendor.id
+        )
         assert response.status_code == 200
         assert response.data["reason"]["source"] == "admin"
-        assert response.data["reason"]["reason"] == "Business registration number could not be verified."
-        assert vendor.rejection_reason == "Business registration number could not be verified."
+        assert (
+            response.data["reason"]["reason"]
+            == "Business registration number could not be verified."
+        )
+        assert (
+            vendor.rejection_reason
+            == "Business registration number could not be verified."
+        )
         assert audit.details["reason_source"] == "admin"
         assert audit.details["policy_code"] == "vendor_profile_reject"
 
-    def test_admin_vendor_suspend_and_reinstate_return_generated_policy_reasons(self, monkeypatch):
+    def test_admin_vendor_suspend_and_reinstate_return_generated_policy_reasons(
+        self, monkeypatch
+    ):
         deleted = []
         synced = []
         monkeypatch.setattr(
@@ -622,7 +731,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("policy-status-admin@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="policy-status-vendor@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="policy-status-vendor@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Policy Status",
@@ -634,22 +745,33 @@ class TestVendorApprovalAdmin:
             status="approved",
         )
 
-        suspend_response = api_client.post(reverse("admin-vendor-suspend", args=[vendor.id]))
+        suspend_response = api_client.post(
+            reverse("admin-vendor-suspend", args=[vendor.id])
+        )
         vendor.refresh_from_db()
-        reinstate_response = api_client.post(reverse("admin-vendor-reinstate", args=[vendor.id]))
+        reinstate_response = api_client.post(
+            reverse("admin-vendor-reinstate", args=[vendor.id])
+        )
         vendor.refresh_from_db()
 
-        suspend_audit = AuditLog.objects.get(action_type=AuditLog.ActionType.SUSPEND_VENDOR, target_id=vendor.id)
+        suspend_audit = AuditLog.objects.get(
+            action_type=AuditLog.ActionType.SUSPEND_VENDOR, target_id=vendor.id
+        )
         reinstate_audit = AuditLog.objects.get(
             action_type=AuditLog.ActionType.APPROVE_VENDOR,
             target_id=vendor.id,
             details__from="suspended",
         )
         assert suspend_response.status_code == 200
-        assert suspend_response.data["reason"]["policy_code"] == "vendor_profile_suspend"
+        assert (
+            suspend_response.data["reason"]["policy_code"] == "vendor_profile_suspend"
+        )
         assert suspend_audit.details["reason_source"] == "system"
         assert reinstate_response.status_code == 200
-        assert reinstate_response.data["reason"]["policy_code"] == "vendor_profile_reinstate"
+        assert (
+            reinstate_response.data["reason"]["policy_code"]
+            == "vendor_profile_reinstate"
+        )
         assert reinstate_audit.details["reason_source"] == "system"
         assert vendor.status == "approved"
         assert deleted == [str(vendor.id)]
@@ -657,16 +779,22 @@ class TestVendorApprovalAdmin:
 
     def test_admin_user_ban_and_reinstate_return_generated_policy_reasons(self):
         admin_user = User.objects.create_superuser("policy-user-admin@t.com", "pass")
-        target_user = User.objects.create_user(email="policy-user@t.com", password="p", role="planner")
+        target_user = User.objects.create_user(
+            email="policy-user@t.com", password="p", role="planner"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
 
         ban_response = api_client.post(reverse("admin-user-ban", args=[target_user.id]))
         target_user.refresh_from_db()
-        reinstate_response = api_client.post(reverse("admin-user-reinstate", args=[target_user.id]))
+        reinstate_response = api_client.post(
+            reverse("admin-user-reinstate", args=[target_user.id])
+        )
         target_user.refresh_from_db()
 
-        ban_audit = AuditLog.objects.get(action_type=AuditLog.ActionType.BAN_USER, target_id=target_user.id)
+        ban_audit = AuditLog.objects.get(
+            action_type=AuditLog.ActionType.BAN_USER, target_id=target_user.id
+        )
         reinstate_audit = AuditLog.objects.get(
             action_type=AuditLog.ActionType.REINSTATE_USER,
             target_id=target_user.id,
@@ -676,7 +804,9 @@ class TestVendorApprovalAdmin:
         assert ban_response.data["email"] == target_user.email
         assert ban_audit.details["reason_source"] == "system"
         assert reinstate_response.status_code == 200
-        assert reinstate_response.data["reason"]["policy_code"] == "user_account_reinstate"
+        assert (
+            reinstate_response.data["reason"]["policy_code"] == "user_account_reinstate"
+        )
         assert reinstate_response.data["email"] == target_user.email
         assert reinstate_audit.details["reason_source"] == "system"
         assert target_user.is_active is True
@@ -685,7 +815,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("package-admin@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="package-owner@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="package-owner@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Package Owner",
@@ -708,7 +840,9 @@ class TestVendorApprovalAdmin:
         )
 
         pending_response = api_client.get(reverse("admin-vendor-package-pending"))
-        approve_response = api_client.post(reverse("admin-vendor-package-approve", args=[package.id]))
+        approve_response = api_client.post(
+            reverse("admin-vendor-package-approve", args=[package.id])
+        )
         package.refresh_from_db()
 
         assert pending_response.status_code == 200
@@ -717,7 +851,9 @@ class TestVendorApprovalAdmin:
         assert package.approval_status == ServicePackage.ApprovalStatus.APPROVED
         assert package.is_active is True
 
-        delete_response = api_client.delete(reverse("admin-vendor-package-hard-delete", args=[package.id]))
+        delete_response = api_client.delete(
+            reverse("admin-vendor-package-hard-delete", args=[package.id])
+        )
 
         assert delete_response.status_code == 200
         assert not ServicePackage.all_objects.filter(id=package.id).exists()
@@ -726,7 +862,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("policy-package-admin@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="policy-package-owner@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="policy-package-owner@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Policy Package Owner",
@@ -755,8 +893,12 @@ class TestVendorApprovalAdmin:
             package_tier="standard",
         )
 
-        reject_response = api_client.post(reverse("admin-vendor-package-reject", args=[rejected_package.id]))
-        delete_response = api_client.delete(reverse("admin-vendor-package-hard-delete", args=[deleted_package.id]))
+        reject_response = api_client.post(
+            reverse("admin-vendor-package-reject", args=[rejected_package.id])
+        )
+        delete_response = api_client.delete(
+            reverse("admin-vendor-package-hard-delete", args=[deleted_package.id])
+        )
 
         rejected_package.refresh_from_db()
         reject_audit = AuditLog.objects.get(
@@ -770,17 +912,27 @@ class TestVendorApprovalAdmin:
         assert reject_response.status_code == 200
         assert reject_response.data["reason"]["policy_code"] == "service_package_reject"
         assert reject_response.data["reason"]["source"] == "system"
-        assert rejected_package.rejection_reason == reject_response.data["reason"]["reason"]
+        assert (
+            rejected_package.rejection_reason
+            == reject_response.data["reason"]["reason"]
+        )
         assert reject_audit.details["policy_code"] == "service_package_reject"
         assert delete_response.status_code == 200
-        assert delete_response.data["reason"]["policy_code"] == "service_package_hard_delete"
+        assert (
+            delete_response.data["reason"]["policy_code"]
+            == "service_package_hard_delete"
+        )
         assert delete_audit.details["reason_source"] == "system"
 
     def test_admin_package_approve_logs_policy_reason(self):
-        admin_user = User.objects.create_superuser("policy-package-approve-admin@t.com", "pass")
+        admin_user = User.objects.create_superuser(
+            "policy-package-approve-admin@t.com", "pass"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="policy-package-approve-owner@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="policy-package-approve-owner@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Policy Package Approve Owner",
@@ -801,16 +953,25 @@ class TestVendorApprovalAdmin:
             approval_status=ServicePackage.ApprovalStatus.WAITING_APPROVAL,
         )
 
-        response = api_client.post(reverse("admin-vendor-package-approve", args=[package.id]))
+        response = api_client.post(
+            reverse("admin-vendor-package-approve", args=[package.id])
+        )
 
-        audit = AuditLog.objects.get(action_type=AuditLog.ActionType.APPROVE_PACKAGE, target_id=package.id)
+        audit = AuditLog.objects.get(
+            action_type=AuditLog.ActionType.APPROVE_PACKAGE, target_id=package.id
+        )
         assert response.status_code == 200
         assert response.data["reason"]["policy_code"] == "service_package_approve"
-        assert response.data["package"]["approval_status"] == ServicePackage.ApprovalStatus.APPROVED
+        assert (
+            response.data["package"]["approval_status"]
+            == ServicePackage.ApprovalStatus.APPROVED
+        )
         assert audit.details["reason_source"] == "system"
 
     def test_vendor_cannot_hard_delete_package(self):
-        vendor_user = User.objects.create_user(email="not-admin@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="not-admin@t.com", password="p", role="vendor"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=vendor_user)
         vendor = VendorProfile.objects.create(
@@ -832,7 +993,9 @@ class TestVendorApprovalAdmin:
             package_tier="standard",
         )
 
-        response = api_client.delete(reverse("admin-vendor-package-hard-delete", args=[package.id]))
+        response = api_client.delete(
+            reverse("admin-vendor-package-hard-delete", args=[package.id])
+        )
 
         assert response.status_code == 403
         assert ServicePackage.all_objects.filter(id=package.id).exists()
@@ -841,7 +1004,9 @@ class TestVendorApprovalAdmin:
         admin_user = User.objects.create_superuser("portfolio-admin@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="portfolio-owner@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="portfolio-owner@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Portfolio Owner",
@@ -864,7 +1029,9 @@ class TestVendorApprovalAdmin:
         )
 
         pending_response = api_client.get(reverse("admin-vendor-portfolio-pending"))
-        approve_response = api_client.post(reverse("admin-vendor-portfolio-approve", args=[media.id]))
+        approve_response = api_client.post(
+            reverse("admin-vendor-portfolio-approve", args=[media.id])
+        )
         media.refresh_from_db()
 
         assert pending_response.status_code == 200
@@ -872,16 +1039,22 @@ class TestVendorApprovalAdmin:
         assert approve_response.status_code == 200
         assert media.visibility_status == PortfolioImage.VisibilityStatus.APPROVED
 
-        delete_response = api_client.delete(reverse("admin-vendor-portfolio-hard-delete", args=[media.id]))
+        delete_response = api_client.delete(
+            reverse("admin-vendor-portfolio-hard-delete", args=[media.id])
+        )
 
         assert delete_response.status_code == 200
         assert not PortfolioImage.all_objects.filter(id=media.id).exists()
 
     def test_admin_portfolio_reject_and_hard_delete_use_policy_reasons(self):
-        admin_user = User.objects.create_superuser("policy-portfolio-admin@t.com", "pass")
+        admin_user = User.objects.create_superuser(
+            "policy-portfolio-admin@t.com", "pass"
+        )
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="policy-portfolio-owner@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="policy-portfolio-owner@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Policy Portfolio Owner",
@@ -907,8 +1080,12 @@ class TestVendorApprovalAdmin:
             visibility_status=PortfolioImage.VisibilityStatus.WAITING_APPROVAL,
         )
 
-        reject_response = api_client.post(reverse("admin-vendor-portfolio-reject", args=[rejected_media.id]))
-        delete_response = api_client.delete(reverse("admin-vendor-portfolio-hard-delete", args=[deleted_media.id]))
+        reject_response = api_client.post(
+            reverse("admin-vendor-portfolio-reject", args=[rejected_media.id])
+        )
+        delete_response = api_client.delete(
+            reverse("admin-vendor-portfolio-hard-delete", args=[deleted_media.id])
+        )
 
         rejected_media.refresh_from_db()
         reject_audit = AuditLog.objects.get(
@@ -921,17 +1098,24 @@ class TestVendorApprovalAdmin:
         )
         assert reject_response.status_code == 200
         assert reject_response.data["reason"]["policy_code"] == "portfolio_media_reject"
-        assert rejected_media.rejection_reason == reject_response.data["reason"]["reason"]
+        assert (
+            rejected_media.rejection_reason == reject_response.data["reason"]["reason"]
+        )
         assert reject_audit.details["reason_source"] == "system"
         assert delete_response.status_code == 200
-        assert delete_response.data["reason"]["policy_code"] == "portfolio_media_hard_delete"
+        assert (
+            delete_response.data["reason"]["policy_code"]
+            == "portfolio_media_hard_delete"
+        )
         assert delete_audit.details["policy_code"] == "portfolio_media_hard_delete"
 
     def test_admin_cannot_approve_failed_portfolio_media(self):
         admin_user = User.objects.create_superuser("portfolio-admin2@t.com", "pass")
         api_client = APIClient()
         api_client.force_authenticate(user=admin_user)
-        vendor_user = User.objects.create_user(email="portfolio-failed@t.com", password="p", role="vendor")
+        vendor_user = User.objects.create_user(
+            email="portfolio-failed@t.com", password="p", role="vendor"
+        )
         vendor = VendorProfile.objects.create(
             user=vendor_user,
             business_name="Portfolio Failed",
@@ -950,7 +1134,9 @@ class TestVendorApprovalAdmin:
             visibility_status=PortfolioImage.VisibilityStatus.PRIVATE,
         )
 
-        response = api_client.post(reverse("admin-vendor-portfolio-approve", args=[media.id]))
+        response = api_client.post(
+            reverse("admin-vendor-portfolio-approve", args=[media.id])
+        )
 
         assert response.status_code == 400
         media.refresh_from_db()
@@ -968,11 +1154,11 @@ class TestUserAdminActions:
             first_name="Test",
             last_name="User",
             role="planner",
-            is_active=True
+            is_active=True,
         )
         changelist_url = reverse("admin:identity_user_changelist")
         data = {"action": "ban_selected", "_selected_action": [user.pk]}
-        response = admin_client.post(changelist_url, data, follow=True)
+        admin_client.post(changelist_url, data, follow=True)
 
         user.refresh_from_db()
         assert not user.is_active
@@ -987,11 +1173,11 @@ class TestUserAdminActions:
             first_name="Test",
             last_name="User",
             role="planner",
-            is_active=False
+            is_active=False,
         )
         changelist_url = reverse("admin:identity_user_changelist")
         data = {"action": "reinstate_selected", "_selected_action": [user.pk]}
-        response = admin_client.post(changelist_url, data, follow=True)
+        admin_client.post(changelist_url, data, follow=True)
 
         user.refresh_from_db()
         assert user.is_active

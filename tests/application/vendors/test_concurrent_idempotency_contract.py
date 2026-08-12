@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from threading import Event, Lock
-import uuid
 
 from application.vendors.profile.commands import CreateVendorProfileCommand
 from application.vendors.shared.commands import AuthenticatedActor
@@ -22,19 +22,44 @@ class StrictUnusedDependency:
     def _unexpected(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self._unexpected("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self._unexpected("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self._unexpected("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self._unexpected("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self._unexpected("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self._unexpected("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self._unexpected("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self._unexpected("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self._unexpected("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self._unexpected("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self._unexpected("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self._unexpected("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self._unexpected("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self._unexpected("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self._unexpected("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self._unexpected("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self._unexpected("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self._unexpected("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self._unexpected("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self._unexpected("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self._unexpected("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self._unexpected("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self._unexpected("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self._unexpected("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self._unexpected("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self._unexpected("create_at_next_order")
 
 
 class StrictConcurrentIdempotencyPort:
@@ -84,13 +109,17 @@ class StrictConcurrentIdempotencyPort:
                 record.completed.set()
             return result
 
-        assert record.completed.wait(timeout=2), "The first idempotent call did not complete."
+        assert record.completed.wait(timeout=2), (
+            "The first idempotent call did not complete."
+        )
         if record.error is not None:
             raise record.error
         return record.result
 
 
-def _handler(idempotency_port: StrictConcurrentIdempotencyPort) -> VendorCommandHandlers:
+def _handler(
+    idempotency_port: StrictConcurrentIdempotencyPort,
+) -> VendorCommandHandlers:
     unused = StrictUnusedDependency()
     return VendorCommandHandlers(
         vendor_repo=unused,
@@ -131,7 +160,9 @@ def test_concurrent_identical_idempotent_calls_execute_once_and_replay_completed
         with execution_lock:
             execution_count += 1
         operation_started.set()
-        assert allow_completion.wait(timeout=2), "The test did not release the operation."
+        assert allow_completion.wait(timeout=2), (
+            "The test did not release the operation."
+        )
         return completed_result
 
     def invoke():

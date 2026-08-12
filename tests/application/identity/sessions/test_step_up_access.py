@@ -73,7 +73,7 @@ def test_issues_step_up_token_after_password_verification():
 
 def test_rejects_wrong_password_without_issuing_token():
     user = _user()
-    use_case, _, password_hasher, token_service = _use_case(
+    use_case, _, _password_hasher, token_service = _use_case(
         user=user,
         password_valid=False,
         claims=_claims(str(user.id)),
@@ -124,7 +124,7 @@ def test_unknown_user_raises_not_found():
 
 def test_rejects_token_bound_to_a_different_account():
     user = _user()
-    use_case, _, password_hasher, token_service = _use_case(
+    use_case, _, _password_hasher, token_service = _use_case(
         user=user,
         claims=_claims(str(uuid.uuid4())),
     )

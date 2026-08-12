@@ -1,5 +1,5 @@
-from datetime import timedelta
 import uuid
+from datetime import timedelta
 
 import pytest
 
@@ -13,7 +13,9 @@ from domain.identity.recovery import (
 from domain.identity.shared import SystemClock
 
 
-def _token(*, status=PasswordResetTokenStatus.ACTIVE, expires_delta=timedelta(minutes=5)):
+def _token(
+    *, status=PasswordResetTokenStatus.ACTIVE, expires_delta=timedelta(minutes=5)
+):
     now = SystemClock().now()
     return PasswordResetToken(
         id=uuid.uuid4(),

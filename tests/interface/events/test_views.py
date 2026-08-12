@@ -1,10 +1,9 @@
-import uuid
 import pytest
 from django.urls import reverse
 from rest_framework.test import APIClient
 
-from interface.identity.models import User as DjangoUser
 from interface.events.models import Event as DjangoEvent
+from interface.identity.models import User as DjangoUser
 
 pytestmark = pytest.mark.django_db
 
@@ -113,7 +112,9 @@ class TestEventViews:
             event_type="wedding",
             event_date="2025-01-01",
         )
-        event.budget_lines.create(category="venue", description="Main hall", estimated_cost=1000)
+        event.budget_lines.create(
+            category="venue", description="Main hall", estimated_cost=1000
+        )
         self.client.force_authenticate(user=user)
         url = reverse("event-budget-lines", kwargs={"event_id": event.id})
         response = self.client.get(url)

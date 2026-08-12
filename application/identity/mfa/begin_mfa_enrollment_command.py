@@ -1,7 +1,7 @@
 """Command for beginning MFA enrollment."""
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)

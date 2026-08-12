@@ -1,20 +1,33 @@
 import uuid
-import pytest
-from datetime import datetime, timezone
-from httpx import AsyncClient, ASGITransport
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, Mock
+
+import pytest
+from httpx import ASGITransport, AsyncClient
 from redis.exceptions import RedisError
 from sqlalchemy import delete, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fastapi_app.main import app
-from fastapi_app.dependencies import get_query_handlers, get_command_handlers, get_marketplace_search_service
-from fastapi_app.database import get_session
-from fastapi_app.config import get_cors_origins, normalize_database_url, normalize_redis_url
-from fastapi_app.marketplace.models import ReviewModel, VendorListingModel
-from application.marketplace.search_service import MarketplaceSearchCache, MarketplaceSearchCriteria, MarketplaceSearchService
 from application.marketplace.dtos import ReviewDTO, SearchResultDTO, VendorListingDTO
+from application.marketplace.search_service import (
+    MarketplaceSearchCache,
+    MarketplaceSearchCriteria,
+    MarketplaceSearchService,
+)
+from fastapi_app.config import (
+    get_cors_origins,
+    normalize_database_url,
+    normalize_redis_url,
+)
+from fastapi_app.database import get_session
+from fastapi_app.dependencies import (
+    get_command_handlers,
+    get_marketplace_search_service,
+    get_query_handlers,
+)
+from fastapi_app.main import app
+from fastapi_app.marketplace.models import ReviewModel, VendorListingModel
 from fastapi_app.repositories import AsyncVendorListingRepository
 
 
@@ -67,7 +80,7 @@ async def test_public_reviews_hide_author_user_id(test_app, mock_query_handlers)
                 author_user_id=str(uuid.uuid4()),
                 rating=5,
                 comment="Excellent service",
-                created_at=datetime.now(timezone.utc),
+                created_at=datetime.now(UTC),
             )
         ],
         1,
@@ -83,7 +96,9 @@ async def test_public_reviews_hide_author_user_id(test_app, mock_query_handlers)
 
 
 class FakeSearchService:
-    def __init__(self, result: SearchResultDTO | None = None, error: Exception | None = None):
+    def __init__(
+        self, result: SearchResultDTO | None = None, error: Exception | None = None
+    ):
         self.result = result
         self.error = error
         self.seen_query = "unset"
@@ -92,7 +107,13 @@ class FakeSearchService:
         self.seen_query = criteria.query
         if self.error:
             raise self.error
-        return self.result or SearchResultDTO(items=[], total=0, page=criteria.page, page_size=criteria.page_size, total_pages=0)
+        return self.result or SearchResultDTO(
+            items=[],
+            total=0,
+            page=criteria.page,
+            page_size=criteria.page_size,
+            total_pages=0,
+        )
 
 
 @pytest.mark.asyncio
@@ -102,18 +123,26 @@ async def test_search_empty_q_returns_valid_empty_response():
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.get("/api/v1/marketplace/search?page=1&page_size=12&q=")
+            response = await client.get(
+                "/api/v1/marketplace/search?page=1&page_size=12&q="
+            )
     finally:
         app.dependency_overrides.clear()
 
     assert response.status_code == 200
-    assert response.json() == {"items": [], "total": 0, "page": 1, "page_size": 12, "total_pages": 0}
+    assert response.json() == {
+        "items": [],
+        "total": 0,
+        "page": 1,
+        "page_size": 12,
+        "total_pages": 0,
+    }
     assert service.seen_query is None
 
 
 @pytest.mark.asyncio
 async def test_search_can_return_approved_vendor():
-    vendor_id = str(uuid.uuid4())
+    str(uuid.uuid4())
     service = FakeSearchService(
         SearchResultDTO(
             items=[
@@ -139,7 +168,9 @@ async def test_search_can_return_approved_vendor():
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            response = await client.get("/api/v1/marketplace/search?page=1&page_size=12")
+            response = await client.get(
+                "/api/v1/marketplace/search?page=1&page_size=12"
+            )
     finally:
         app.dependency_overrides.clear()
 
@@ -163,8 +194,13 @@ async def test_search_database_failure_returns_controlled_503():
         app.dependency_overrides.clear()
 
     assert response.status_code == 503
-    assert response.headers["access-control-allow-origin"] == "https://linkapro.vercel.app"
-    assert response.json()["detail"]["message"] == "Marketplace search is temporarily unavailable."
+    assert (
+        response.headers["access-control-allow-origin"] == "https://linkapro.vercel.app"
+    )
+    assert (
+        response.json()["detail"]["message"]
+        == "Marketplace search is temporarily unavailable."
+    )
     assert response.json()["detail"]["request_id"]
 
 
@@ -200,7 +236,9 @@ async def test_cors_preflight_allows_primary_production_origin():
         )
 
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "https://linkapro.vercel.app"
+    assert (
+        response.headers["access-control-allow-origin"] == "https://linkapro.vercel.app"
+    )
 
 
 @pytest.mark.asyncio
@@ -232,7 +270,10 @@ async def test_cors_preflight_allows_frontend_production_origin():
         )
 
     assert response.status_code == 200
-    assert response.headers["access-control-allow-origin"] == "https://linkapro-frontend.vercel.app"
+    assert (
+        response.headers["access-control-allow-origin"]
+        == "https://linkapro-frontend.vercel.app"
+    )
 
 
 @pytest.mark.asyncio
@@ -299,7 +340,9 @@ async def test_marketplace_health_reports_listing_counts(session: AsyncSession):
 
 
 @pytest.mark.asyncio
-async def test_marketplace_public_routes_use_vendor_id_not_listing_row_id(session: AsyncSession):
+async def test_marketplace_public_routes_use_vendor_id_not_listing_row_id(
+    session: AsyncSession,
+):
     await session.execute(delete(ReviewModel))
     await session.execute(delete(VendorListingModel))
     await session.commit()
@@ -323,17 +366,27 @@ async def test_marketplace_public_routes_use_vendor_id_not_listing_row_id(sessio
         yield session
 
     app.dependency_overrides[get_session] = override_session
-    app.dependency_overrides[get_marketplace_search_service] = lambda: MarketplaceSearchService(
-        listing_repo=AsyncVendorListingRepository(session),
-        cache=None,
+    app.dependency_overrides[get_marketplace_search_service] = lambda: (
+        MarketplaceSearchService(
+            listing_repo=AsyncVendorListingRepository(session),
+            cache=None,
+        )
     )
     transport = ASGITransport(app=app)
     try:
         async with AsyncClient(transport=transport, base_url="http://test") as client:
-            search_response = await client.get("/api/v1/marketplace/search?page=1&page_size=12")
-            vendor_response = await client.get(f"/api/v1/marketplace/vendors/{vendor_uuid}")
-            listing_response = await client.get(f"/api/v1/marketplace/vendors/{listing_uuid}")
-            reviews_response = await client.get(f"/api/v1/marketplace/vendors/{vendor_uuid}/reviews")
+            search_response = await client.get(
+                "/api/v1/marketplace/search?page=1&page_size=12"
+            )
+            vendor_response = await client.get(
+                f"/api/v1/marketplace/vendors/{vendor_uuid}"
+            )
+            listing_response = await client.get(
+                f"/api/v1/marketplace/vendors/{listing_uuid}"
+            )
+            reviews_response = await client.get(
+                f"/api/v1/marketplace/vendors/{vendor_uuid}/reviews"
+            )
     finally:
         app.dependency_overrides.clear()
 
@@ -384,7 +437,9 @@ async def test_search_filters_approved_only_and_partial_location(session: AsyncS
     )
     await session.commit()
 
-    service = MarketplaceSearchService(listing_repo=AsyncVendorListingRepository(session), cache=None)
+    service = MarketplaceSearchService(
+        listing_repo=AsyncVendorListingRepository(session), cache=None
+    )
 
     result = await service.search(
         MarketplaceSearchCriteria(category="photography", location="Kigali"),
@@ -422,9 +477,13 @@ async def test_redis_unavailable_does_not_make_search_fail(session: AsyncSession
         rate_limit_requests=10,
         rate_limit_window_seconds=60,
     )
-    service = MarketplaceSearchService(listing_repo=AsyncVendorListingRepository(session), cache=cache)
+    service = MarketplaceSearchService(
+        listing_repo=AsyncVendorListingRepository(session), cache=cache
+    )
 
-    result = await service.search(MarketplaceSearchCriteria(page=1), client_id="test-client")
+    result = await service.search(
+        MarketplaceSearchCriteria(page=1), client_id="test-client"
+    )
 
     assert result.total == 1
     assert result.items[0].business_name == "No Redis Vendor"
@@ -450,20 +509,28 @@ def test_production_cors_requires_custom_domains(monkeypatch):
 
 
 def test_rediss_cert_required_is_normalized():
-    url = normalize_redis_url("rediss://default:secret@example.redis:6379?ssl_cert_reqs=CERT_REQUIRED")
+    url = normalize_redis_url(
+        "rediss://default:secret@example.redis:6379?ssl_cert_reqs=CERT_REQUIRED"
+    )
 
     assert "ssl_cert_reqs=required" in url
     assert "CERT_REQUIRED" not in url
 
 
 def test_database_url_normalization_requires_asyncpg():
-    assert normalize_database_url("postgresql://u:p@example.com/db").startswith("postgresql+asyncpg://")
-    with pytest.raises(RuntimeError, match="FASTAPI_DATABASE_URL must use postgresql\\+asyncpg://"):
+    assert normalize_database_url("postgresql://u:p@example.com/db").startswith(
+        "postgresql+asyncpg://"
+    )
+    with pytest.raises(
+        RuntimeError, match="FASTAPI_DATABASE_URL must use postgresql\\+asyncpg://"
+    ):
         normalize_database_url("mysql://u:p@example.com/db")
 
 
 @pytest.mark.asyncio
-async def test_internal_upsert_is_idempotent_and_non_approved_payload_deletes(session: AsyncSession, monkeypatch):
+async def test_internal_upsert_is_idempotent_and_non_approved_payload_deletes(
+    session: AsyncSession, monkeypatch
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
 
@@ -475,8 +542,12 @@ async def test_internal_upsert_is_idempotent_and_non_approved_payload_deletes(se
             self.invalidations += 1
 
     cache = FakeCache()
-    monkeypatch.setattr("fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret")
-    monkeypatch.setattr("fastapi_app.routers.internal.get_marketplace_search_cache", lambda: cache)
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.INTERNAL_SHARED_SECRET", "test-secret"
+    )
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal.get_marketplace_search_cache", lambda: cache
+    )
     monkeypatch.setenv("FASTAPI_ENV", "development")
     monkeypatch.setenv("FASTAPI_ALLOW_LEGACY_INTERNAL_SECRET", "true")
 
@@ -522,7 +593,9 @@ async def test_internal_upsert_is_idempotent_and_non_approved_payload_deletes(se
     assert first.status_code == 200
     assert second.status_code == 200
     count = await session.scalar(select(func.count()).select_from(VendorListingModel))
-    listing = await session.scalar(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id))
+    listing = await session.scalar(
+        select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+    )
     assert count == 1
     assert listing.business_name == "Updated"
 
@@ -547,6 +620,8 @@ async def test_internal_upsert_is_idempotent_and_non_approved_payload_deletes(se
 
     assert deleted.status_code == 200
     assert deleted.json()["listed"] is False
-    count_after_delete = await session.scalar(select(func.count()).select_from(VendorListingModel))
+    count_after_delete = await session.scalar(
+        select(func.count()).select_from(VendorListingModel)
+    )
     assert count_after_delete == 0
     assert cache.invalidations == 3

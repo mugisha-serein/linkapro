@@ -2,7 +2,6 @@ import os
 from pathlib import Path
 
 import django
-from django.conf import settings
 
 
 def _load_env_file(env_path: Path) -> None:

@@ -11,9 +11,6 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from application.identity.authentication import AuthenticationStatus
-from application.identity.authentication.complete_mfa_login_command import LoginTwoFactorCommand
-from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
-from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
 from application.identity.errors import (
     EmailVerificationRequiredError,
     InvalidCredentialsError,
@@ -23,16 +20,13 @@ from application.identity.errors import (
     OAuthRelinkRequiresStepUp,
     UserNotFoundError,
 )
-from application.identity.oauth.pending_oauth_link import issue_pending_oauth_link
-from domain.shared.utils import utc_now
-from domain.identity.account import AccountRole
-from interface.identity.shared.oauth_state_wiring import (
-    OAUTH_STATE_COOKIE_NAME,
-    clear_oauth_state_cookie,
-    consume_oauth_state,
-    issue_oauth_state,
-    set_oauth_state_cookie,
+from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
+from application.identity.mfa.confirm_mfa_enrollment_command import (
+    VerifyTwoFactorSetupCommand,
 )
+from application.identity.oauth.pending_oauth_link import issue_pending_oauth_link
+from domain.identity.account import AccountRole
+from domain.shared.utils import utc_now
 from interface.common.api_responses import api_error, api_success
 from interface.identity.services import (
     get_command_handlers,
@@ -51,6 +45,13 @@ from interface.identity.shared.cookies import (
     set_mfa_temp_cookie,
     set_pending_oauth_link_cookie,
     set_refresh_cookie,
+)
+from interface.identity.shared.oauth_state_wiring import (
+    OAUTH_STATE_COOKIE_NAME,
+    clear_oauth_state_cookie,
+    consume_oauth_state,
+    issue_oauth_state,
+    set_oauth_state_cookie,
 )
 from interface.identity.shared.serializers import (
     ConfirmOAuthLinkSerializer,
@@ -117,7 +118,9 @@ def _start_pending_link_confirmation(command, *, role: str):
         clear_auth_cookies(response)
         clear_mfa_temp_cookie(response)
         return response
-    response = _no_store_redirect(f"{_frontend_url()}{CONFIRM_GOOGLE_LINK_FRONTEND_PATH}")
+    response = _no_store_redirect(
+        f"{_frontend_url()}{CONFIRM_GOOGLE_LINK_FRONTEND_PATH}"
+    )
     clear_oauth_state_cookie(response)
     clear_auth_cookies(response)
     clear_mfa_temp_cookie(response)
@@ -267,7 +270,9 @@ class GoogleLoginView(APIView):
         raise AuthRateLimited(wait=wait, request=request)
 
     def get(self, request):
-        from interface.identity.shared.oauth_state_wiring import ALLOWED_OAUTH_SIGNUP_ROLES
+        from interface.identity.shared.oauth_state_wiring import (
+            ALLOWED_OAUTH_SIGNUP_ROLES,
+        )
 
         signup_role = (request.GET.get("role") or "").strip().lower()
         if signup_role not in ALLOWED_OAUTH_SIGNUP_ROLES:
@@ -277,7 +282,7 @@ class GoogleLoginView(APIView):
         try:
             challenge = issue_oauth_state(signup_role)
             auth_url = adapter.build_auth_url(state=challenge.state)
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             return _redirect_error("oauth_not_configured")
         response = redirect(auth_url)
         set_oauth_state_cookie(response, challenge)
@@ -364,7 +369,9 @@ class GoogleCallbackView(APIView):
 
         if result.requires_2fa:
             if not result.temp_token:
-                _log_mfa_required_without_temp_token(request, signup_role=state_result.role)
+                _log_mfa_required_without_temp_token(
+                    request, signup_role=state_result.role
+                )
                 response = _redirect_error("oauth_failed")
                 clear_oauth_state_cookie(response)
                 clear_auth_cookies(response)
@@ -440,6 +447,22 @@ class ConfirmOAuthLinkView(APIView):
                 request=request,
             )
             clear_pending_oauth_link_cookie(response)
+            return response
+        except EmailVerificationRequiredError:
+            # The account owner proved the password but the account has not
+            # verified its email yet — the re-run Google login defers to the
+            # verification flow. Surface a clean JSON response instead of a
+            # 500, and clear the spent grant cookie; the user verifies their
+            # email, then redoes Google sign-in.
+            logger.info("google_oauth_confirm_link_email_verification_required")
+            response = api_error(
+                code="email_verification_required",
+                message="Please verify your email address to sign in.",
+                status=status.HTTP_401_UNAUTHORIZED,
+                request=request,
+            )
+            clear_pending_oauth_link_cookie(response)
+            clear_auth_cookies(response)
             return response
 
         if result.requires_2fa:

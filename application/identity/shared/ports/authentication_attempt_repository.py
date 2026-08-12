@@ -6,8 +6,7 @@ from domain.identity.authentication import FailedAttemptCounter
 
 
 class AuthenticationAttemptRepository(Protocol):
-    def load_failed_attempt_counter(self, account_key: str) -> FailedAttemptCounter:
-        ...
+    def load_failed_attempt_counter(self, account_key: str) -> FailedAttemptCounter: ...
 
     def save_failed_attempt_counter(
         self,
@@ -16,11 +15,9 @@ class AuthenticationAttemptRepository(Protocol):
         *,
         observation_window_seconds: int,
         lock_duration_seconds: int,
-    ) -> None:
-        ...
+    ) -> None: ...
 
-    def clear_failed_attempt_counter(self, account_key: str) -> None:
-        ...
+    def clear_failed_attempt_counter(self, account_key: str) -> None: ...
 
 
 __all__ = ["AuthenticationAttemptRepository"]

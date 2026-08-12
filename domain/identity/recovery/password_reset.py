@@ -1,9 +1,10 @@
 """Password reset workflow model."""
+
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
-import uuid
 
 from domain.identity.credentials import PasswordHash
 
@@ -19,7 +20,9 @@ class PasswordReset:
     used_ip_hash: str | None
     used_user_agent_hash: str | None
 
-    def consume_token(self, *, policy: PasswordResetPolicy, now: datetime) -> PasswordResetToken:
+    def consume_token(
+        self, *, policy: PasswordResetPolicy, now: datetime
+    ) -> PasswordResetToken:
         return policy.consume_token(
             self.token,
             now=now,

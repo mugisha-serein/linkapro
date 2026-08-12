@@ -1,8 +1,8 @@
 import inspect
 import uuid
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional, get_type_hints
+from datetime import UTC, date, datetime, timedelta
+from typing import get_type_hints
 from unittest.mock import call, create_autospec
 
 import pytest
@@ -49,7 +49,9 @@ def _checklist() -> Checklist:
 
 
 def _checklist_item() -> ChecklistItem:
-    return ChecklistItem(id=uuid.uuid4(), checklist_id=uuid.uuid4(), description="Book venue")
+    return ChecklistItem(
+        id=uuid.uuid4(), checklist_id=uuid.uuid4(), description="Book venue"
+    )
 
 
 def _budget_line() -> BudgetLine:
@@ -67,7 +69,7 @@ def _guest() -> GuestEntry:
 
 
 def _timeline_block() -> TimelineBlock:
-    start = datetime(2026, 5, 1, 10, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 5, 1, 10, 0, tzinfo=UTC)
     return TimelineBlock(
         id=uuid.uuid4(),
         event_id=uuid.uuid4(),
@@ -89,8 +91,8 @@ CONTRACTS = [
     RepositoryContract(
         repository=IEventRepository,
         methods={
-            "get_by_id": ([("event_id", uuid.UUID)], Optional[Event]),
-            "list_by_planner": ([("planner_id", uuid.UUID)], List[Event]),
+            "get_by_id": ([("event_id", uuid.UUID)], Event | None),
+            "list_by_planner": ([("planner_id", uuid.UUID)], list[Event]),
             "save": ([("event", Event)], Event),
             "delete": ([("event_id", uuid.UUID)], type(None)),
         },
@@ -104,8 +106,8 @@ CONTRACTS = [
     RepositoryContract(
         repository=IChecklistRepository,
         methods={
-            "get_by_id": ([("checklist_id", uuid.UUID)], Optional[Checklist]),
-            "list_by_event": ([("event_id", uuid.UUID)], List[Checklist]),
+            "get_by_id": ([("checklist_id", uuid.UUID)], Checklist | None),
+            "list_by_event": ([("event_id", uuid.UUID)], list[Checklist]),
             "save": ([("checklist", Checklist)], Checklist),
             "delete": ([("checklist_id", uuid.UUID)], type(None)),
         },
@@ -119,8 +121,8 @@ CONTRACTS = [
     RepositoryContract(
         repository=IChecklistItemRepository,
         methods={
-            "get_by_id": ([("item_id", uuid.UUID)], Optional[ChecklistItem]),
-            "list_by_checklist": ([("checklist_id", uuid.UUID)], List[ChecklistItem]),
+            "get_by_id": ([("item_id", uuid.UUID)], ChecklistItem | None),
+            "list_by_checklist": ([("checklist_id", uuid.UUID)], list[ChecklistItem]),
             "save": ([("item", ChecklistItem)], ChecklistItem),
             "delete": ([("item_id", uuid.UUID)], type(None)),
         },
@@ -134,8 +136,8 @@ CONTRACTS = [
     RepositoryContract(
         repository=IBudgetLineRepository,
         methods={
-            "get_by_id": ([("line_id", uuid.UUID)], Optional[BudgetLine]),
-            "list_by_event": ([("event_id", uuid.UUID)], List[BudgetLine]),
+            "get_by_id": ([("line_id", uuid.UUID)], BudgetLine | None),
+            "list_by_event": ([("event_id", uuid.UUID)], list[BudgetLine]),
             "save": ([("line", BudgetLine)], BudgetLine),
             "delete": ([("line_id", uuid.UUID)], type(None)),
         },
@@ -149,8 +151,8 @@ CONTRACTS = [
     RepositoryContract(
         repository=IGuestEntryRepository,
         methods={
-            "get_by_id": ([("guest_id", uuid.UUID)], Optional[GuestEntry]),
-            "list_by_event": ([("event_id", uuid.UUID)], List[GuestEntry]),
+            "get_by_id": ([("guest_id", uuid.UUID)], GuestEntry | None),
+            "list_by_event": ([("event_id", uuid.UUID)], list[GuestEntry]),
             "save": ([("guest", GuestEntry)], GuestEntry),
             "delete": ([("guest_id", uuid.UUID)], type(None)),
         },
@@ -164,8 +166,8 @@ CONTRACTS = [
     RepositoryContract(
         repository=ITimelineBlockRepository,
         methods={
-            "get_by_id": ([("block_id", uuid.UUID)], Optional[TimelineBlock]),
-            "list_by_event": ([("event_id", uuid.UUID)], List[TimelineBlock]),
+            "get_by_id": ([("block_id", uuid.UUID)], TimelineBlock | None),
+            "list_by_event": ([("event_id", uuid.UUID)], list[TimelineBlock]),
             "save": ([("block", TimelineBlock)], TimelineBlock),
             "delete": ([("block_id", uuid.UUID)], type(None)),
         },
@@ -179,7 +181,9 @@ CONTRACTS = [
 ]
 
 
-@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda contract: contract.repository.__name__)
+@pytest.mark.parametrize(
+    "contract", CONTRACTS, ids=lambda contract: contract.repository.__name__
+)
 def test_event_repository_interface_method_signatures_are_current_contract(contract):
     assert contract.repository.__abstractmethods__ == frozenset(contract.methods)
 
@@ -188,29 +192,40 @@ def test_event_repository_interface_method_signatures_are_current_contract(contr
         signature = inspect.signature(method)
         hints = get_type_hints(method)
 
-        assert tuple(signature.parameters) == ("self", *(name for name, _ in expected_params))
+        assert tuple(signature.parameters) == (
+            "self",
+            *(name for name, _ in expected_params),
+        )
         for name, expected_type in expected_params:
             assert hints[name] is expected_type
         assert hints["return"] == expected_return
 
 
-@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda contract: contract.repository.__name__)
+@pytest.mark.parametrize(
+    "contract", CONTRACTS, ids=lambda contract: contract.repository.__name__
+)
 def test_event_repository_autospec_mocks_accept_current_call_shapes(contract):
     repo = create_autospec(contract.repository, instance=True, spec_set=True)
 
     for method_name, args in contract.calls:
         getattr(repo, method_name)(*args)
 
-    assert repo.method_calls == [call.__getattr__(method_name)(*args) for method_name, args in contract.calls]
+    assert repo.method_calls == [
+        call.__getattr__(method_name)(*args) for method_name, args in contract.calls
+    ]
 
 
-@pytest.mark.parametrize("contract", CONTRACTS, ids=lambda contract: contract.repository.__name__)
-def test_event_repository_autospec_mocks_reject_unknown_methods_and_missing_required_args(contract):
+@pytest.mark.parametrize(
+    "contract", CONTRACTS, ids=lambda contract: contract.repository.__name__
+)
+def test_event_repository_autospec_mocks_reject_unknown_methods_and_missing_required_args(
+    contract,
+):
     repo = create_autospec(contract.repository, instance=True, spec_set=True)
     first_method = next(iter(contract.methods))
 
     with pytest.raises(AttributeError):
-        repo.not_a_repository_method
+        repo.not_a_repository_method  # noqa: B018 - attribute access must raise for unknown methods
 
     with pytest.raises(TypeError):
         getattr(repo, first_method)()

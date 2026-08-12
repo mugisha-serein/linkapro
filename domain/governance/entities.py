@@ -1,9 +1,10 @@
 """Governance domain entities."""
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import Enum
-from typing import Optional, Dict, Any
+from typing import Any
 
 from sqlalchemy import Date
 
@@ -38,9 +39,9 @@ class AuditLog:
     id: uuid.UUID
     admin_id: uuid.UUID
     action_type: AdminActionType
-    target_type: str              # e.g., "user", "vendor", "review"
+    target_type: str  # e.g., "user", "vendor", "review"
     target_id: uuid.UUID
-    details: Dict[str, Any] = field(default_factory=dict)
+    details: dict[str, Any] = field(default_factory=dict)
     created_at: datetime = field(default_factory=utc_now)
 
 
@@ -52,16 +53,16 @@ class ContentFlag:
     content_id: uuid.UUID
     reason: str
     status: FlagStatus = FlagStatus.PENDING
-    admin_notes: Optional[str] = None
+    admin_notes: str | None = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
 
-    def mark_reviewed(self, notes: Optional[str] = None) -> None:
+    def mark_reviewed(self, notes: str | None = None) -> None:
         self.status = FlagStatus.REVIEWED
         self.admin_notes = notes
         self.updated_at = utc_now()
 
-    def dismiss(self, notes: Optional[str] = None) -> None:
+    def dismiss(self, notes: str | None = None) -> None:
         self.status = FlagStatus.DISMISSED
         self.admin_notes = notes
         self.updated_at = utc_now()

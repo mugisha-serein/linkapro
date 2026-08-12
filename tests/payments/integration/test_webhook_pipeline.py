@@ -1,18 +1,20 @@
 import uuid
-import secrets
+from datetime import timedelta
+from typing import ClassVar
+from unittest.mock import MagicMock, patch
+
 import pytest
 from django.urls import reverse
-from unittest.mock import MagicMock, patch
-from datetime import timedelta
 
+from domain.shared.utils import utc_now
 from interface.identity.models import User
-from interface.payments.models import Payment as DjangoPayment, WebhookEvent
-from payments.infrastructure.repositories import DjangoPaymentRepository
+from interface.payments.models import Payment as DjangoPayment
+from interface.payments.models import WebhookEvent
 from payments.application.handlers import PaymentCommandHandlers
 from payments.domain.entities import Payment as DomainPayment
-from payments.domain.value_objects import Money, Currency
-from payments.domain.enums import PaymentMethod, PaymentEnv, PaymentStatus
-from domain.shared.utils import utc_now
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.value_objects import Currency, Money
+from payments.infrastructure.repositories import DjangoPaymentRepository
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -37,7 +39,7 @@ class TestWebhookE2E:
         mock_key_provider.unwrap_dek.side_effect = lambda encrypted: last_dek["value"]
 
         mock_redis = MagicMock()
-        mock_redis.set.return_value = True   # lock acquisition succeeds
+        mock_redis.set.return_value = True  # lock acquisition succeeds
 
         # --- Create real repository with mocked infrastructure ---
         repo = DjangoPaymentRepository(
@@ -47,7 +49,9 @@ class TestWebhookE2E:
 
         # --- Mock other dependencies ---
         mock_webhook_repo = MagicMock()
-        mock_webhook_repo.exists.return_value = False   # ‼️ Critical fix: not already processed
+        mock_webhook_repo.exists.return_value = (
+            False  # ‼️ Critical fix: not already processed
+        )
         mock_webhook_repo.save_event = MagicMock()
 
         mock_audit_logger = MagicMock()
@@ -73,8 +77,13 @@ class TestWebhookE2E:
                 provider_reference = "flw_test_ref"
                 amount_minor_units = 1000
                 currency_code = "RWF"
-                raw_response = {"status": "success", "data": {}}
+                raw_response: ClassVar[dict[str, object]] = {
+                    "status": "success",
+                    "data": {},
+                }
+
             return DTO()
+
         handler.provider_gateway.verify_transaction = verify_success
 
         mock_get_handlers.return_value = handler
@@ -85,7 +94,7 @@ class TestWebhookE2E:
             password="p",
             first_name="Test",
             last_name="User",
-            role="planner"
+            role="planner",
         )
         domain_payment = DomainPayment(
             id=uuid.uuid4(),
@@ -113,7 +122,7 @@ class TestWebhookE2E:
             data={
                 "id": "evt_webhook",
                 "event": "charge.completed",
-                "data": {"tx_ref": "flw_test_ref"}
+                "data": {"tx_ref": "flw_test_ref"},
             },
             content_type="application/json",
             HTTP_VERIF_HASH="secret",

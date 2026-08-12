@@ -6,7 +6,10 @@ import requests
 from django.core.exceptions import ImproperlyConfigured
 from django.test import override_settings
 
-from payments.application.exceptions import InfrastructureUnavailableError, KeyProviderError
+from payments.application.exceptions import (
+    InfrastructureUnavailableError,
+    KeyProviderError,
+)
 from payments.infrastructure.vault_key_provider import VaultKeyProvider
 
 
@@ -82,7 +85,9 @@ def test_vault_key_provider_raises_for_missing_credential_file(monkeypatch, tmp_
     monkeypatch.setenv("VAULT_ROLE_ID_FILE", str(missing_role_file))
     monkeypatch.delenv("VAULT_SECRET_ID_FILE", raising=False)
 
-    with pytest.raises(ImproperlyConfigured, match="VAULT_ROLE_ID_FILE could not be read"):
+    with pytest.raises(
+        ImproperlyConfigured, match="VAULT_ROLE_ID_FILE could not be read"
+    ):
         VaultKeyProvider()
 
 
@@ -99,8 +104,18 @@ def test_vault_key_provider_successfully_authenticates_with_approle(monkeypatch)
     calls = []
 
     def request(method, url, headers=None, json=None, timeout=None):
-        calls.append({"method": method, "url": url, "headers": dict(headers or {}), "json": json, "timeout": timeout})
-        return _Response(payload={"auth": {"client_token": "vault-token", "lease_duration": 300}})
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": dict(headers or {}),
+                "json": json,
+                "timeout": timeout,
+            }
+        )
+        return _Response(
+            payload={"auth": {"client_token": "vault-token", "lease_duration": 300}}
+        )
 
     monkeypatch.setattr(provider.session, "request", request)
 
@@ -145,7 +160,9 @@ def test_vault_key_provider_passes_tls_ca_path_to_requests(monkeypatch):
     def request(method, url, headers=None, json=None, timeout=None, verify=None):
         calls.append({"url": url, "verify": verify})
         if url.endswith("/auth/approle/login"):
-            return _Response(payload={"auth": {"client_token": "vault-token", "lease_duration": 300}})
+            return _Response(
+                payload={"auth": {"client_token": "vault-token", "lease_duration": 300}}
+            )
         return _Response(payload={"data": {"ciphertext": "vault:v1:ciphertext"}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -166,14 +183,26 @@ def test_vault_key_provider_passes_tls_ca_path_to_requests(monkeypatch):
     VAULT_NAMESPACE="",
     VAULT_TOKEN_RENEWAL_MARGIN_SECONDS=60,
 )
-def test_vault_key_provider_sends_token_header_only_for_authenticated_requests(monkeypatch):
+def test_vault_key_provider_sends_token_header_only_for_authenticated_requests(
+    monkeypatch,
+):
     provider = VaultKeyProvider()
     calls = []
 
     def request(method, url, headers=None, json=None, timeout=None):
-        calls.append({"method": method, "url": url, "headers": dict(headers or {}), "json": json, "timeout": timeout})
+        calls.append(
+            {
+                "method": method,
+                "url": url,
+                "headers": dict(headers or {}),
+                "json": json,
+                "timeout": timeout,
+            }
+        )
         if url.endswith("/auth/approle/login"):
-            return _Response(payload={"auth": {"client_token": "vault-token", "lease_duration": 300}})
+            return _Response(
+                payload={"auth": {"client_token": "vault-token", "lease_duration": 300}}
+            )
         return _Response(payload={"data": {"ciphertext": "vault:v1:ciphertext"}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -195,7 +224,11 @@ def test_vault_key_provider_sends_token_header_only_for_authenticated_requests(m
 )
 def test_vault_key_provider_requires_exactly_32_byte_dek(monkeypatch, bad_dek):
     provider = VaultKeyProvider()
-    monkeypatch.setattr(provider.session, "request", lambda *args, **kwargs: pytest.fail("Vault should not be called"))
+    monkeypatch.setattr(
+        provider.session,
+        "request",
+        lambda *args, **kwargs: pytest.fail("Vault should not be called"),
+    )
 
     with pytest.raises(KeyProviderError):
         provider.wrap_dek(bad_dek)
@@ -204,11 +237,23 @@ def test_vault_key_provider_requires_exactly_32_byte_dek(monkeypatch, bad_dek):
 @pytest.mark.parametrize(
     ("exc", "expected"),
     [
-        (requests.ConnectionError("connection leaked detail"), InfrastructureUnavailableError),
-        (requests.ConnectTimeout("connection timeout leaked detail"), InfrastructureUnavailableError),
-        (requests.ReadTimeout("read timeout leaked detail"), InfrastructureUnavailableError),
+        (
+            requests.ConnectionError("connection leaked detail"),
+            InfrastructureUnavailableError,
+        ),
+        (
+            requests.ConnectTimeout("connection timeout leaked detail"),
+            InfrastructureUnavailableError,
+        ),
+        (
+            requests.ReadTimeout("read timeout leaked detail"),
+            InfrastructureUnavailableError,
+        ),
         (requests.Timeout("timeout leaked detail"), InfrastructureUnavailableError),
-        (requests.exceptions.SSLError("tls verification leaked detail"), InfrastructureUnavailableError),
+        (
+            requests.exceptions.SSLError("tls verification leaked detail"),
+            InfrastructureUnavailableError,
+        ),
     ],
 )
 @override_settings(
@@ -217,9 +262,13 @@ def test_vault_key_provider_requires_exactly_32_byte_dek(monkeypatch, bad_dek):
     VAULT_SECRET_ID="secret-id",
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
 )
-def test_vault_key_provider_maps_transport_failures_without_raw_detail(monkeypatch, exc, expected):
+def test_vault_key_provider_maps_transport_failures_without_raw_detail(
+    monkeypatch, exc, expected
+):
     provider = VaultKeyProvider()
-    monkeypatch.setattr(provider.session, "request", lambda *args, **kwargs: (_ for _ in ()).throw(exc))
+    monkeypatch.setattr(
+        provider.session, "request", lambda *args, **kwargs: (_ for _ in ()).throw(exc)
+    )
 
     with pytest.raises(expected) as raised:
         provider.wrap_dek(b"0" * 32)
@@ -230,13 +279,18 @@ def test_vault_key_provider_maps_transport_failures_without_raw_detail(monkeypat
 @pytest.mark.parametrize(
     ("response", "expected_message"),
     [
-        (_Response(json_error=ValueError("raw auth json"), status_code=200), "not valid JSON"),
+        (
+            _Response(json_error=ValueError("raw auth json"), status_code=200),
+            "not valid JSON",
+        ),
         (
             _Response(payload={"auth": {"lease_duration": 300}}, status_code=200),
             "missing required fields",
         ),
         (
-            _Response(payload={"auth": {"client_token": "vault-token"}}, status_code=200),
+            _Response(
+                payload={"auth": {"client_token": "vault-token"}}, status_code=200
+            ),
             "missing required fields",
         ),
     ],
@@ -247,7 +301,9 @@ def test_vault_key_provider_maps_transport_failures_without_raw_detail(monkeypat
     VAULT_SECRET_ID="secret-id",
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
 )
-def test_vault_key_provider_maps_invalid_auth_responses(monkeypatch, response, expected_message):
+def test_vault_key_provider_maps_invalid_auth_responses(
+    monkeypatch, response, expected_message
+):
     provider = VaultKeyProvider()
     monkeypatch.setattr(provider.session, "request", lambda *args, **kwargs: response)
 
@@ -275,9 +331,15 @@ def test_vault_key_provider_maps_invalid_auth_responses(monkeypatch, response, e
     VAULT_SECRET_ID="secret-id",
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
 )
-def test_vault_key_provider_maps_http_failures_without_raw_body(monkeypatch, status_code, payload, expected):
+def test_vault_key_provider_maps_http_failures_without_raw_body(
+    monkeypatch, status_code, payload, expected
+):
     provider = VaultKeyProvider()
-    monkeypatch.setattr(provider.session, "request", lambda *args, **kwargs: _Response(status_code, payload))
+    monkeypatch.setattr(
+        provider.session,
+        "request",
+        lambda *args, **kwargs: _Response(status_code, payload),
+    )
 
     with pytest.raises(expected) as raised:
         provider.wrap_dek(b"0" * 32)
@@ -291,7 +353,10 @@ def test_vault_key_provider_maps_http_failures_without_raw_body(monkeypatch, sta
     [
         (_Response(payload={"auth": {}}, status_code=200), "missing required fields"),
         (_Response(payload={"data": {}}, status_code=200), "missing required fields"),
-        (_Response(json_error=ValueError("raw json body"), status_code=200), "not valid JSON"),
+        (
+            _Response(json_error=ValueError("raw json body"), status_code=200),
+            "not valid JSON",
+        ),
     ],
 )
 @override_settings(
@@ -300,7 +365,9 @@ def test_vault_key_provider_maps_http_failures_without_raw_body(monkeypatch, sta
     VAULT_SECRET_ID="secret-id",
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
 )
-def test_vault_key_provider_maps_invalid_response_shapes(monkeypatch, response, expected_message):
+def test_vault_key_provider_maps_invalid_response_shapes(
+    monkeypatch, response, expected_message
+):
     provider = VaultKeyProvider()
     monkeypatch.setattr(provider.session, "request", lambda *args, **kwargs: response)
 
@@ -321,12 +388,16 @@ def test_vault_key_provider_maps_invalid_response_shapes(monkeypatch, response, 
     VAULT_SECRET_ID="secret-id",
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
 )
-def test_vault_key_provider_validates_encrypt_ciphertext_format(monkeypatch, ciphertext):
+def test_vault_key_provider_validates_encrypt_ciphertext_format(
+    monkeypatch, ciphertext
+):
     provider = VaultKeyProvider()
 
     def request(method, url, headers=None, json=None, timeout=None):
         if url.endswith("/auth/approle/login"):
-            return _Response(payload={"auth": {"client_token": "vault-token", "lease_duration": 300}})
+            return _Response(
+                payload={"auth": {"client_token": "vault-token", "lease_duration": 300}}
+            )
         return _Response(payload={"data": {"ciphertext": ciphertext}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -349,7 +420,9 @@ def test_vault_key_provider_successfully_wraps_32_byte_dek(monkeypatch):
     def request(method, url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "json": json})
         if url.endswith("/auth/approle/login"):
-            return _Response(payload={"auth": {"client_token": "vault-token", "lease_duration": 300}})
+            return _Response(
+                payload={"auth": {"client_token": "vault-token", "lease_duration": 300}}
+            )
         return _Response(payload={"data": {"ciphertext": "vault:v1:ciphertext"}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -373,7 +446,9 @@ def test_vault_key_provider_successfully_unwraps_32_byte_dek(monkeypatch):
 
     def request(method, url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "headers": dict(headers or {}), "json": json})
-        return _Response(payload={"data": {"plaintext": base64.b64encode(dek).decode("ascii")}})
+        return _Response(
+            payload={"data": {"plaintext": base64.b64encode(dek).decode("ascii")}}
+        )
 
     monkeypatch.setattr(provider.session, "request", request)
 
@@ -401,8 +476,17 @@ def test_vault_key_provider_tracks_lease_and_reauthenticates_before_expiry(monke
     def request(method, url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "headers": dict(headers or {})})
         if url.endswith("/auth/approle/login"):
-            token_number = sum(call["url"].endswith("/auth/approle/login") for call in calls)
-            return _Response(payload={"auth": {"client_token": f"vault-token-{token_number}", "lease_duration": 30}})
+            token_number = sum(
+                call["url"].endswith("/auth/approle/login") for call in calls
+            )
+            return _Response(
+                payload={
+                    "auth": {
+                        "client_token": f"vault-token-{token_number}",
+                        "lease_duration": 30,
+                    }
+                }
+            )
         return _Response(payload={"data": {"ciphertext": "vault:v1:ciphertext"}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -411,7 +495,11 @@ def test_vault_key_provider_tracks_lease_and_reauthenticates_before_expiry(monke
     provider.wrap_dek(b"1" * 32)
 
     auth_calls = [call for call in calls if call["url"].endswith("/auth/approle/login")]
-    transit_calls = [call for call in calls if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")]
+    transit_calls = [
+        call
+        for call in calls
+        if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")
+    ]
     assert len(auth_calls) == 2
     assert transit_calls[0]["headers"]["X-Vault-Token"] == "vault-token-1"
     assert transit_calls[1]["headers"]["X-Vault-Token"] == "vault-token-2"
@@ -431,7 +519,9 @@ def test_vault_key_provider_reuses_unexpired_token(monkeypatch):
     def request(method, url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "headers": dict(headers or {})})
         if url.endswith("/auth/approle/login"):
-            return _Response(payload={"auth": {"client_token": "vault-token", "lease_duration": 300}})
+            return _Response(
+                payload={"auth": {"client_token": "vault-token", "lease_duration": 300}}
+            )
         return _Response(payload={"data": {"ciphertext": "vault:v1:ciphertext"}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -439,9 +529,19 @@ def test_vault_key_provider_reuses_unexpired_token(monkeypatch):
     provider.wrap_dek(b"0" * 32)
     provider.wrap_dek(b"1" * 32)
 
-    assert len([call for call in calls if call["url"].endswith("/auth/approle/login")]) == 1
-    transit_calls = [call for call in calls if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")]
-    assert [call["headers"]["X-Vault-Token"] for call in transit_calls] == ["vault-token", "vault-token"]
+    assert (
+        len([call for call in calls if call["url"].endswith("/auth/approle/login")])
+        == 1
+    )
+    transit_calls = [
+        call
+        for call in calls
+        if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")
+    ]
+    assert [call["headers"]["X-Vault-Token"] for call in transit_calls] == [
+        "vault-token",
+        "vault-token",
+    ]
 
 
 @pytest.mark.parametrize("status_code", [401, 403])
@@ -452,18 +552,34 @@ def test_vault_key_provider_reuses_unexpired_token(monkeypatch):
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
     VAULT_TOKEN_RENEWAL_MARGIN_SECONDS=60,
 )
-def test_vault_key_provider_reauthenticates_once_on_auth_failure(monkeypatch, status_code):
+def test_vault_key_provider_reauthenticates_once_on_auth_failure(
+    monkeypatch, status_code
+):
     provider = VaultKeyProvider()
     calls = []
 
     def request(method, url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "headers": dict(headers or {})})
         if url.endswith("/auth/approle/login"):
-            token_number = sum(call["url"].endswith("/auth/approle/login") for call in calls)
-            return _Response(payload={"auth": {"client_token": f"vault-token-{token_number}", "lease_duration": 300}})
-        transit_attempt = sum(call["url"].endswith("/transit/encrypt/linkapro-payments-kek") for call in calls)
+            token_number = sum(
+                call["url"].endswith("/auth/approle/login") for call in calls
+            )
+            return _Response(
+                payload={
+                    "auth": {
+                        "client_token": f"vault-token-{token_number}",
+                        "lease_duration": 300,
+                    }
+                }
+            )
+        transit_attempt = sum(
+            call["url"].endswith("/transit/encrypt/linkapro-payments-kek")
+            for call in calls
+        )
         if transit_attempt == 1:
-            return _Response(status_code=status_code, payload={"errors": ["expired token"]})
+            return _Response(
+                status_code=status_code, payload={"errors": ["expired token"]}
+            )
         return _Response(payload={"data": {"ciphertext": "vault:v1:ciphertext"}})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -471,7 +587,11 @@ def test_vault_key_provider_reauthenticates_once_on_auth_failure(monkeypatch, st
     assert provider.wrap_dek(b"0" * 32) == b"vault:v1:ciphertext"
 
     auth_calls = [call for call in calls if call["url"].endswith("/auth/approle/login")]
-    transit_calls = [call for call in calls if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")]
+    transit_calls = [
+        call
+        for call in calls
+        if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")
+    ]
     assert len(auth_calls) == 2
     assert len(transit_calls) == 2
     assert transit_calls[0]["headers"]["X-Vault-Token"] == "vault-token-1"
@@ -485,15 +605,26 @@ def test_vault_key_provider_reauthenticates_once_on_auth_failure(monkeypatch, st
     VAULT_TRANSIT_KEY_NAME="linkapro-payments-kek",
     VAULT_TOKEN_RENEWAL_MARGIN_SECONDS=60,
 )
-def test_vault_key_provider_reauthenticates_only_once_on_repeated_auth_failure(monkeypatch):
+def test_vault_key_provider_reauthenticates_only_once_on_repeated_auth_failure(
+    monkeypatch,
+):
     provider = VaultKeyProvider()
     calls = []
 
     def request(method, url, headers=None, json=None, timeout=None):
         calls.append({"url": url, "headers": dict(headers or {})})
         if url.endswith("/auth/approle/login"):
-            token_number = sum(call["url"].endswith("/auth/approle/login") for call in calls)
-            return _Response(payload={"auth": {"client_token": f"vault-token-{token_number}", "lease_duration": 300}})
+            token_number = sum(
+                call["url"].endswith("/auth/approle/login") for call in calls
+            )
+            return _Response(
+                payload={
+                    "auth": {
+                        "client_token": f"vault-token-{token_number}",
+                        "lease_duration": 300,
+                    }
+                }
+            )
         return _Response(status_code=403, payload={"errors": ["permission denied"]})
 
     monkeypatch.setattr(provider.session, "request", request)
@@ -501,8 +632,20 @@ def test_vault_key_provider_reauthenticates_only_once_on_repeated_auth_failure(m
     with pytest.raises(KeyProviderError):
         provider.wrap_dek(b"0" * 32)
 
-    assert len([call for call in calls if call["url"].endswith("/auth/approle/login")]) == 2
-    assert len([call for call in calls if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")]) == 2
+    assert (
+        len([call for call in calls if call["url"].endswith("/auth/approle/login")])
+        == 2
+    )
+    assert (
+        len(
+            [
+                call
+                for call in calls
+                if call["url"].endswith("/transit/encrypt/linkapro-payments-kek")
+            ]
+        )
+        == 2
+    )
 
 
 @override_settings(
@@ -518,7 +661,9 @@ def test_vault_key_provider_maps_invalid_base64(monkeypatch):
     monkeypatch.setattr(
         provider.session,
         "request",
-        lambda *args, **kwargs: _Response(payload={"data": {"plaintext": "not-base64!"}}),
+        lambda *args, **kwargs: _Response(
+            payload={"data": {"plaintext": "not-base64!"}}
+        ),
     )
 
     with pytest.raises(KeyProviderError, match="invalid base64"):
@@ -538,7 +683,9 @@ def test_vault_key_provider_requires_decrypted_dek_length(monkeypatch):
     monkeypatch.setattr(
         provider.session,
         "request",
-        lambda *args, **kwargs: _Response(payload={"data": {"plaintext": base64.b64encode(b"short").decode("ascii")}}),
+        lambda *args, **kwargs: _Response(
+            payload={"data": {"plaintext": base64.b64encode(b"short").decode("ascii")}}
+        ),
     )
 
     with pytest.raises(KeyProviderError, match="exactly 32 bytes"):
@@ -555,7 +702,9 @@ def test_vault_key_provider_rejects_malformed_ciphertext_before_request(monkeypa
     provider = VaultKeyProvider()
     provider._token = "vault-token"
     provider._token_expires_at = time.monotonic() + 300
-    request = lambda *args, **kwargs: _Response(payload={"data": {"plaintext": base64.b64encode(b"0" * 32).decode()}})
+    request = lambda *args, **kwargs: _Response(
+        payload={"data": {"plaintext": base64.b64encode(b"0" * 32).decode()}}
+    )
     monkeypatch.setattr(provider.session, "request", request)
 
     with pytest.raises(KeyProviderError, match="malformed"):
@@ -572,7 +721,11 @@ def test_vault_key_provider_requires_ciphertext_bytes(monkeypatch):
     provider = VaultKeyProvider()
     provider._token = "vault-token"
     provider._token_expires_at = time.monotonic() + 300
-    monkeypatch.setattr(provider.session, "request", lambda *args, **kwargs: pytest.fail("Vault should not be called"))
+    monkeypatch.setattr(
+        provider.session,
+        "request",
+        lambda *args, **kwargs: pytest.fail("Vault should not be called"),
+    )
 
     with pytest.raises(KeyProviderError, match="bytes"):
         provider.unwrap_dek("vault:v1:ciphertext")

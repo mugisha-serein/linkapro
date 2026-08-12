@@ -11,7 +11,11 @@ from application.identity.shared.ports import (
     IdentityUnitOfWork,
     PasswordHasher,
 )
-from domain.identity.credentials import PasswordChangePolicy, PasswordHash, PasswordPolicy
+from domain.identity.credentials import (
+    PasswordChangePolicy,
+    PasswordHash,
+    PasswordPolicy,
+)
 
 
 class SetupPasswordUseCase:

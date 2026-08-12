@@ -1,7 +1,7 @@
 """Revoke every active session except the caller's current session."""
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from application.identity.shared.ports import SessionRepository, TokenFamilyRepository
 
@@ -30,7 +30,9 @@ class RevokeOtherSessionsUseCase:
 
     def execute(self, cmd: RevokeOtherSessionsCommand) -> RevokeOtherSessionsResult:
         current_session_id = str(cmd.current_session_id)
-        active_sessions = self.session_repository.list_active_identity_sessions(user_id=cmd.user_id)
+        active_sessions = self.session_repository.list_active_identity_sessions(
+            user_id=cmd.user_id
+        )
         revoked_count = 0
 
         for session in active_sessions:

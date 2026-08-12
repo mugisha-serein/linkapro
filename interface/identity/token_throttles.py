@@ -51,7 +51,9 @@ class SessionManagementRateLimited(APIException):
 
     def __init__(self, wait=None, request=None):
         self.wait = math.ceil(wait) if wait else None
-        super().__init__("Too many session management attempts. Please try again later.")
+        super().__init__(
+            "Too many session management attempts. Please try again later."
+        )
         self.detail = api_error_payload(
             code=self.default_code,
             message="Too many session management attempts. Please try again later.",
@@ -76,7 +78,7 @@ class TokenEndpointThrottle(SimpleRateThrottle):
             self.num_requests = 1
             self.duration = 60
             self.history = [self.now]
-            logger.error(
+            logger.exception(
                 "rate_limiter_unavailable",
                 extra={
                     "endpoint": request.path,
@@ -85,7 +87,6 @@ class TokenEndpointThrottle(SimpleRateThrottle):
                     "reason": exc.__class__.__name__,
                     **self.safe_metadata,
                 },
-                exc_info=True,
             )
             self._log_limited(request, reason="rate_limiter_unavailable")
             return False
@@ -303,6 +304,8 @@ def _refresh_token_fingerprint(request) -> str | None:
     token = extract_refresh_token(request)
     if not token:
         return None
-    key = str(getattr(settings, "RATE_LIMIT_HASH_KEY", "") or settings.SECRET_KEY).encode("utf-8")
+    key = str(
+        getattr(settings, "RATE_LIMIT_HASH_KEY", "") or settings.SECRET_KEY
+    ).encode("utf-8")
     digest = hmac.new(key, token.encode("utf-8"), hashlib.sha256).hexdigest()
     return digest

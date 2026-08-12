@@ -1,4 +1,5 @@
 """Verification challenge lifecycle."""
+
 from __future__ import annotations
 
 import uuid
@@ -10,21 +11,20 @@ from domain.identity.shared import AggregateRoot, SystemClock
 from .verification_code import VerificationCode
 from .verification_errors import (
     InvalidVerificationCode,
-    VerificationAttemptLimitExceeded,
-    VerificationChallengeConsumed,
-    VerificationChallengeExpired,
     VerificationAttemptsExhausted,
+    VerificationChallengeConsumed,
     VerificationExpired,
 )
 from .verification_events import (
     VerificationAttemptFailed,
-    VerificationChallengeExpired as VerificationChallengeExpiredEvent,
     VerificationChallengeIssued,
     VerificationChallengeResent,
     VerificationChallengeSucceeded,
 )
+from .verification_events import (
+    VerificationChallengeExpired as VerificationChallengeExpiredEvent,
+)
 from .verification_purpose import VerificationPurpose
-
 
 _system_clock = SystemClock()
 
@@ -59,7 +59,7 @@ class VerificationChallenge(AggregateRoot):
         max_attempts: int = 5,
         code_key: bytes,
         now: datetime | None = None,
-    ) -> "VerificationChallenge":
+    ) -> VerificationChallenge:
         occurred_at = _now_or_system(now)
         if ttl.total_seconds() <= 0:
             raise ValueError("Verification challenge TTL must be positive")
@@ -97,14 +97,20 @@ class VerificationChallenge(AggregateRoot):
 
     def ensure_usable(self, now: datetime | None = None) -> None:
         if self.is_succeeded:
-            raise VerificationChallengeConsumed("Verification challenge has already succeeded")
+            raise VerificationChallengeConsumed(
+                "Verification challenge has already succeeded"
+            )
         if self.is_expired(now):
             self.expire(now)
             raise VerificationExpired("Verification challenge has expired")
         if self.failed_attempts >= self.max_attempts:
-            raise VerificationAttemptsExhausted("Verification challenge attempt limit exceeded")
+            raise VerificationAttemptsExhausted(
+                "Verification challenge attempt limit exceeded"
+            )
 
-    def verify(self, code: VerificationCode, now: datetime | None = None, *, code_key: bytes) -> None:
+    def verify(
+        self, code: VerificationCode, now: datetime | None = None, *, code_key: bytes
+    ) -> None:
         occurred_at = _now_or_system(now)
         self.ensure_usable(occurred_at)
         if not code.matches_digest(self.code_digest, key=code_key):
@@ -148,7 +154,9 @@ class VerificationChallenge(AggregateRoot):
             )
         )
 
-    def mark_resent(self, *, resend_cooldown: timedelta, now: datetime | None = None) -> None:
+    def mark_resent(
+        self, *, resend_cooldown: timedelta, now: datetime | None = None
+    ) -> None:
         occurred_at = _now_or_system(now)
         if resend_cooldown.total_seconds() < 0:
             raise ValueError("Verification resend cooldown cannot be negative")

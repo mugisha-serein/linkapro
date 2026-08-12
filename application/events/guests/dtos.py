@@ -1,6 +1,5 @@
-from dataclasses import dataclass
-from typing import List, Optional
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -8,11 +7,10 @@ class GuestEntryDTO:
     id: uuid.UUID
     event_id: uuid.UUID
     full_name: str
-    email: Optional[str]
-    phone: Optional[str]
+    email: str | None
+    phone: str | None
     rsvp_status: str
-    dietary_restrictions: List[str]
+    dietary_restrictions: list[str]
     plus_one: bool
-    table_assignment: Optional[str]
-    notes: Optional[str]
-
+    table_assignment: str | None
+    notes: str | None

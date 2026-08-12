@@ -2,18 +2,20 @@ import hashlib
 import logging
 from functools import lru_cache
 
-from fastapi import Depends
-from fastapi import Request
-from sqlalchemy.ext.asyncio import AsyncSession
+from fastapi import Depends, Request
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from application.marketplace.handlers import (
+    MarketplaceCommandHandlers,
+    MarketplaceQueryHandlers,
+)
 from application.marketplace.search_service import (
     MarketplaceSearchCache,
     MarketplaceSearchCriteria,
     MarketplaceSearchService,
 )
-from fastapi_app.database import get_session
 from fastapi_app.config import (
     get_bool,
     is_production,
@@ -22,16 +24,13 @@ from fastapi_app.config import (
     require_env,
     require_int,
 )
+from fastapi_app.database import get_session
 from fastapi_app.repositories import (
-    AsyncVendorListingRepository,
     AsyncReviewRepository,
+    AsyncVendorListingRepository,
 )
-from application.marketplace.handlers import (
-    MarketplaceCommandHandlers,
-    MarketplaceQueryHandlers,
-)
-from infrastructure.adapters.fastapi_event_dispatcher import FastAPIEventDispatcher
 from fastapi_app.schemas import MarketplaceSearchRequest
+from infrastructure.adapters.fastapi_event_dispatcher import FastAPIEventDispatcher
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +55,19 @@ def get_marketplace_search_cache() -> MarketplaceSearchCache | None:
     if redis_client is None:
         return None
     try:
-        ttl_seconds = require_int("FASTAPI_MARKETPLACE_SEARCH_CACHE_TTL_SECONDS", minimum=60, maximum=300)
-        rate_limit_requests = require_int("FASTAPI_MARKETPLACE_SEARCH_RATE_LIMIT_REQUESTS", minimum=1)
-        rate_limit_window_seconds = require_int("FASTAPI_MARKETPLACE_SEARCH_RATE_LIMIT_WINDOW_SECONDS", minimum=1)
+        ttl_seconds = require_int(
+            "FASTAPI_MARKETPLACE_SEARCH_CACHE_TTL_SECONDS", minimum=60, maximum=300
+        )
+        rate_limit_requests = require_int(
+            "FASTAPI_MARKETPLACE_SEARCH_RATE_LIMIT_REQUESTS", minimum=1
+        )
+        rate_limit_window_seconds = require_int(
+            "FASTAPI_MARKETPLACE_SEARCH_RATE_LIMIT_WINDOW_SECONDS", minimum=1
+        )
     except RuntimeError:
-        logger.warning("Marketplace Redis cache settings are incomplete; search will skip Redis cache and rate limiting.")
+        logger.warning(
+            "Marketplace Redis cache settings are incomplete; search will skip Redis cache and rate limiting."
+        )
         return None
     return MarketplaceSearchCache(
         redis_client=redis_client,
@@ -78,7 +85,9 @@ def get_marketplace_search_params(
         query=params.q,
         category=params.category,
         location=params.location,
-        min_rating=params.min_rating if params.min_rating is not None else params.rating,
+        min_rating=params.min_rating
+        if params.min_rating is not None
+        else params.rating,
         min_price=params.min_price,
         max_price=params.max_price,
         page=params.page,
@@ -93,7 +102,9 @@ def get_marketplace_client_identifier(request: Request) -> str:
 
 
 def _resolve_client_source(request: Request) -> str:
-    trust_proxy_headers = get_bool("FASTAPI_TRUST_PROXY_HEADERS", default=is_production())
+    trust_proxy_headers = get_bool(
+        "FASTAPI_TRUST_PROXY_HEADERS", default=is_production()
+    )
     if trust_proxy_headers:
         forwarded_for = request.headers.get("x-forwarded-for")
         forwarded_client = _first_forwarded_for_value(forwarded_for)

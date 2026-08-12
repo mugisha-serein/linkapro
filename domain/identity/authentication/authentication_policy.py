@@ -1,9 +1,11 @@
 """Pure authentication eligibility policy."""
+
 from dataclasses import dataclass
 
 from domain.identity.account import AccountSuspended, AccountTemporarilyLocked
 from domain.identity.account.account_status_policy import AccountStatus
 from domain.identity.shared import DomainError
+
 from .authentication_errors import AccountEmailUnverified, AuthenticationNotAllowed
 
 # Stable failure codes returned by evaluate_authentication_eligibility() so
@@ -66,5 +68,9 @@ def ensure_authentication_allowed(account) -> None:
         raise AccountTemporarilyLocked("Account is temporarily locked")
     if account.status is AccountStatus.PENDING_VERIFICATION:
         raise AccountEmailUnverified("Account email is not verified")
-    if account.status is not AccountStatus.ACTIVE or not account.is_active or not account.is_verified:
+    if (
+        account.status is not AccountStatus.ACTIVE
+        or not account.is_active
+        or not account.is_verified
+    ):
         raise AuthenticationNotAllowed("Account is not allowed to authenticate")

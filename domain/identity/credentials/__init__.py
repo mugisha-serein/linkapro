@@ -1,6 +1,8 @@
 """Identity credential value objects."""
+
 from .credentials_events import UserPasswordChanged
 from .email_address import Email, InvalidEmailError
+from .password_change_policy import PasswordChangePolicy
 from .password_hash import PasswordHash
 from .password_history import (
     PasswordHistory,
@@ -9,7 +11,6 @@ from .password_history import (
     PasswordReuseNotAllowed,
     PasswordVerifier,
 )
-from .password_change_policy import PasswordChangePolicy
 from .password_policy import PasswordPolicy
 from .plain_password import PlainPassword, WeakPasswordError
 

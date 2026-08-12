@@ -6,14 +6,22 @@ import re
 import threading
 import time
 from pathlib import Path
-from typing import Optional
+
 import requests
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
-from tenacity import retry, stop_after_attempt, wait_exponential, retry_if_exception_type
+from tenacity import (
+    retry,
+    retry_if_exception_type,
+    stop_after_attempt,
+    wait_exponential,
+)
 
+from payments.application.exceptions import (
+    InfrastructureUnavailableError,
+    KeyProviderError,
+)
 from payments.application.ports import IKeyProvider
-from payments.application.exceptions import InfrastructureUnavailableError, KeyProviderError
 
 logger = logging.getLogger(__name__)
 VAULT_CIPHERTEXT_RE = re.compile(r"^vault:v\d+:.+$")
@@ -73,10 +81,12 @@ class VaultKeyProvider(IKeyProvider):
     """HashiCorp Vault Transit engine key provider."""
 
     def __init__(self):
-        self.vault_addr = _config_value("VAULT_ADDR").rstrip('/')
+        self.vault_addr = _config_value("VAULT_ADDR").rstrip("/")
         self.role_id = _file_config_value("VAULT_ROLE_ID")
         self.secret_id = _file_config_value("VAULT_SECRET_ID")
-        self.transit_key = _config_value("VAULT_TRANSIT_KEY_NAME", "linkapro-payments-kek")
+        self.transit_key = _config_value(
+            "VAULT_TRANSIT_KEY_NAME", "linkapro-payments-kek"
+        )
         self.namespace = _config_value("VAULT_NAMESPACE")
         self.ca_cert_path = _config_value("VAULT_CACERT")
         self.session = requests.Session()
@@ -88,27 +98,39 @@ class VaultKeyProvider(IKeyProvider):
         )
         if self.namespace:
             self.session.headers["X-Vault-Namespace"] = self.namespace
-        self.auth_timeout_seconds = int(_config_value("VAULT_AUTH_TIMEOUT_SECONDS", "10"))
-        self.request_timeout_seconds = int(_config_value("VAULT_REQUEST_TIMEOUT_SECONDS", "15"))
-        self.token_renewal_margin_seconds = int(_config_value("VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60"))
+        self.auth_timeout_seconds = int(
+            _config_value("VAULT_AUTH_TIMEOUT_SECONDS", "10")
+        )
+        self.request_timeout_seconds = int(
+            _config_value("VAULT_REQUEST_TIMEOUT_SECONDS", "15")
+        )
+        self.token_renewal_margin_seconds = int(
+            _config_value("VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60")
+        )
         self._token_lock = threading.RLock()
-        self._token: Optional[str] = None
+        self._token: str | None = None
         self._token_expires_at: float = 0.0
 
     def _authenticate(self) -> tuple[str, float]:
         """Authenticate with Vault using AppRole and return a token."""
         url = f"{self.vault_addr}/v1/auth/approle/login"
         payload = {"role_id": self.role_id, "secret_id": self.secret_id}
-        data = self._send("POST", url, payload, authenticated=False, timeout=self.auth_timeout_seconds)
+        data = self._send(
+            "POST", url, payload, authenticated=False, timeout=self.auth_timeout_seconds
+        )
         auth = data.get("auth") if isinstance(data, dict) else None
         token = auth.get("client_token") if isinstance(auth, dict) else None
         lease_duration = auth.get("lease_duration") if isinstance(auth, dict) else None
         if not token:
-            raise KeyProviderError("Vault authentication response is missing required fields")
+            raise KeyProviderError(
+                "Vault authentication response is missing required fields"
+            )
         try:
             lease_seconds = int(lease_duration)
         except (TypeError, ValueError) as exc:
-            raise KeyProviderError("Vault authentication response is missing required fields") from exc
+            raise KeyProviderError(
+                "Vault authentication response is missing required fields"
+            ) from exc
         if lease_seconds <= 0:
             raise KeyProviderError("Vault authentication response has an invalid lease")
         return str(token), time.monotonic() + lease_seconds
@@ -121,7 +143,10 @@ class VaultKeyProvider(IKeyProvider):
             return self._token
 
     def _token_expires_soon(self) -> bool:
-        return time.monotonic() >= self._token_expires_at - self.token_renewal_margin_seconds
+        return (
+            time.monotonic()
+            >= self._token_expires_at - self.token_renewal_margin_seconds
+        )
 
     def _clear_token(self) -> None:
         with self._token_lock:
@@ -153,7 +178,7 @@ class VaultKeyProvider(IKeyProvider):
         json_data: dict,
         *,
         authenticated: bool,
-        token: Optional[str] = None,
+        token: str | None = None,
         timeout: int,
         retry_auth_once: bool = False,
     ) -> dict:
@@ -170,13 +195,19 @@ class VaultKeyProvider(IKeyProvider):
 
         return self._handle_response(response)
 
-    def _request(self, method: str, url: str, headers: dict, json_data: dict, timeout: int) -> requests.Response:
+    def _request(
+        self, method: str, url: str, headers: dict, json_data: dict, timeout: int
+    ) -> requests.Response:
         try:
             kwargs = {"headers": headers, "json": json_data, "timeout": timeout}
             if self.ca_cert_path:
                 kwargs["verify"] = self.ca_cert_path
             return self.session.request(method, url, **kwargs)
-        except (requests.Timeout, requests.ConnectionError, requests.exceptions.SSLError) as exc:
+        except (
+            requests.Timeout,
+            requests.ConnectionError,
+            requests.exceptions.SSLError,
+        ) as exc:
             raise InfrastructureUnavailableError("Vault is unavailable") from exc
         except requests.RequestException as exc:
             raise InfrastructureUnavailableError("Vault request failed") from exc
@@ -190,7 +221,9 @@ class VaultKeyProvider(IKeyProvider):
                 error_data = {}
 
             if _response_mentions_sealed(error_data):
-                raise InfrastructureUnavailableError("Vault is unavailable because it is sealed")
+                raise InfrastructureUnavailableError(
+                    "Vault is unavailable because it is sealed"
+                )
             if status_code in {401, 403}:
                 raise KeyProviderError("Vault authentication or authorization failed")
             if status_code == 404:
@@ -203,7 +236,9 @@ class VaultKeyProvider(IKeyProvider):
 
         data = self._safe_json(response)
         if _response_mentions_sealed(data):
-            raise InfrastructureUnavailableError("Vault is unavailable because it is sealed")
+            raise InfrastructureUnavailableError(
+                "Vault is unavailable because it is sealed"
+            )
         return data
 
     def _safe_json(self, response: requests.Response) -> dict:
@@ -224,18 +259,22 @@ class VaultKeyProvider(IKeyProvider):
     def wrap_dek(self, dek: bytes) -> bytes:
         """Encrypt DEK using Vault transit."""
         dek = _require_dek(dek)
-        plaintext_b64 = base64.b64encode(dek).decode('ascii')
+        plaintext_b64 = base64.b64encode(dek).decode("ascii")
         path = f"transit/encrypt/{self.transit_key}"
         payload = {"plaintext": plaintext_b64}
         data = self._make_request("POST", path, payload)
         response_data = data.get("data") if isinstance(data, dict) else None
-        ciphertext = response_data.get("ciphertext") if isinstance(response_data, dict) else None
+        ciphertext = (
+            response_data.get("ciphertext") if isinstance(response_data, dict) else None
+        )
         if not ciphertext:
             raise KeyProviderError("Vault encrypt response is missing required fields")
         try:
             encoded_ciphertext = str(ciphertext).encode("ascii")
         except UnicodeEncodeError as exc:
-            raise KeyProviderError("Vault encrypt response ciphertext is not valid ASCII") from exc
+            raise KeyProviderError(
+                "Vault encrypt response ciphertext is not valid ASCII"
+            ) from exc
         _decode_vault_ciphertext(encoded_ciphertext)
         return encoded_ciphertext
 
@@ -252,13 +291,19 @@ class VaultKeyProvider(IKeyProvider):
         payload = {"ciphertext": ciphertext}
         data = self._make_request("POST", path, payload)
         response_data = data.get("data") if isinstance(data, dict) else None
-        plaintext_b64 = response_data.get("plaintext") if isinstance(response_data, dict) else None
+        plaintext_b64 = (
+            response_data.get("plaintext") if isinstance(response_data, dict) else None
+        )
         if not plaintext_b64:
             raise KeyProviderError("Vault decrypt response is missing required fields")
         try:
             dek = base64.b64decode(plaintext_b64, validate=True)
         except (binascii.Error, ValueError) as exc:
-            raise KeyProviderError("Vault decrypt response contained invalid base64") from exc
+            raise KeyProviderError(
+                "Vault decrypt response contained invalid base64"
+            ) from exc
         if len(dek) != 32:
-            raise KeyProviderError("Vault decrypt response DEK must be exactly 32 bytes")
+            raise KeyProviderError(
+                "Vault decrypt response DEK must be exactly 32 bytes"
+            )
         return dek

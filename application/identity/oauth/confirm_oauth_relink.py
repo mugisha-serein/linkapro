@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
 
 from application.identity.errors import OAuthRelinkRequiresStepUp, UserNotFoundError
 from application.identity.shared.ports import (
@@ -16,7 +16,6 @@ from application.identity.shared.ports import (
     StepUpGrantVerifier,
 )
 from domain.identity.oauth import OAuthLinkingAction, OAuthLinkingPolicy, OAuthProvider
-
 
 OAUTH_RELINK_STEP_UP_PURPOSE = "oauth_relink"
 
@@ -65,7 +64,9 @@ class ConfirmOAuthRelinkUseCase:
             cmd.provider_user_id,
         )
         if not oauth_identity:
-            raise OAuthRelinkRequiresStepUp("OAuth relink requires an existing provider identity")
+            raise OAuthRelinkRequiresStepUp(
+                "OAuth relink requires an existing provider identity"
+            )
 
         existing_account_link = self.oauth_repository.get_by_user_and_provider(
             target_account.id,
@@ -83,17 +84,25 @@ class ConfirmOAuthRelinkUseCase:
             decision.action is not OAuthLinkingAction.RELINK_PROVIDER_IDENTITY
             or not decision.provider_identity_owned_by_another_account
         ):
-            raise OAuthRelinkRequiresStepUp("OAuth relink requires a cross-account provider identity")
+            raise OAuthRelinkRequiresStepUp(
+                "OAuth relink requires a cross-account provider identity"
+            )
         if not cmd.step_up_grant:
-            raise OAuthRelinkRequiresStepUp("OAuth relink requires step-up verification")
+            raise OAuthRelinkRequiresStepUp(
+                "OAuth relink requires step-up verification"
+            )
         if not self.step_up_grant_verifier.verify(
             cmd.step_up_grant,
             user_id=target_account.id,
             purpose=OAUTH_RELINK_STEP_UP_PURPOSE,
         ):
-            raise OAuthRelinkRequiresStepUp("OAuth relink requires step-up verification")
+            raise OAuthRelinkRequiresStepUp(
+                "OAuth relink requires step-up verification"
+            )
 
-        oauth_identity.link_to(target_account.id, decision, occurred_at=self.clock.now())
+        oauth_identity.link_to(
+            target_account.id, decision, occurred_at=self.clock.now()
+        )
         target_account.relink_oauth_provider(cmd.provider, now=self.clock.now())
 
         self.account_repository.save(target_account)
@@ -108,7 +117,7 @@ class ConfirmOAuthRelinkUseCase:
 
 
 __all__ = [
+    "OAUTH_RELINK_STEP_UP_PURPOSE",
     "ConfirmOAuthRelinkCommand",
     "ConfirmOAuthRelinkUseCase",
-    "OAUTH_RELINK_STEP_UP_PURPOSE",
 ]

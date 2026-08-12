@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
 import uuid
+from collections.abc import Callable
 
 from django.db import IntegrityError, transaction
 from django.db.models import Max
@@ -9,11 +9,11 @@ from django.db.models import Max
 from application.vendors.errors import VendorConflict, VendorResourceNotFound
 from application.vendors.portfolio.ports import PortfolioImageCreationPort
 from domain.vendors.portfolio.entity import PortfolioImage
+from infrastructure.repos.profile.django_aggregate_uow import (
+    DjangoVendorAggregateUnitOfWork,
+)
 from interface.vendors.models import PortfolioImage as DjangoImage
 from interface.vendors.models import VendorProfile as DjangoVendor
-
-from infrastructure.repos.profile.django_aggregate_uow import DjangoVendorAggregateUnitOfWork
-
 
 _ACTIVE_ORDER_CONSTRAINT = "vendors_portfolio_active_order_unique"
 _MAX_ORDER_RACE_ATTEMPTS = 3
@@ -22,7 +22,9 @@ _MAX_ORDER_RACE_ATTEMPTS = 3
 class DjangoPortfolioImageCreationPort(PortfolioImageCreationPort):
     """Assign one active vendor order and persist media/events atomically."""
 
-    def __init__(self, aggregate_uow: DjangoVendorAggregateUnitOfWork | None = None) -> None:
+    def __init__(
+        self, aggregate_uow: DjangoVendorAggregateUnitOfWork | None = None
+    ) -> None:
         self.aggregate_uow = aggregate_uow or DjangoVendorAggregateUnitOfWork()
 
     def create_at_next_order(
@@ -71,13 +73,11 @@ class DjangoPortfolioImageCreationPort(PortfolioImageCreationPort):
 
     @staticmethod
     def _next_active_order(vendor_id: uuid.UUID) -> int:
-        max_order = (
-            DjangoImage.all_objects.filter(
-                vendor_id=vendor_id,
-                is_active=True,
-                is_deleted=False,
-            ).aggregate(max_order=Max("order"))["max_order"]
-        )
+        max_order = DjangoImage.all_objects.filter(
+            vendor_id=vendor_id,
+            is_active=True,
+            is_deleted=False,
+        ).aggregate(max_order=Max("order"))["max_order"]
         return (max_order if max_order is not None else -1) + 1
 
     @staticmethod
@@ -89,12 +89,9 @@ class DjangoPortfolioImageCreationPort(PortfolioImageCreationPort):
             return constraint_name == _ACTIVE_ORDER_CONSTRAINT
 
         message = str(exc).lower()
-        return (
-            _ACTIVE_ORDER_CONSTRAINT in message
-            or (
-                "unique" in message
-                and "portfolio" in message
-                and "vendor" in message
-                and "order" in message
-            )
+        return _ACTIVE_ORDER_CONSTRAINT in message or (
+            "unique" in message
+            and "portfolio" in message
+            and "vendor" in message
+            and "order" in message
         )

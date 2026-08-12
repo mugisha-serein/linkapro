@@ -3,8 +3,14 @@ import pytest
 from django.contrib.auth.hashers import check_password
 from django.test import override_settings
 
+from application.identity.authorization import SuspendAccountUseCase
+from application.identity.authorization.suspend_account_command import (
+    SuspendAccountCommand,
+)
 from application.identity.credentials import ChangePasswordUseCase, SetupPasswordUseCase
-from application.identity.credentials.change_password_command import ChangePasswordCommand
+from application.identity.credentials.change_password_command import (
+    ChangePasswordCommand,
+)
 from application.identity.credentials.setup_password_command import SetupPasswordCommand
 from application.identity.mfa import (
     BeginMfaEnrollmentUseCase,
@@ -12,10 +18,10 @@ from application.identity.mfa import (
     DisableMfaUseCase,
 )
 from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
-from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
+from application.identity.mfa.confirm_mfa_enrollment_command import (
+    VerifyTwoFactorSetupCommand,
+)
 from application.identity.mfa.disable_mfa_command import DisableMfaCommand
-from application.identity.authorization import SuspendAccountUseCase
-from application.identity.authorization.suspend_account_command import SuspendAccountCommand
 from application.identity.recovery.reset_password import ResetPasswordCommandHandler
 from application.identity.recovery.reset_password_command import (
     PasswordResetTokenInput,
@@ -27,20 +33,28 @@ from domain.identity.credentials import PlainPassword
 from domain.identity.mfa import TOTPSecret
 from domain.identity.shared.security_reason import SecurityReason
 from domain.identity.verification import VerificationCode
-from interface.identity.models import IdentitySession, PasswordHistoryEntry, PasswordResetToken, User
 from infrastructure.identity.clock import SystemClock
-from infrastructure.identity.django_identity_session_store import DjangoIdentitySessionStore
+from infrastructure.identity.django_identity_session_store import (
+    DjangoIdentitySessionStore,
+)
 from infrastructure.identity.django_mfa_challenge_store import (
     DjangoMfaEnrollmentStore,
     DjangoMfaReplayStore,
 )
-from infrastructure.identity.django_password_reset_gateway import DjangoPasswordResetGateway
+from infrastructure.identity.django_password_reset_gateway import (
+    DjangoPasswordResetGateway,
+)
 from infrastructure.identity.django_unit_of_work import DjangoIdentityUnitOfWork
 from infrastructure.identity.django_user_repository import DjangoUserRepository
 from infrastructure.identity.jwt_token_service import JWTTokenService
 from infrastructure.identity.pyotp_totp_service import PyotpTotpService
 from infrastructure.identity.shared.security_primitives import DjangoPasswordHasher
-
+from interface.identity.models import (
+    IdentitySession,
+    PasswordHistoryEntry,
+    PasswordResetToken,
+    User,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -67,21 +81,26 @@ class _KeyProvider:
         return self._PREFIX + dek
 
     def unwrap_dek(self, wrapped):
-        return wrapped[len(self._PREFIX):]
+        return wrapped[len(self._PREFIX) :]
 
 
 def _repo() -> DjangoUserRepository:
     return DjangoUserRepository(key_provider=_KeyProvider())
 
 
-def _revoke_all_sessions_use_case(token_family_repository=None) -> RevokeAllSessionsUseCase:
+def _revoke_all_sessions_use_case(
+    token_family_repository=None,
+) -> RevokeAllSessionsUseCase:
     return RevokeAllSessionsUseCase(
         session_repository=DjangoIdentitySessionStore(),
-        token_family_repository=token_family_repository or RecordingTokenFamilyRepository(),
+        token_family_repository=token_family_repository
+        or RecordingTokenFamilyRepository(),
     )
 
 
-def _user(*, email: str, password: str | None = "CurrentPass1!", two_factor_enabled=False) -> User:
+def _user(
+    *, email: str, password: str | None = "CurrentPass1!", two_factor_enabled=False
+) -> User:
     user = User.objects.create_user(
         email=email,
         password=password,
@@ -205,7 +224,10 @@ def test_disable_mfa_rolls_back_secret_flag_and_account_version_on_failure():
     assert user.totp_secret == original_secret
     assert user.two_factor_enabled is True
     assert user.auth_token_version == 0
-    assert _repo().get_totp_secret(user.id).reveal_for_totp_verification() == "JBSWY3DPEHPK3PXP"
+    assert (
+        _repo().get_totp_secret(user.id).reveal_for_totp_verification()
+        == "JBSWY3DPEHPK3PXP"
+    )
 
 
 def test_suspend_account_rolls_back_hash_status_version_sessions_and_outbox_on_failure():

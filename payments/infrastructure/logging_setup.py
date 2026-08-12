@@ -1,19 +1,23 @@
-import structlog
 import re
-import logging
+
+import structlog
+
 
 def scrub_pii(logger, method_name, event_dict):
     """Remove emails, phones, card patterns from log messages."""
     for key in list(event_dict.keys()):
         value = str(event_dict[key])
         # Remove emails
-        value = re.sub(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}', '[EMAIL]', value)
+        value = re.sub(
+            r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", "[EMAIL]", value
+        )
         # Remove phone numbers (simple pattern)
-        value = re.sub(r'\+\d{1,3}\d{4,14}', '[PHONE]', value)
+        value = re.sub(r"\+\d{1,3}\d{4,14}", "[PHONE]", value)
         # Remove card-like patterns (4000-0000-0000-0000)
-        value = re.sub(r'\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b', '[CARD]', value)
+        value = re.sub(r"\b\d{4}[ -]?\d{4}[ -]?\d{4}[ -]?\d{4}\b", "[CARD]", value)
         event_dict[key] = value
     return event_dict
+
 
 def setup_logging():
     structlog.configure(

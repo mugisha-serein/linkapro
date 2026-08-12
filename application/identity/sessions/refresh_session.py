@@ -1,7 +1,5 @@
 """Refresh an identity session by rotating a refresh token."""
 
-from typing import Tuple
-
 from application.identity.shared.dtos.token_claims import (
     RotatedTokenPairRequest,
     TokenBootstrapClaims,
@@ -37,7 +35,7 @@ class RefreshSessionUseCase:
         self.token_service = token_service
         self.session_policy = session_policy or SessionPolicy()
 
-    def execute(self, refresh_token: str) -> Tuple[str, str, dict]:
+    def execute(self, refresh_token: str) -> tuple[str, str, dict]:
         claims = self.token_service.inspect_refresh_token(
             refresh_token,
             context="refresh_token_rotation",
@@ -65,7 +63,9 @@ class RefreshSessionUseCase:
         if not decision.allowed:
             raise_refresh_rejection(decision)
 
-        bootstrap_claims = self.session_bootstrap_reader.get_bootstrap_claims(claims.user_id, claims.session_id)
+        bootstrap_claims = self.session_bootstrap_reader.get_bootstrap_claims(
+            claims.user_id, claims.session_id
+        )
         if not bootstrap_claims:
             raise AuthenticationNotAllowed("User is no longer active")
 
@@ -79,5 +79,6 @@ class RefreshSessionUseCase:
             )
         )
         return issued.access_token, issued.refresh_token, issued.bootstrap_claims.values
+
 
 __all__ = ["RefreshSessionUseCase"]

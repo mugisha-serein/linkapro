@@ -8,7 +8,6 @@ from rest_framework.test import APIClient
 from interface.identity.models import User
 from interface.vendors.models import ServicePackage, VendorProfile
 
-
 pytestmark = pytest.mark.django_db
 
 
@@ -57,7 +56,9 @@ def test_portfolio_missing_item_uses_structured_error_contract(vendor_client):
     assert response.status_code == 404
     assert response.data["success"] is False
     assert response.data["code"] == "vendor_portfolio_item_not_found"
-    assert response.data["message"] == "Image not found or does not belong to this vendor."
+    assert (
+        response.data["message"] == "Image not found or does not belong to this vendor."
+    )
     assert response.data["detail"] == response.data["message"]
     assert response.data["field_errors"] == {}
 
@@ -80,7 +81,10 @@ def test_package_missing_item_uses_structured_error_contract(vendor_client):
     assert response.status_code == 404
     assert response.data["success"] is False
     assert response.data["code"] == "vendor_package_not_found"
-    assert response.data["message"] == "Package not found or does not belong to this vendor."
+    assert (
+        response.data["message"]
+        == "Package not found or does not belong to this vendor."
+    )
     assert response.data["field_errors"] == {}
 
 
@@ -121,7 +125,9 @@ def test_package_activate_uses_structured_admin_approval_error(vendor_client):
 
 def test_verification_document_error_preserves_field_and_adds_contract(vendor_client):
     client, _ = vendor_client
-    document_file = SimpleUploadedFile("license.png", b"invalid", content_type="image/png")
+    document_file = SimpleUploadedFile(
+        "license.png", b"invalid", content_type="image/png"
+    )
 
     response = client.post(
         reverse("vendor-verification-documents"),

@@ -1,19 +1,24 @@
-from django.utils import timezone
-from datetime import date
 import uuid
 
-from interface.identity.models import User
+from django.utils import timezone as django_timezone
+
+from interface.documents.models import ExportJob
 from interface.events.models import (
-    Event,
-    EventVendorAssignment,
+    BudgetLine,
     Checklist,
     ChecklistItem,
-    BudgetLine,
+    Event,
+    EventVendorAssignment,
     GuestEntry,
     TimelineBlock,
 )
-from interface.vendors.models import VendorProfile, PortfolioImage, ServicePackage, Inquiry
-from interface.documents.models import ExportJob
+from interface.identity.models import User
+from interface.vendors.models import (
+    Inquiry,
+    PortfolioImage,
+    ServicePackage,
+    VendorProfile,
+)
 
 
 def create_user(**kwargs):
@@ -35,7 +40,7 @@ def create_event(**kwargs):
     defaults = {
         "name": "Test Event",
         "event_type": "wedding",
-        "event_date": date.today() + timezone.timedelta(days=30),
+        "event_date": django_timezone.now().date() + django_timezone.timedelta(days=30),
         "venue": "Test Venue",
         "expected_guests": 100,
         "total_budget": 5000.00,
@@ -94,8 +99,8 @@ def create_timeline_block(**kwargs):
         kwargs["event"] = create_event()
     defaults = {
         "title": "Ceremony",
-        "start_time": timezone.now(),
-        "end_time": timezone.now() + timezone.timedelta(hours=1),
+        "start_time": django_timezone.now(),
+        "end_time": django_timezone.now() + django_timezone.timedelta(hours=1),
         "order": 0,
     }
     defaults.update(kwargs)
@@ -153,9 +158,17 @@ def create_service_package(**kwargs):
         "is_active": False,
     }
     defaults.update(kwargs)
-    if defaults.get("approval_status") == ServicePackage.ApprovalStatus.APPROVED and not defaults.get("last_approved_at"):
-        defaults["last_approved_at"] = timezone.now()
-    if defaults.get("approval_status") == ServicePackage.ApprovalStatus.REJECTED and not defaults.get("rejection_reason"):
+    if defaults.get(
+        "approval_status"
+    ) == ServicePackage.ApprovalStatus.APPROVED and not defaults.get(
+        "last_approved_at"
+    ):
+        defaults["last_approved_at"] = django_timezone.now()
+    if defaults.get(
+        "approval_status"
+    ) == ServicePackage.ApprovalStatus.REJECTED and not defaults.get(
+        "rejection_reason"
+    ):
         defaults["rejection_reason"] = "Rejected during review."
     return ServicePackage.objects.create(**defaults)
 

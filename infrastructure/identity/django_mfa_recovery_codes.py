@@ -34,7 +34,9 @@ def _serialize_recovery_codes(recovery_codes: tuple[RecoveryCode, ...]) -> list[
         {
             "id": str(recovery_code.id),
             "code_hash": recovery_code.code_hash,
-            "used_at": recovery_code.used_at.isoformat() if recovery_code.used_at else None,
+            "used_at": recovery_code.used_at.isoformat()
+            if recovery_code.used_at
+            else None,
         }
         for recovery_code in recovery_codes
     ]
@@ -68,10 +70,18 @@ class DjangoMfaRecoveryCodeRepository(MfaRecoveryCodeRepository):
     def get_for_user(self, user_id: uuid.UUID) -> tuple[RecoveryCode, ...]:
         return _deserialize_recovery_codes(cache.get(_recovery_codes_key(user_id)))
 
-    def save_for_user(self, user_id: uuid.UUID, recovery_codes: tuple[RecoveryCode, ...]) -> None:
-        cache.set(_recovery_codes_key(user_id), _serialize_recovery_codes(recovery_codes), timeout=None)
+    def save_for_user(
+        self, user_id: uuid.UUID, recovery_codes: tuple[RecoveryCode, ...]
+    ) -> None:
+        cache.set(
+            _recovery_codes_key(user_id),
+            _serialize_recovery_codes(recovery_codes),
+            timeout=None,
+        )
 
-    def replace_for_user(self, user_id: uuid.UUID, recovery_codes: tuple[RecoveryCode, ...]) -> None:
+    def replace_for_user(
+        self, user_id: uuid.UUID, recovery_codes: tuple[RecoveryCode, ...]
+    ) -> None:
         self.save_for_user(user_id, recovery_codes)
 
 

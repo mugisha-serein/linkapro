@@ -1,7 +1,9 @@
 import pytest
 
+from infrastructure.identity.django_identity_session_store import (
+    DjangoIdentitySessionStore,
+)
 from interface.identity.models import IdentitySession, User
-from infrastructure.identity.django_identity_session_store import DjangoIdentitySessionStore
 
 
 @pytest.mark.django_db
@@ -13,7 +15,7 @@ def test_list_active_identity_sessions_returns_only_active_sessions_ordered_by_l
         last_name="User",
         role="planner",
     )
-    older = IdentitySession.objects.create(user=user, token_family="family-older")
+    IdentitySession.objects.create(user=user, token_family="family-older")
     newer = IdentitySession.objects.create(user=user, token_family="family-newer")
     IdentitySession.objects.create(
         user=user,

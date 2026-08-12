@@ -6,4 +6,3 @@ class EventType(str, Enum):
     TRAVEL = "travel"
     CORPORATE = "corporate"
     OTHER = "other"
-

@@ -3,7 +3,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -67,7 +66,10 @@ def test_production_settings_raise_if_sendgrid_api_key_missing():
     )
 
     assert result.returncode != 0
-    assert "SENDGRID_API_KEY must be set for production password reset emails." in result.stderr
+    assert (
+        "SENDGRID_API_KEY must be set for production password reset emails."
+        in result.stderr
+    )
 
 
 def test_production_settings_raise_if_default_from_email_missing():
@@ -134,7 +136,10 @@ def test_production_settings_raise_if_vault_addr_is_not_https():
     )
 
     assert result.returncode != 0
-    assert "VAULT_ADDR must be a valid HTTPS URL for production field encryption." in result.stderr
+    assert (
+        "VAULT_ADDR must be a valid HTTPS URL for production field encryption."
+        in result.stderr
+    )
 
 
 def test_production_settings_raise_if_vault_addr_is_invalid():
@@ -144,7 +149,10 @@ def test_production_settings_raise_if_vault_addr_is_invalid():
     )
 
     assert result.returncode != 0
-    assert "VAULT_ADDR must be a valid HTTPS URL for production field encryption." in result.stderr
+    assert (
+        "VAULT_ADDR must be a valid HTTPS URL for production field encryption."
+        in result.stderr
+    )
 
 
 def test_production_settings_accept_vault_credential_file_env(tmp_path):
@@ -178,14 +186,7 @@ def test_development_and_test_settings_allow_local_http_vault_addresses():
     )
 
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "from interface.settings import development, test",
-                "assert development.VAULT_ADDR == 'http://127.0.0.1:8200'",
-                "assert test.VAULT_ADDR == 'http://127.0.0.1:8200'",
-                "print('ok')",
-            ]
-        ),
+        "from interface.settings import development, test\nassert development.VAULT_ADDR == 'http://127.0.0.1:8200'\nassert test.VAULT_ADDR == 'http://127.0.0.1:8200'\nprint('ok')",
         env,
     )
 
@@ -206,7 +207,10 @@ def test_production_settings_reject_blank_vault_credential_file(tmp_path):
     )
 
     assert result.returncode != 0
-    assert "VAULT_ROLE_ID_FILE must not be blank for production field encryption." in result.stderr
+    assert (
+        "VAULT_ROLE_ID_FILE must not be blank for production field encryption."
+        in result.stderr
+    )
 
 
 def test_production_settings_reject_non_positive_vault_timeouts():
@@ -237,7 +241,10 @@ def test_production_settings_reject_negative_vault_renewal_margin():
     )
 
     assert result.returncode != 0
-    assert "VAULT_TOKEN_RENEWAL_MARGIN_SECONDS must be a non-negative integer" in result.stderr
+    assert (
+        "VAULT_TOKEN_RENEWAL_MARGIN_SECONDS must be a non-negative integer"
+        in result.stderr
+    )
 
 
 def test_production_settings_raise_if_password_reset_hash_key_missing():
@@ -272,13 +279,7 @@ def test_production_settings_raise_if_email_verification_code_hash_key_missing()
 
 def test_production_settings_default_token_env_is_production():
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "from interface.settings import production as settings",
-                "assert settings.TOKEN_ENV == 'production'",
-                "print('ok')",
-            ]
-        ),
+        "from interface.settings import production as settings\nassert settings.TOKEN_ENV == 'production'\nprint('ok')",
         _production_env(TOKEN_ENV=None, PAYMENT_ENV="live"),
     )
 
@@ -288,15 +289,7 @@ def test_production_settings_default_token_env_is_production():
 
 def test_production_settings_builds_celery_databases_from_redis_url():
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "from interface.settings import production as settings",
-                "assert settings.CELERY_BROKER_URL == 'redis://localhost:6379/0'",
-                "assert settings.CELERY_RESULT_BACKEND == 'redis://localhost:6379/1'",
-                "assert settings.CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP is True",
-                "print('ok')",
-            ]
-        ),
+        "from interface.settings import production as settings\nassert settings.CELERY_BROKER_URL == 'redis://localhost:6379/0'\nassert settings.CELERY_RESULT_BACKEND == 'redis://localhost:6379/1'\nassert settings.CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP is True\nprint('ok')",
         _production_env(REDIS_URL="redis://localhost:6379"),
     )
 
@@ -316,17 +309,7 @@ def test_production_settings_reject_empty_token_env():
 
 def test_rediss_redis_url_sets_celery_ssl_options_to_cert_required():
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "import ssl",
-                "from interface.settings import production as settings",
-                "assert settings.CELERY_BROKER_URL.startswith('rediss://')",
-                "assert settings.CELERY_BROKER_USE_SSL['ssl_cert_reqs'] is ssl.CERT_REQUIRED",
-                "assert settings.CELERY_REDIS_BACKEND_USE_SSL['ssl_cert_reqs'] is ssl.CERT_REQUIRED",
-                "assert settings.CACHES['default']['OPTIONS']['ssl_cert_reqs'] is ssl.CERT_REQUIRED",
-                "print('ok')",
-            ]
-        ),
+        "import ssl\nfrom interface.settings import production as settings\nassert settings.CELERY_BROKER_URL.startswith('rediss://')\nassert settings.CELERY_BROKER_USE_SSL['ssl_cert_reqs'] is ssl.CERT_REQUIRED\nassert settings.CELERY_REDIS_BACKEND_USE_SSL['ssl_cert_reqs'] is ssl.CERT_REQUIRED\nassert settings.CACHES['default']['OPTIONS']['ssl_cert_reqs'] is ssl.CERT_REQUIRED\nprint('ok')",
         _production_env(REDIS_URL="rediss://default:secret@example.redis:6379/0"),
     )
 
@@ -336,19 +319,7 @@ def test_rediss_redis_url_sets_celery_ssl_options_to_cert_required():
 
 def test_rediss_redis_url_builds_redis_client_with_cert_required():
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "import ssl",
-                "from unittest.mock import patch",
-                "from interface.common.redis_config import get_redis_client",
-                "with patch('interface.common.redis_config.Redis.from_url') as from_url:",
-                "    get_redis_client()",
-                "from_url.assert_called_once()",
-                "assert from_url.call_args.args[0].startswith('rediss://')",
-                "assert from_url.call_args.kwargs['ssl_cert_reqs'] is ssl.CERT_REQUIRED",
-                "print('ok')",
-            ]
-        ),
+        "import ssl\nfrom unittest.mock import patch\nfrom interface.common.redis_config import get_redis_client\nwith patch('interface.common.redis_config.Redis.from_url') as from_url:\n    get_redis_client()\nfrom_url.assert_called_once()\nassert from_url.call_args.args[0].startswith('rediss://')\nassert from_url.call_args.kwargs['ssl_cert_reqs'] is ssl.CERT_REQUIRED\nprint('ok')",
         _production_env(REDIS_URL="rediss://default:secret@example.redis:6379/0"),
     )
 
@@ -358,16 +329,7 @@ def test_rediss_redis_url_builds_redis_client_with_cert_required():
 
 def test_redis_url_does_not_set_celery_ssl_options():
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "from interface.settings import production as settings",
-                "assert settings.CELERY_BROKER_URL.startswith('redis://')",
-                "assert not hasattr(settings, 'CELERY_BROKER_USE_SSL')",
-                "assert not hasattr(settings, 'CELERY_REDIS_BACKEND_USE_SSL')",
-                "assert 'OPTIONS' not in settings.CACHES['default']",
-                "print('ok')",
-            ]
-        ),
+        "from interface.settings import production as settings\nassert settings.CELERY_BROKER_URL.startswith('redis://')\nassert not hasattr(settings, 'CELERY_BROKER_USE_SSL')\nassert not hasattr(settings, 'CELERY_REDIS_BACKEND_USE_SSL')\nassert 'OPTIONS' not in settings.CACHES['default']\nprint('ok')",
         _production_env(REDIS_URL="redis://localhost:6379/0"),
     )
 
@@ -377,17 +339,7 @@ def test_redis_url_does_not_set_celery_ssl_options():
 
 def test_celery_ssl_options_follow_final_celery_urls_not_redis_url():
     result = _run_settings_snippet(
-        "\n".join(
-            [
-                "from interface.settings import production as settings",
-                "assert settings.REDIS_URL.startswith('rediss://')",
-                "assert settings.CELERY_BROKER_URL.startswith('redis://')",
-                "assert settings.CELERY_RESULT_BACKEND.startswith('redis://')",
-                "assert not hasattr(settings, 'CELERY_BROKER_USE_SSL')",
-                "assert not hasattr(settings, 'CELERY_REDIS_BACKEND_USE_SSL')",
-                "print('ok')",
-            ]
-        ),
+        "from interface.settings import production as settings\nassert settings.REDIS_URL.startswith('rediss://')\nassert settings.CELERY_BROKER_URL.startswith('redis://')\nassert settings.CELERY_RESULT_BACKEND.startswith('redis://')\nassert not hasattr(settings, 'CELERY_BROKER_USE_SSL')\nassert not hasattr(settings, 'CELERY_REDIS_BACKEND_USE_SSL')\nprint('ok')",
         _production_env(
             REDIS_URL="rediss://default:secret@example.redis:6379",
             CELERY_BROKER_URL="redis://localhost:6379/0",

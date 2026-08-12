@@ -1,9 +1,12 @@
 import os
-from celery import Celery
+
 import django
+from celery import Celery
 from django.apps import apps
 
-PRODUCTION_SETTINGS_ERROR = "DJANGO_SETTINGS_MODULE must be set for Celery worker/beat in production."
+PRODUCTION_SETTINGS_ERROR = (
+    "DJANGO_SETTINGS_MODULE must be set for Celery worker/beat in production."
+)
 LOCAL_SETTINGS_MODULE = "interface.settings.development"
 
 
@@ -45,11 +48,11 @@ def _is_false(value: str | None) -> bool:
 
 os.environ["DJANGO_SETTINGS_MODULE"] = resolve_celery_settings_module()
 
-app = Celery('linkapro')
+app = Celery("linkapro")
 
 # Using a string here means the worker doesn't have to serialize
 # the configuration object to child processes.
-app.config_from_object('django.conf:settings', namespace='CELERY')
+app.config_from_object("django.conf:settings", namespace="CELERY")
 
 # These task modules live in the root tasks package, not inside installed
 # Django apps, so Celery autodiscovery will not import them by itself.
@@ -75,6 +78,6 @@ if not apps.ready and not getattr(apps, "loading", False):
 # Load task modules from all registered Django app configs.
 app.autodiscover_tasks()
 # payments is a standalone package, so register it explicitly.
-app.autodiscover_tasks(['payments'])
+app.autodiscover_tasks(["payments"])
 if apps.ready:
     app.loader.import_default_modules()

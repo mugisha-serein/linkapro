@@ -1,8 +1,15 @@
 import time
 from unittest.mock import Mock
 
-from application.identity.sessions import RefreshSessionUseCase, RevokeCurrentSessionUseCase
-from application.identity.shared.dtos import IssuedTokenPair, RefreshTokenClaims, TokenBootstrapClaims
+from application.identity.sessions import (
+    RefreshSessionUseCase,
+    RevokeCurrentSessionUseCase,
+)
+from application.identity.shared.dtos import (
+    IssuedTokenPair,
+    RefreshTokenClaims,
+    TokenBootstrapClaims,
+)
 
 
 def _claims() -> RefreshTokenClaims:
@@ -22,7 +29,10 @@ def _session_store():
     store = Mock()
     store.is_token_revoked_for_user.return_value = False
     store.token_version_matches_active_user.return_value = True
-    store.get_bootstrap_claims.return_value = {"id": "user-id", "session_id": "session-id"}
+    store.get_bootstrap_claims.return_value = {
+        "id": "user-id",
+        "session_id": "session-id",
+    }
     return store
 
 
@@ -58,7 +68,9 @@ def test_refresh_session_rotates_token_family_with_typed_claims():
     assert request.access_jti != request.refresh_jti
     blacklist.blacklist.assert_called_once()
     blacklist.blacklist_family.assert_not_called()
-    session_store.touch_identity_session.assert_called_once_with("session-id", "family-id")
+    session_store.touch_identity_session.assert_called_once_with(
+        "session-id", "family-id"
+    )
 
 
 def test_revoke_session_revokes_presented_token_family():

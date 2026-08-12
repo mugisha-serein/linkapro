@@ -1,12 +1,13 @@
 """MFA challenge entity."""
+
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
-import uuid
 
-from .mfa_method import MfaMethod
 from .mfa_errors import MfaChallengeExpired
+from .mfa_method import MfaMethod
 
 
 @dataclass(frozen=True)
@@ -46,12 +47,9 @@ class MfaChallenge:
     def can_attempt(self, *, now: datetime) -> bool:
         if self.is_expired(now=now):
             raise MfaChallengeExpired("MFA challenge has expired")
-        return (
-            self.consumed_at is None
-            and not self.attempts_exhausted()
-        )
+        return self.consumed_at is None and not self.attempts_exhausted()
 
-    def record_failed_attempt(self) -> "MfaChallenge":
+    def record_failed_attempt(self) -> MfaChallenge:
         return MfaChallenge(
             id=self.id,
             user_id=self.user_id,
@@ -63,7 +61,7 @@ class MfaChallenge:
             consumed_at=self.consumed_at,
         )
 
-    def consume(self, *, now: datetime) -> "MfaChallenge":
+    def consume(self, *, now: datetime) -> MfaChallenge:
         self._validate_now(now)
         return MfaChallenge(
             id=self.id,

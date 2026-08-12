@@ -1,7 +1,7 @@
 """Disable MFA for an account."""
 
-from application.identity.mfa.disable_mfa_command import DisableMfaCommand
 from application.identity.errors import StepUpRequiredError, UserNotFoundError
+from application.identity.mfa.disable_mfa_command import DisableMfaCommand
 from application.identity.shared.ports import (
     AccountRepository,
     Clock,

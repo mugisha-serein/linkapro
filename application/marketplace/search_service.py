@@ -5,7 +5,6 @@ import re
 import time
 from dataclasses import asdict, dataclass
 from decimal import Decimal
-from typing import Optional
 
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
@@ -25,12 +24,12 @@ RATE_LIMIT_NAMESPACE = "marketplace:search:rate"
 
 @dataclass(frozen=True)
 class MarketplaceSearchCriteria:
-    query: Optional[str] = None
-    category: Optional[str] = None
-    location: Optional[str] = None
-    min_rating: Optional[float] = None
-    min_price: Optional[Decimal] = None
-    max_price: Optional[Decimal] = None
+    query: str | None = None
+    category: str | None = None
+    location: str | None = None
+    min_rating: float | None = None
+    min_price: Decimal | None = None
+    max_price: Decimal | None = None
     page: int = 1
     page_size: int = 20
 
@@ -74,8 +73,12 @@ class MarketplaceSearchCache:
             "category": self._normalize(criteria.category),
             "location": self._normalize(criteria.location),
             "min_rating": criteria.min_rating,
-            "min_price": str(criteria.min_price) if criteria.min_price is not None else None,
-            "max_price": str(criteria.max_price) if criteria.max_price is not None else None,
+            "min_price": str(criteria.min_price)
+            if criteria.min_price is not None
+            else None,
+            "max_price": str(criteria.max_price)
+            if criteria.max_price is not None
+            else None,
             "page": criteria.page,
             "page_size": criteria.page_size,
         }
@@ -83,7 +86,9 @@ class MarketplaceSearchCache:
         digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
         return f"{CACHE_NAMESPACE}:v{version}:{digest}"
 
-    async def get_cached_result(self, cache_key: str) -> Optional[MarketplaceSearchResultPayload]:
+    async def get_cached_result(
+        self, cache_key: str
+    ) -> MarketplaceSearchResultPayload | None:
         raw = await self.redis_client.get(cache_key)
         if not raw:
             return None
@@ -92,7 +97,9 @@ class MarketplaceSearchCache:
 
     async def set_cached_result(self, cache_key: str, result: SearchResultDTO) -> None:
         payload = self._serialize_result(result)
-        await self.redis_client.set(cache_key, json.dumps(payload, separators=(",", ":")), ex=self.ttl_seconds)
+        await self.redis_client.set(
+            cache_key, json.dumps(payload, separators=(",", ":")), ex=self.ttl_seconds
+        )
 
     async def enforce_rate_limit(self, client_id: str) -> None:
         window_bucket = int(time.time() // self.rate_limit_window_seconds)
@@ -110,12 +117,10 @@ class MarketplaceSearchCache:
                     "limit": self.rate_limit_requests,
                 },
             )
-            raise RuntimeError(
-                "Marketplace search rate limit exceeded."
-            )
+            raise RuntimeError("Marketplace search rate limit exceeded.")
 
     @staticmethod
-    def _normalize(value: Optional[str]) -> Optional[str]:
+    def _normalize(value: str | None) -> str | None:
         if not value:
             return None
         normalized = re.sub(r"\s+", " ", value.strip()).lower()
@@ -132,7 +137,11 @@ class MarketplaceSearchCache:
 
 
 class MarketplaceSearchService:
-    def __init__(self, listing_repo: IVendorListingRepository, cache: MarketplaceSearchCache | None) -> None:
+    def __init__(
+        self,
+        listing_repo: IVendorListingRepository,
+        cache: MarketplaceSearchCache | None,
+    ) -> None:
         self.listing_repo = listing_repo
         self.cache = cache
 
@@ -152,8 +161,12 @@ class MarketplaceSearchService:
                 "page": normalized.page,
                 "page_size": normalized.page_size,
                 "min_rating": normalized.min_rating,
-                "min_price": str(normalized.min_price) if normalized.min_price is not None else None,
-                "max_price": str(normalized.max_price) if normalized.max_price is not None else None,
+                "min_price": str(normalized.min_price)
+                if normalized.min_price is not None
+                else None,
+                "max_price": str(normalized.max_price)
+                if normalized.max_price is not None
+                else None,
             },
         )
         cache_key = None
@@ -216,7 +229,9 @@ class MarketplaceSearchService:
         )
         return result
 
-    async def _execute_search(self, criteria: MarketplaceSearchCriteria) -> SearchResultDTO:
+    async def _execute_search(
+        self, criteria: MarketplaceSearchCriteria
+    ) -> SearchResultDTO:
         limit = max(1, min(criteria.page_size, MAX_PAGE_SIZE))
         offset = max(0, (criteria.page - 1) * limit)
         listings, total = await self.listing_repo.search(
@@ -240,24 +255,32 @@ class MarketplaceSearchService:
         )
 
     @staticmethod
-    def _normalize_criteria(criteria: MarketplaceSearchCriteria) -> MarketplaceSearchCriteria:
+    def _normalize_criteria(
+        criteria: MarketplaceSearchCriteria,
+    ) -> MarketplaceSearchCriteria:
         return MarketplaceSearchCriteria(
             query=MarketplaceSearchService._normalize_text(criteria.query),
             category=MarketplaceSearchService._normalize_text(criteria.category),
             location=MarketplaceSearchService._normalize_text(criteria.location),
             min_rating=criteria.min_rating,
-            min_price=Decimal(str(criteria.min_price)) if criteria.min_price is not None else None,
-            max_price=Decimal(str(criteria.max_price)) if criteria.max_price is not None else None,
+            min_price=Decimal(str(criteria.min_price))
+            if criteria.min_price is not None
+            else None,
+            max_price=Decimal(str(criteria.max_price))
+            if criteria.max_price is not None
+            else None,
             page=max(1, min(criteria.page, MAX_PAGE_NUMBER)),
             page_size=max(1, min(criteria.page_size, MAX_PAGE_SIZE)),
         )
 
     @staticmethod
-    def _normalize_text(value: Optional[str]) -> Optional[str]:
+    def _normalize_text(value: str | None) -> str | None:
         if not value:
             return None
         if any(not ch.isprintable() for ch in value):
-            raise ValueError("Search parameters must contain printable characters only.")
+            raise ValueError(
+                "Search parameters must contain printable characters only."
+            )
         normalized = re.sub(r"\s+", " ", value.strip()).lower()
         if not normalized:
             return None

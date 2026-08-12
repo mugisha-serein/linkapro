@@ -1,47 +1,48 @@
+import uuid
 from abc import ABC, abstractmethod
 from decimal import Decimal
-from typing import Optional, List, Tuple
-import uuid
 
-from .entities import VendorListing, Review
+from .entities import Review, VendorListing
 
 
 class IVendorListingRepository(ABC):
     @abstractmethod
-    async def get_by_vendor_id(self, vendor_id: uuid.UUID) -> Optional[VendorListing]: ...
-    
+    async def get_by_vendor_id(self, vendor_id: uuid.UUID) -> VendorListing | None: ...
+
     @abstractmethod
     async def search(
         self,
-        query: Optional[str] = None,
-        category: Optional[str] = None,
-        location: Optional[str] = None,
-        min_rating: Optional[float] = None,
-        min_price: Optional[Decimal] = None,
-        max_price: Optional[Decimal] = None,
+        query: str | None = None,
+        category: str | None = None,
+        location: str | None = None,
+        min_rating: float | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         limit: int = 20,
         offset: int = 0,
-    ) -> Tuple[List[VendorListing], int]: ...   # returns (items, total_count)
-    
+    ) -> tuple[list[VendorListing], int]: ...  # returns (items, total_count)
+
     @abstractmethod
     async def save(self, listing: VendorListing) -> VendorListing: ...
-    
+
     @abstractmethod
     async def delete(self, vendor_id: uuid.UUID) -> None: ...
 
 
 class IReviewRepository(ABC):
     @abstractmethod
-    async def get_by_id(self, review_id: uuid.UUID) -> Optional[Review]: ...
-    
+    async def get_by_id(self, review_id: uuid.UUID) -> Review | None: ...
+
     @abstractmethod
-    async def list_by_vendor(self, vendor_id: uuid.UUID, limit: int = 20, offset: int = 0) -> List[Review]: ...
-    
+    async def list_by_vendor(
+        self, vendor_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> list[Review]: ...
+
     @abstractmethod
     async def save(self, review: Review) -> Review: ...
-    
+
     @abstractmethod
     async def delete(self, review_id: uuid.UUID) -> None: ...
-    
+
     @abstractmethod
     async def get_average_rating(self, vendor_id: uuid.UUID) -> float: ...

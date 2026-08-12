@@ -14,10 +14,11 @@ keeps working while new code depends on the focused classes.
 
 from __future__ import annotations
 
+import uuid
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Callable, ClassVar, Iterable
-import uuid
+from typing import ClassVar
 
 import pyotp
 
@@ -89,7 +90,9 @@ class MfaChallengePolicy:
     def challenge_ttl_seconds(self) -> int:
         return int(self.challenge_ttl.total_seconds())
 
-    def remaining_challenge_ttl_seconds(self, challenge: MfaChallenge, *, now: datetime) -> int:
+    def remaining_challenge_ttl_seconds(
+        self, challenge: MfaChallenge, *, now: datetime
+    ) -> int:
         _validate_now(now)
         return max(int((challenge.expires_at - now).total_seconds()), 1)
 
@@ -119,7 +122,9 @@ class MfaChallengePolicy:
         token: str,
         now: datetime,
     ) -> MfaVerificationResult:
-        accepted = pyotp.TOTP(secret.reveal_for_totp_verification()).verify(token, for_time=now)
+        accepted = pyotp.TOTP(secret.reveal_for_totp_verification()).verify(
+            token, for_time=now
+        )
         return self.verify_challenge(
             challenge=challenge,
             accepted=accepted,
@@ -184,7 +189,9 @@ class MfaPolicy:
 
     def __post_init__(self) -> None:
         # Delegate validation to the focused policy so the two cannot drift.
-        MfaChallengePolicy(challenge_ttl=self.challenge_ttl, max_attempts=self.max_attempts)
+        MfaChallengePolicy(
+            challenge_ttl=self.challenge_ttl, max_attempts=self.max_attempts
+        )
 
     def _challenge_policy(self) -> MfaChallengePolicy:
         return MfaChallengePolicy(
@@ -216,8 +223,12 @@ class MfaPolicy:
     def challenge_ttl_seconds(self) -> int:
         return int(self.challenge_ttl.total_seconds())
 
-    def remaining_challenge_ttl_seconds(self, challenge: MfaChallenge, *, now: datetime) -> int:
-        return self._challenge_policy().remaining_challenge_ttl_seconds(challenge, now=now)
+    def remaining_challenge_ttl_seconds(
+        self, challenge: MfaChallenge, *, now: datetime
+    ) -> int:
+        return self._challenge_policy().remaining_challenge_ttl_seconds(
+            challenge, now=now
+        )
 
     def verify_challenge(
         self,
@@ -264,7 +275,9 @@ class MfaPolicy:
 
     @staticmethod
     def can_enable_method(method: MfaMethod, *, already_enabled: bool) -> bool:
-        return MfaMethodPolicy.can_enable_method(method, already_enabled=already_enabled)
+        return MfaMethodPolicy.can_enable_method(
+            method, already_enabled=already_enabled
+        )
 
     @staticmethod
     def can_disable_method(method: MfaMethod, *, enabled: bool) -> bool:

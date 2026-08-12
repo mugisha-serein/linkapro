@@ -1,9 +1,13 @@
 """Consume a single MFA recovery code."""
 
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
 
-from application.identity.shared.ports import Clock, MfaRecoveryCodeRepository, RecoveryCodeHasher
+from application.identity.shared.ports import (
+    Clock,
+    MfaRecoveryCodeRepository,
+    RecoveryCodeHasher,
+)
 from domain.identity.mfa import RecoveryCodePolicy
 from domain.identity.verification import VerificationCode
 
@@ -39,7 +43,9 @@ class ConsumeRecoveryCodeUseCase:
             now=self.clock.now(),
         )
         if result.accepted:
-            self.recovery_code_repository.save_for_user(cmd.user_id, result.recovery_codes)
+            self.recovery_code_repository.save_for_user(
+                cmd.user_id, result.recovery_codes
+            )
         return result.accepted
 
 

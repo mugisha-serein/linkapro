@@ -29,7 +29,9 @@ class ResendEmailSender(IEmailSender):
                 if not value
             ]
             if missing:
-                raise ImproperlyConfigured(f"{', '.join(missing)} must be set for production emails.")
+                raise ImproperlyConfigured(
+                    f"{', '.join(missing)} must be set for production emails."
+                )
 
     def send(self, to: str, template: str, context: dict) -> None:
         self._require_ready()
@@ -53,7 +55,9 @@ class ResendEmailSender(IEmailSender):
             html_template = self._template_engine.get_template(f"{template_name}.html")
             text_template = self._template_engine.get_template(f"{template_name}.txt")
         except TemplateDoesNotExist as exc:
-            raise ImproperlyConfigured(f"Email template {template!r} is not configured.") from exc
+            raise ImproperlyConfigured(
+                f"Email template {template!r} is not configured."
+            ) from exc
 
         rendered_context = Context(dict(context))
         html = html_template.render(rendered_context).strip()
@@ -74,10 +78,14 @@ class ResendEmailSender(IEmailSender):
     def _split_subject(text: str, template: str) -> tuple[str, str]:
         first_line, _, body = text.partition("\n")
         if not first_line.lower().startswith("subject:"):
-            raise ImproperlyConfigured(f"Email template {template!r} must start with a Subject: line.")
+            raise ImproperlyConfigured(
+                f"Email template {template!r} must start with a Subject: line."
+            )
         subject = first_line.partition(":")[2].strip()
         if not subject:
-            raise ImproperlyConfigured(f"Email template {template!r} has an empty subject.")
+            raise ImproperlyConfigured(
+                f"Email template {template!r} has an empty subject."
+            )
         return subject, body.strip()
 
     def _require_ready(self) -> None:
