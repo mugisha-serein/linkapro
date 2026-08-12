@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Any, Callable
 import uuid
+from collections.abc import Callable
+from typing import Any
 
 from domain.vendors.profile.entity import VendorProfile, VendorStatus
 from domain.vendors.profile.interfaces import IVendorProfileRepository
@@ -54,7 +55,7 @@ class StrictVendorProfileRepository(IVendorProfileRepository):
     def _invoke(self, method_name: str, *args: object, **kwargs: object) -> Any:
         delegate_method = getattr(self._delegate, method_name, None)
         if not callable(delegate_method):
-            raise AssertionError(
+            raise AssertionError(  # noqa: TRY004 - ValueError is this module's validation contract
                 f"Unexpected IVendorProfileRepository call: {method_name}"
             )
         self.contract_calls.append((method_name, args, kwargs))

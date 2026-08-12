@@ -8,11 +8,9 @@ from typing import Any, Protocol
 class PendingOAuthLinkStore(Protocol):
     """One-shot store for deferred Google auto-links keyed by a random grant."""
 
-    def save(self, link: Any) -> None:
-        ...
+    def save(self, link: Any) -> None: ...
 
-    def get(self, grant: str) -> Any | None:
-        ...
+    def get(self, grant: str) -> Any | None: ...
 
     def take(self, grant: str) -> Any | None:
         """Atomically retrieve and remove a pending link for ``grant``.
@@ -22,8 +20,7 @@ class PendingOAuthLinkStore(Protocol):
         """
         ...
 
-    def consume(self, grant: str) -> None:
-        ...
+    def consume(self, grant: str) -> None: ...
 
 
 __all__ = ["PendingOAuthLinkStore"]

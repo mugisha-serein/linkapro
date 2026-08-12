@@ -1,11 +1,11 @@
 import uuid
 from datetime import timedelta
-import pytest
-from payments.domain.entities import Payment
-from payments.domain.value_objects import Money, Currency
-from payments.domain.enums import PaymentStatus, PaymentMethod, PaymentEnv
-from payments.domain.policy import PaymentPolicy
+
 from domain.shared.utils import utc_now
+from payments.domain.entities import Payment
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.policy import PaymentPolicy
+from payments.domain.value_objects import Currency, Money
 
 
 class TestPaymentPolicy:
@@ -37,13 +37,17 @@ class TestPaymentPolicy:
             provider_reference="prov123",
         )
         now = utc_now()
-        context = type('Context', (), {
-            'provider_verified': True,
-            'provider_reference': 'prov123',
-            'provider_amount_minor': 2000,  # mismatch
-            'provider_currency': 'RWF',
-            'environment': PaymentEnv.TEST,
-        })
+        context = type(
+            "Context",
+            (),
+            {
+                "provider_verified": True,
+                "provider_reference": "prov123",
+                "provider_amount_minor": 2000,  # mismatch
+                "provider_currency": "RWF",
+                "environment": PaymentEnv.TEST,
+            },
+        )
         result = PaymentPolicy.apply(payment, "CONFIRM_SUCCESS", context, now)
         assert result.allowed is False
         assert result.fraud_signal is True

@@ -1,4 +1,5 @@
 """Shared identity domain primitives."""
+
 from .aggregate_root import AggregateRoot
 from .clock import Clock, SystemClock
 from .domain_error import DomainError

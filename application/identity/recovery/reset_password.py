@@ -1,21 +1,9 @@
 """Complete password reset for a verified reset token."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 import uuid
-
-from domain.identity.credentials import (
-    PasswordChangePolicy,
-    PasswordHash,
-    PasswordPolicy,
-)
-from domain.identity.recovery import (
-    InvalidPasswordResetToken,
-    PasswordReset,
-    PasswordResetPolicy,
-    PasswordResetUserInactive,
-)
-from domain.identity.shared import SystemClock
+from dataclasses import dataclass
 
 from application.identity.recovery.reset_password_command import ResetPasswordCommand
 from application.identity.sessions import RevokeAllSessionsUseCase
@@ -28,6 +16,18 @@ from application.identity.shared.ports import (
     PasswordResetRepository,
     PasswordResetVerification,
 )
+from domain.identity.credentials import (
+    PasswordChangePolicy,
+    PasswordHash,
+    PasswordPolicy,
+)
+from domain.identity.recovery import (
+    InvalidPasswordResetToken,
+    PasswordReset,
+    PasswordResetPolicy,
+    PasswordResetUserInactive,
+)
+from domain.identity.shared import SystemClock
 
 
 @dataclass(frozen=True)
@@ -85,10 +85,14 @@ class ResetPasswordCommandHandler:
             self.policy.ensure_token_can_be_used(verification.token, now=now)
         except InvalidPasswordResetToken:
             if verification.token.is_expired(now=now):
-                self.password_reset_repository.mark_token_expired(verification.token, now=now)
+                self.password_reset_repository.mark_token_expired(
+                    verification.token, now=now
+                )
             raise
 
-        locked_user = self.password_reset_repository.get_active_user_for_update(verification.user_id)
+        locked_user = self.password_reset_repository.get_active_user_for_update(
+            verification.user_id
+        )
         if not locked_user:
             raise PasswordResetUserInactive("Invalid or expired reset token")
         user = self.account_repository.get_by_id(verification.user_id)

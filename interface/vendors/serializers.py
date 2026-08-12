@@ -14,9 +14,7 @@ def is_safe_public_portfolio_url(url: str | None) -> bool:
         return False
     if value.startswith(PRIVATE_PORTFOLIO_URL_PREFIXES):
         return False
-    if any(marker in value for marker in PRIVATE_PORTFOLIO_URL_MARKERS):
-        return False
-    return True
+    return not any(marker in value for marker in PRIVATE_PORTFOLIO_URL_MARKERS)
 
 
 def public_portfolio_display_url(obj: PortfolioImage) -> str | None:
@@ -41,44 +39,61 @@ def safe_public_branding_url(url: str | None) -> str | None:
 
 class VendorProfileSerializer(serializers.Serializer):
     business_name = serializers.CharField(max_length=200)
-    category = serializers.ChoiceField(choices=[
-        "photography", "catering", "decor", "venue",
-        "entertainment", "transportation", "attire", "other"
-    ])
+    category = serializers.ChoiceField(
+        choices=[
+            "photography",
+            "catering",
+            "decor",
+            "venue",
+            "entertainment",
+            "transportation",
+            "attire",
+            "other",
+        ]
+    )
     description = serializers.CharField()
     service_area = serializers.CharField(max_length=200)
     contact_email = serializers.EmailField()
     contact_phone = serializers.CharField(max_length=30)
-    custom_category = serializers.CharField(max_length=120, required=False, allow_blank=True, allow_null=True)
+    custom_category = serializers.CharField(
+        max_length=120, required=False, allow_blank=True, allow_null=True
+    )
     website = serializers.URLField(required=False, allow_blank=True, allow_null=True)
 
     def validate(self, attrs):
         category = attrs.get("category")
         custom_category = (attrs.get("custom_category") or "").strip()
         if category == "other" and not custom_category:
-            raise serializers.ValidationError({"custom_category": ["Tell us what service you provide when choosing Other."]})
+            raise serializers.ValidationError(
+                {
+                    "custom_category": [
+                        "Tell us what service you provide when choosing Other."
+                    ]
+                }
+            )
         if category and category != "other":
             attrs["custom_category"] = None
         elif custom_category:
             attrs["custom_category"] = custom_category
         return attrs
 
+
 class SubmitForReviewSerializer(serializers.Serializer):
     pass
+
 
 class PortfolioImageSerializer(serializers.Serializer):
     caption = serializers.CharField(required=False, allow_blank=True)
 
+
 class ReorderImagesSerializer(serializers.Serializer):
-    image_ids = serializers.ListField(
-        child=serializers.UUIDField(),
-        allow_empty=False
-    )
+    image_ids = serializers.ListField(child=serializers.UUIDField(), allow_empty=False)
     expected_versions = serializers.DictField(
         child=serializers.IntegerField(min_value=0),
         required=True,
         allow_empty=False,
     )
+
 
 class ServicePackageSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
@@ -87,12 +102,15 @@ class ServicePackageSerializer(serializers.Serializer):
     currency = serializers.ChoiceField(choices=["RWF"], default="RWF")
     package_tier = serializers.ChoiceField(choices=["standard", "premier", "gold"])
 
+
 class InquirySerializer(serializers.Serializer):
     # Legacy payload fields only. PublicInquiryView persists the contact
     # snapshot from the authenticated user, not from these submitted values.
     client_name = serializers.CharField(max_length=200)
     client_email = serializers.EmailField()
-    client_phone = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    client_phone = serializers.CharField(
+        max_length=30, required=False, allow_blank=True
+    )
     message = serializers.CharField(min_length=10, max_length=5000)
     event_date = serializers.DateField(required=False, allow_null=True)
 
@@ -102,7 +120,15 @@ class VendorPublicPortfolioItemSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = PortfolioImage
-        fields = ("id", "media_type", "display_url", "caption", "width", "height", "duration_seconds")
+        fields = (
+            "id",
+            "media_type",
+            "display_url",
+            "caption",
+            "width",
+            "height",
+            "duration_seconds",
+        )
 
     def get_display_url(self, obj):
         return public_portfolio_display_url(obj)
@@ -134,13 +160,30 @@ class VendorPublicProfileSerializer(serializers.ModelSerializer):
     class Meta:
         model = VendorProfile
         fields = (
-            "id", "business_name", "category", "category_label", "custom_category",
-            "description", "service_area", "website", "profile_image_url", "cover_image_url", "is_verified",
-            "average_rating", "total_reviews", "portfolio", "packages", "reviews_summary",
+            "id",
+            "business_name",
+            "category",
+            "category_label",
+            "custom_category",
+            "description",
+            "service_area",
+            "website",
+            "profile_image_url",
+            "cover_image_url",
+            "is_verified",
+            "average_rating",
+            "total_reviews",
+            "portfolio",
+            "packages",
+            "reviews_summary",
         )
 
     def get_custom_category(self, obj):
-        return obj.custom_category if obj.category == VendorProfile.Category.OTHER else None
+        return (
+            obj.custom_category
+            if obj.category == VendorProfile.Category.OTHER
+            else None
+        )
 
     def get_profile_image_url(self, obj):
         return safe_public_branding_url(obj.profile_image_url)
@@ -173,20 +216,27 @@ class VendorPublicProfileSerializer(serializers.ModelSerializer):
         return VendorPublicPortfolioItemSerializer(portfolio, many=True).data
 
     def get_packages(self, obj):
-        return VendorPublicPackageSerializer(getattr(obj, "public_packages", []), many=True).data
+        return VendorPublicPackageSerializer(
+            getattr(obj, "public_packages", []), many=True
+        ).data
 
     def get_reviews_summary(self, obj):
         return VendorPublicReviewSummarySerializer(
-            {"average_rating": self.get_average_rating(obj), "total_reviews": self.get_total_reviews(obj)}
+            {
+                "average_rating": self.get_average_rating(obj),
+                "total_reviews": self.get_total_reviews(obj),
+            }
         ).data
 
 
 class VerificationDocumentUploadSerializer(serializers.Serializer):
-    document_type = serializers.ChoiceField(choices=[
-        "business_registration",
-        "tax_certificate",
-        "trade_license",
-        "owner_id",
-        "other",
-    ])
+    document_type = serializers.ChoiceField(
+        choices=[
+            "business_registration",
+            "tax_certificate",
+            "trade_license",
+            "owner_id",
+            "other",
+        ]
+    )
     document = serializers.FileField()

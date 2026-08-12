@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 from ..vendor_view_common import *
-from ..vendor_view_common import _get_current_vendor_profile
-from ..vendor_view_common import _actor
+from ..vendor_view_common import _actor, _get_current_vendor_profile
 
 
 class InquiryListView(APIView):
@@ -10,7 +9,9 @@ class InquiryListView(APIView):
 
     def get(self, request):
         """List inquiries for the current vendor."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         query_handlers = get_query_handlers()
@@ -39,6 +40,7 @@ class InquiryListView(APIView):
 
 class PublicInquiryView(APIView):
     """Endpoint for authenticated clients to send inquiries to a vendor."""
+
     permission_classes = [IsAuthenticated]
     throttle_classes = [PublicVendorInquiryThrottle]
     throttle_scope = "public_vendor_inquiry"
@@ -91,4 +93,7 @@ def _request_user_display_name(user) -> str:
         full_name = get_full_name()
         if full_name:
             return full_name
-    return f"{getattr(user, 'first_name', '')} {getattr(user, 'last_name', '')}".strip() or user.email
+    return (
+        f"{getattr(user, 'first_name', '')} {getattr(user, 'last_name', '')}".strip()
+        or user.email
+    )

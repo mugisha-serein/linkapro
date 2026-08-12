@@ -1,7 +1,7 @@
 """Revoke a single named active session for an account."""
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from application.identity.shared.ports import SessionRepository, TokenFamilyRepository
 
@@ -30,9 +30,15 @@ class RevokeSessionUseCase:
 
     def execute(self, cmd: RevokeSessionCommand) -> RevokeSessionResult:
         target_session_id = str(cmd.session_id)
-        active_sessions = self.session_repository.list_active_identity_sessions(user_id=cmd.user_id)
+        active_sessions = self.session_repository.list_active_identity_sessions(
+            user_id=cmd.user_id
+        )
         target_session = next(
-            (session for session in active_sessions if str(session.id.value) == target_session_id),
+            (
+                session
+                for session in active_sessions
+                if str(session.id.value) == target_session_id
+            ),
             None,
         )
         if target_session is None:

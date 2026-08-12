@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-from decimal import Decimal
 import uuid
+from decimal import Decimal
 
 import pytest
 
+from application.vendors.errors import VendorVersionConflict
 from application.vendors.packages.commands import RejectServicePackageCommand
 from application.vendors.shared.commands import ModeratorActor
-from application.vendors.errors import VendorVersionConflict
 from application.vendors.shared.handlers import VendorCommandHandlers
 from domain.vendors.packages.entity import PackageApprovalStatus, ServicePackage
 from domain.vendors.packages.errors import PackageValidationError
@@ -17,19 +17,44 @@ class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class AllowModerator:
@@ -126,7 +151,9 @@ def test_reject_package_succeeds_and_persists_through_application_mutation_contr
     saved, expected_version = aggregate_uow.save_calls[0]
     assert saved is package
     assert expected_version == 6
-    assert [event.__class__.__name__ for event in aggregate_uow.events] == ["ServicePackageRejected"]
+    assert [event.__class__.__name__ for event in aggregate_uow.events] == [
+        "ServicePackageRejected"
+    ]
     assert aggregate_uow.events[0].reason == "Clarify the included deliverables."
     assert result.approval_status == PackageApprovalStatus.REJECTED.value
     assert result.rejection_reason == "Clarify the included deliverables."

@@ -27,11 +27,15 @@ class CloudinaryAdapter:
                 secure=True,
             )
 
-    def upload_image(self, file, folder: str = "vendor_portfolio", fallback_to_storage: bool = True) -> dict:
+    def upload_image(
+        self, file, folder: str = "vendor_portfolio", fallback_to_storage: bool = True
+    ) -> dict:
         if not self._cloudinary_configured:
             if not fallback_to_storage:
                 raise RuntimeError("Cloudinary credentials are not configured.")
-            logger.warning("Cloudinary credentials are not configured. Saving portfolio image locally instead.")
+            logger.warning(
+                "Cloudinary credentials are not configured. Saving portfolio image locally instead."
+            )
             return self._store_locally(file, folder)
 
         try:
@@ -42,10 +46,10 @@ class CloudinaryAdapter:
                 allowed_formats=["jpg", "jpeg", "png", "webp"],
                 max_file_size=10_000_000,  # 10MB
             )
-        except cloudinary.exceptions.Error as exc:
+        except cloudinary.exceptions.Error:
             if not fallback_to_storage:
                 raise
-            logger.exception("Cloudinary upload failed; falling back to local storage: %s", exc)
+            logger.exception("Cloudinary upload failed; falling back to local storage")
             return self._store_locally(file, folder)
 
         return {
@@ -67,7 +71,13 @@ class CloudinaryAdapter:
         result = cloudinary.uploader.destroy(public_id)
         return result.get("result") == "ok"
 
-    def upload_file(self, file_obj, folder: str = "exports", public_id: str = None, resource_type: str = "raw") -> dict:
+    def upload_file(
+        self,
+        file_obj,
+        folder: str = "exports",
+        public_id: str | None = None,
+        resource_type: str = "raw",
+    ) -> dict:
         result = cloudinary.uploader.upload(
             file_obj,
             folder=folder,
@@ -87,7 +97,12 @@ class CloudinaryAdapter:
         try:
             return cloudinary.api.resource(public_id, resource_type=resource_type)
         except cloudinary.exceptions.Error as exc:
-            if getattr(exc, "http_code", None) == 404 or exc.__class__.__name__.lower() == "notfound":
+            if (
+                getattr(exc, "http_code", None) == 404
+                or exc.__class__.__name__.lower() == "notfound"
+            ):
                 return None
-            logger.exception("Cloudinary resource lookup failed.", extra={"public_id": public_id})
+            logger.exception(
+                "Cloudinary resource lookup failed.", extra={"public_id": public_id}
+            )
             raise

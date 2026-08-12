@@ -1,13 +1,18 @@
 import uuid
+
+from django.contrib.auth.models import (
+    AbstractBaseUser,
+    BaseUserManager,
+    PermissionsMixin,
+)
 from django.db import models
 from django.utils import timezone
-from django.contrib.auth.models import AbstractBaseUser, BaseUserManager, PermissionsMixin
 
 
 class UserManager(BaseUserManager):
     def create_user(self, email, password=None, **extra_fields):
         if not email:
-            raise ValueError('Email required')
+            raise ValueError("Email required")
         email = self.normalize_email(email)
         user = self.model(email=email, **extra_fields)
         if password:
@@ -16,10 +21,10 @@ class UserManager(BaseUserManager):
         return user
 
     def create_superuser(self, email, password=None, **extra_fields):
-        extra_fields.setdefault('is_staff', True)
-        extra_fields.setdefault('is_superuser', True)
-        extra_fields.setdefault('is_active', True)
-        extra_fields.setdefault('role', 'admin')
+        extra_fields.setdefault("is_staff", True)
+        extra_fields.setdefault("is_superuser", True)
+        extra_fields.setdefault("is_active", True)
+        extra_fields.setdefault("role", "admin")
         return self.create_user(email, password, **extra_fields)
 
 
@@ -49,7 +54,7 @@ class User(AbstractBaseUser, PermissionsMixin):
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
     last_login = models.DateTimeField(null=True, blank=True)
-    
+
     groups = models.ManyToManyField(
         "auth.Group",
         verbose_name="groups",
@@ -89,7 +94,9 @@ class OAuthToken(models.Model):
         GOOGLE = "google", "Google"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="oauth_tokens")
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="oauth_tokens"
+    )
     provider = models.CharField(max_length=20, choices=Provider.choices)
     provider_user_id = models.CharField(max_length=255)
     encrypted_access_token = models.TextField(blank=True, null=True)
@@ -110,9 +117,13 @@ class OAuthToken(models.Model):
 
 class IdentitySession(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="identity_sessions")
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="identity_sessions"
+    )
     token_family = models.CharField(max_length=36, unique=True, db_index=True)
-    device_label = models.CharField(max_length=255, blank=True, default="Unknown device")
+    device_label = models.CharField(
+        max_length=255, blank=True, default="Unknown device"
+    )
     user_agent_hash = models.CharField(max_length=64, blank=True, null=True)
     ip_hash = models.CharField(max_length=64, blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
@@ -147,7 +158,9 @@ class PasswordResetEmailDelivery(models.Model):
     )
     email_hash = models.CharField(max_length=64, db_index=True)
     email_domain = models.CharField(max_length=255, blank=True)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED, db_index=True)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.QUEUED, db_index=True
+    )
     failure_reason = models.CharField(max_length=255, blank=True)
     attempts = models.PositiveIntegerField(default=0)
     provider = models.CharField(max_length=100, default="django_email_backend")
@@ -175,10 +188,14 @@ class PasswordResetToken(models.Model):
         REVOKED = "revoked", "Revoked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_reset_tokens")
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="password_reset_tokens"
+    )
     jti = models.CharField(max_length=36, unique=True, db_index=True)
     token_hash = models.CharField(max_length=64, db_index=True)
-    status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE, db_index=True)
+    status = models.CharField(
+        max_length=16, choices=Status.choices, default=Status.ACTIVE, db_index=True
+    )
     requested_at = models.DateTimeField(default=timezone.now, db_index=True)
     used_at = models.DateTimeField(null=True, blank=True)
     expires_at = models.DateTimeField(db_index=True)
@@ -201,13 +218,17 @@ class PasswordResetToken(models.Model):
 
 class PasswordHistoryEntry(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="password_history_entries")
+    user = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="password_history_entries"
+    )
     password_hash = models.TextField()
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
 
     class Meta:
         indexes = [
-            models.Index(fields=["user", "-created_at"], name="id_pwd_hist_user_created_idx"),
+            models.Index(
+                fields=["user", "-created_at"], name="id_pwd_hist_user_created_idx"
+            ),
         ]
         ordering = ["-created_at"]
 
@@ -229,7 +250,9 @@ class IdentityDomainEventOutbox(models.Model):
     event_type = models.CharField(max_length=120)
     payload = models.JSONField(default=dict)
     occurred_at = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     attempts = models.PositiveIntegerField(default=0)
     last_error = models.TextField(blank=True, null=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
@@ -239,6 +262,12 @@ class IdentityDomainEventOutbox(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=["status", "next_attempt_at"], name="identity_event_status_next_idx"),
-            models.Index(fields=["aggregate_id", "aggregate_version"], name="identity_event_aggregate_idx"),
+            models.Index(
+                fields=["status", "next_attempt_at"],
+                name="identity_event_status_next_idx",
+            ),
+            models.Index(
+                fields=["aggregate_id", "aggregate_version"],
+                name="identity_event_aggregate_idx",
+            ),
         ]

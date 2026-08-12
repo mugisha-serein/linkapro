@@ -1,10 +1,11 @@
-import requests
 import uuid
-from typing import Tuple, Optional
+
+import requests
 from django.conf import settings
 
+from payments.application.exceptions import PaymentGatewayError
 from payments.application.ports import IProviderGateway, VerifiedTransactionDTO
-from payments.domain.value_objects import Money, Currency
+from payments.domain.value_objects import Currency, Money
 
 
 class FlutterwaveGateway(IProviderGateway):
@@ -27,9 +28,9 @@ class FlutterwaveGateway(IProviderGateway):
         reference: str,
         redirect_url: str,
         customer_email: str,
-        customer_name: Optional[str] = None,
-        metadata: Optional[dict] = None,
-    ) -> Tuple[str, str]:
+        customer_name: str | None = None,
+        metadata: dict | None = None,
+    ) -> tuple[str, str]:
         url = f"{self.BASE_URL}/payments"
         tx_ref = f"flw_{uuid.uuid4().hex}"
         payload = {
@@ -51,10 +52,12 @@ class FlutterwaveGateway(IProviderGateway):
         response.raise_for_status()
         data = response.json()
         if data["status"] != "success":
-            raise Exception(data.get("message", "Flutterwave error"))
+            raise PaymentGatewayError(data.get("message", "Flutterwave error"))
         return data["data"]["link"], tx_ref
 
-    def verify_transaction(self, provider_reference: str) -> Optional[VerifiedTransactionDTO]:
+    def verify_transaction(
+        self, provider_reference: str
+    ) -> VerifiedTransactionDTO | None:
         url = f"{self.BASE_URL}/transactions/verify_by_reference"
         params = {"tx_ref": provider_reference}
         response = requests.get(url, params=params, headers=self._headers(), timeout=10)
@@ -66,7 +69,9 @@ class FlutterwaveGateway(IProviderGateway):
         return VerifiedTransactionDTO(
             provider_reference=provider_reference,
             status="successful" if tx["status"] == "successful" else tx["status"],
-            amount_minor_units=int(float(tx["amount"]) * (10 ** self._get_decimals(tx["currency"]))),
+            amount_minor_units=int(
+                float(tx["amount"]) * (10 ** self._get_decimals(tx["currency"]))
+            ),
             currency_code=tx["currency"],
             raw_response=tx,
         )

@@ -1,22 +1,34 @@
 from decimal import Decimal
 
 from rest_framework import serializers
+
 from application.events.commands import (
-    CreateEventCommand, UpdateEventCommand, CreateChecklistCommand,
-    AddChecklistItemCommand, AddBudgetLineCommand, AddGuestCommand,
-    AddTimelineBlockCommand
+    AddBudgetLineCommand,
+    AddChecklistItemCommand,
+    AddGuestCommand,
+    AddTimelineBlockCommand,
+    CreateChecklistCommand,
+    CreateEventCommand,
+    UpdateEventCommand,
 )
+
 
 class CreateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
     title = serializers.CharField(max_length=200, required=False, write_only=True)
-    event_type = serializers.ChoiceField(choices=["wedding", "travel", "corporate", "other"])
+    event_type = serializers.ChoiceField(
+        choices=["wedding", "travel", "corporate", "other"]
+    )
     event_date = serializers.DateField()
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
-    location = serializers.CharField(max_length=300, required=False, allow_blank=True, write_only=True)
+    location = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, write_only=True
+    )
     expected_guests = serializers.IntegerField(min_value=0, default=0)
     guest_count = serializers.IntegerField(min_value=0, required=False, write_only=True)
-    total_budget = serializers.DecimalField(max_digits=12, decimal_places=2, default=0.00)
+    total_budget = serializers.DecimalField(
+        max_digits=12, decimal_places=2, default=0.00
+    )
     country = serializers.CharField(max_length=100, default="Rwanda")
 
     def validate(self, attrs):
@@ -43,11 +55,15 @@ class CreateEventSerializer(serializers.Serializer):
 
 class UpdateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
-    event_type = serializers.ChoiceField(choices=["wedding", "travel", "corporate", "other"], required=False)
+    event_type = serializers.ChoiceField(
+        choices=["wedding", "travel", "corporate", "other"], required=False
+    )
     event_date = serializers.DateField(required=False)
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
     expected_guests = serializers.IntegerField(min_value=0, required=False)
-    total_budget = serializers.DecimalField(max_digits=12, decimal_places=2, required=False)
+    total_budget = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False
+    )
     country = serializers.CharField(max_length=100, required=False)
 
     def to_command(self, event_id):
@@ -58,7 +74,7 @@ class UpdateEventSerializer(serializers.Serializer):
             event_date=self.validated_data.get("event_date"),
             venue=self.validated_data.get("venue"),
             expected_guests=self.validated_data.get("expected_guests"),
-            total_budget=self.validated_data["total_budget"] if "total_budget" in self.validated_data else None,
+            total_budget=self.validated_data.get("total_budget", None),
         )
 
 
@@ -66,7 +82,9 @@ class CreateChecklistSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
 
     def to_command(self, event_id):
-        return CreateChecklistCommand(event_id=event_id, name=self.validated_data["name"])
+        return CreateChecklistCommand(
+            event_id=event_id, name=self.validated_data["name"]
+        )
 
 
 class AddChecklistItemSerializer(serializers.Serializer):
@@ -90,16 +108,29 @@ class UpdateChecklistItemSerializer(serializers.Serializer):
         required=False,
     )
     due_date = serializers.DateField(required=False, allow_null=True)
-    assigned_to = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    assigned_to = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True
+    )
 
 
 class AddBudgetLineSerializer(serializers.Serializer):
     category = serializers.ChoiceField(
-        choices=["venue", "catering", "photography", "decor", "entertainment", "transportation", "attire", "other"]
+        choices=[
+            "venue",
+            "catering",
+            "photography",
+            "decor",
+            "entertainment",
+            "transportation",
+            "attire",
+            "other",
+        ]
     )
     description = serializers.CharField()
     estimated_cost = serializers.DecimalField(max_digits=12, decimal_places=2)
-    actual_cost = serializers.DecimalField(max_digits=12, decimal_places=2, required=False, allow_null=True)
+    actual_cost = serializers.DecimalField(
+        max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
     def to_command(self, event_id):
@@ -108,7 +139,9 @@ class AddBudgetLineSerializer(serializers.Serializer):
             category=self.validated_data["category"],
             description=self.validated_data["description"],
             estimated_cost=self.validated_data["estimated_cost"],
-            actual_cost=self.validated_data["actual_cost"] if self.validated_data.get("actual_cost") is not None else None,
+            actual_cost=self.validated_data["actual_cost"]
+            if self.validated_data.get("actual_cost") is not None
+            else None,
             notes=self.validated_data.get("notes"),
         )
 
@@ -116,7 +149,9 @@ class AddBudgetLineSerializer(serializers.Serializer):
 class AddGuestSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=200)
     email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
-    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, allow_null=True)
+    phone = serializers.CharField(
+        max_length=30, required=False, allow_blank=True, allow_null=True
+    )
     dietary_restrictions = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -141,7 +176,9 @@ class AddGuestSerializer(serializers.Serializer):
 class UpdateGuestSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=200, required=False)
     email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
-    phone = serializers.CharField(max_length=30, required=False, allow_blank=True, allow_null=True)
+    phone = serializers.CharField(
+        max_length=30, required=False, allow_blank=True, allow_null=True
+    )
     rsvp_status = serializers.ChoiceField(
         choices=["pending", "accepted", "declined", "maybe"],
         required=False,
@@ -152,7 +189,9 @@ class UpdateGuestSerializer(serializers.Serializer):
         allow_empty=True,
     )
     plus_one = serializers.BooleanField(required=False)
-    table_assignment = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
+    table_assignment = serializers.CharField(
+        max_length=50, required=False, allow_blank=True, allow_null=True
+    )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
 
@@ -160,8 +199,12 @@ class AddTimelineBlockSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200)
     start_time = serializers.DateTimeField()
     end_time = serializers.DateTimeField()
-    description = serializers.CharField(required=False, allow_blank=True, allow_null=True)
-    location = serializers.CharField(max_length=300, required=False, allow_blank=True, allow_null=True)
+    description = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True
+    )
+    location = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, allow_null=True
+    )
 
     def to_command(self, event_id):
         return AddTimelineBlockCommand(
@@ -173,12 +216,17 @@ class AddTimelineBlockSerializer(serializers.Serializer):
             location=self.validated_data.get("location"),
         )
 
+
 class UpdateTimelineBlockSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200, required=False)
     start_time = serializers.DateTimeField(required=False)
     end_time = serializers.DateTimeField(required=False)
-    description = serializers.CharField(required=False, allow_blank=True, allow_null=True)
-    location = serializers.CharField(max_length=300, required=False, allow_blank=True, allow_null=True)
+    description = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True
+    )
+    location = serializers.CharField(
+        max_length=300, required=False, allow_blank=True, allow_null=True
+    )
     order = serializers.IntegerField(min_value=0, required=False)
 
 

@@ -11,7 +11,9 @@ from fastapi_app.main import app
 async def test_liveness_probe_adds_request_id_and_security_headers():
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
-        response = await client.get("/live", headers={"X-Request-ID": "test-request-id"})
+        response = await client.get(
+            "/live", headers={"X-Request-ID": "test-request-id"}
+        )
 
     assert response.status_code == 200
     assert response.json() == {"status": "ok", "service": "marketplace-fastapi"}
@@ -43,7 +45,9 @@ def test_database_engine_options_apply_postgres_pool_hardening(monkeypatch):
     monkeypatch.delenv("FASTAPI_DB_MAX_OVERFLOW", raising=False)
     monkeypatch.delenv("FASTAPI_DB_POOL_TIMEOUT_SECONDS", raising=False)
 
-    options = get_database_engine_options("postgresql+asyncpg://user:password@example.com/linkapro")
+    options = get_database_engine_options(
+        "postgresql+asyncpg://user:password@example.com/linkapro"
+    )
 
     assert options["pool_pre_ping"] is True
     assert options["pool_recycle"] == 1800

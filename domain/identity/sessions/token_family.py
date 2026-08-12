@@ -1,8 +1,9 @@
 """Refresh token family model."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -22,10 +23,10 @@ class TokenFamily:
         object.__setattr__(self, "id", str(self.id))
 
     @classmethod
-    def issue(cls) -> "TokenFamily":
+    def issue(cls) -> TokenFamily:
         return cls(id=str(uuid.uuid4()))
 
-    def revoke(self) -> "TokenFamily":
+    def revoke(self) -> TokenFamily:
         return TokenFamily(id=self.id, revoked=True)
 
     def detect_replay(self, *, token_already_used: bool) -> bool:

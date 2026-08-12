@@ -1,14 +1,15 @@
-import uuid
 import json
-from unittest.mock import patch, MagicMock
+import uuid
+from unittest.mock import MagicMock, patch
+
 import pytest
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from interface.identity.models import User
-from interface.events.models import Event
 from application.documents.dtos import ExportJobDTO
+from interface.events.models import Event
+from interface.identity.models import User
 
 pytestmark = pytest.mark.django_db
 
@@ -29,7 +30,7 @@ class TestDocumentViews:
             planner=self.user,
             name="Wedding",
             event_type="wedding",
-            event_date="2025-06-01"
+            event_date="2025-06-01",
         )
 
     def test_request_export_success(self):
@@ -54,7 +55,7 @@ class TestDocumentViews:
             response = self.client.post(
                 url,
                 data=json.dumps({"export_type": "event_brief"}),
-                content_type="application/json"
+                content_type="application/json",
             )
             assert response.status_code == 202
             assert response.json()["status"] == "pending"
@@ -64,7 +65,7 @@ class TestDocumentViews:
         response = self.client.post(
             url,
             data=json.dumps({"export_type": "invalid"}),
-            content_type="application/json"
+            content_type="application/json",
         )
         assert response.status_code == 400
 

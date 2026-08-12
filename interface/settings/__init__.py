@@ -1,5 +1,5 @@
 # Django Settings Module
-# 
+#
 # Settings are controlled via the DJANGO_SETTINGS_MODULE environment variable.
 # If not set, Django defaults to 'django.conf' but the Celery app and manage.py
 # will use the explicitly configured module.

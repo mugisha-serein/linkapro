@@ -1,9 +1,10 @@
 import uuid
-from unittest.mock import patch, MagicMock
+from unittest.mock import patch
+
 import pytest
 
-from tasks.document_tasks import generate_pdf_task, generate_excel_task
-from domain.documents.entities import ExportJob, ExportType, ExportStatus
+from domain.documents.entities import ExportJob, ExportStatus, ExportType
+from tasks.document_tasks import generate_excel_task, generate_pdf_task
 
 
 @pytest.mark.django_db
@@ -12,7 +13,9 @@ class TestDocumentTasks:
     @patch("tasks.document_tasks.render_to_string")
     @patch("tasks.document_tasks.CloudinaryAdapter")
     @patch("tasks.document_tasks.DjangoExportJobRepository")
-    def test_generate_pdf_success(self, mock_repo, mock_cloud, mock_render, mock_html, event_factory):
+    def test_generate_pdf_success(
+        self, mock_repo, mock_cloud, mock_render, mock_html, event_factory
+    ):
         event = event_factory()
         user = event.planner
         job = ExportJob(
@@ -24,7 +27,9 @@ class TestDocumentTasks:
         mock_repo.return_value.get_by_id.return_value = job
         mock_repo.return_value.save.side_effect = lambda j: j
         mock_render.return_value = "<html></html>"
-        mock_cloud.return_value.upload_file.return_value = {"secure_url": "https://cloud.com/file.pdf"}
+        mock_cloud.return_value.upload_file.return_value = {
+            "secure_url": "https://cloud.com/file.pdf"
+        }
 
         generate_pdf_task(str(job.id), str(event.id), "event_brief")
 
@@ -45,7 +50,9 @@ class TestDocumentTasks:
         )
         mock_repo.return_value.get_by_id.return_value = job
         mock_repo.return_value.save.side_effect = lambda j: j
-        mock_cloud.return_value.upload_file.return_value = {"secure_url": "https://cloud.com/file.xlsx"}
+        mock_cloud.return_value.upload_file.return_value = {
+            "secure_url": "https://cloud.com/file.xlsx"
+        }
 
         generate_excel_task(str(job.id), str(event.id), "budget")
 

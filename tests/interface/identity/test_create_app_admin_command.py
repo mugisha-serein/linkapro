@@ -1,5 +1,5 @@
 import pytest
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from interface.identity.models import User
 
@@ -38,7 +38,7 @@ def test_create_app_admin_requires_explicit_promote_existing(monkeypatch):
         role="planner",
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(CommandError):
         call_command(
             "create_app_admin",
             "--email",

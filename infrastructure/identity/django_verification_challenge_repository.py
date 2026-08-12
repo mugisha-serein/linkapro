@@ -1,7 +1,7 @@
 """Django cache-backed verification challenge repository."""
 
-from datetime import datetime
 import uuid
+from datetime import datetime
 
 from django.conf import settings
 from django.core.cache import cache
@@ -35,8 +35,12 @@ def _serialize_challenge(challenge: VerificationChallenge) -> dict:
         "resend_available_at": challenge.resend_available_at.isoformat(),
         "failed_attempts": challenge.failed_attempts,
         "max_attempts": challenge.max_attempts,
-        "succeeded_at": challenge.succeeded_at.isoformat() if challenge.succeeded_at else None,
-        "expired_at": challenge.expired_at.isoformat() if challenge.expired_at else None,
+        "succeeded_at": challenge.succeeded_at.isoformat()
+        if challenge.succeeded_at
+        else None,
+        "expired_at": challenge.expired_at.isoformat()
+        if challenge.expired_at
+        else None,
     }
 
 
@@ -53,7 +57,9 @@ def _deserialize_challenge(value) -> VerificationChallenge | None:
             code_digest=str(value["code_digest"]),
             issued_at=datetime.fromisoformat(str(value["issued_at"])),
             expires_at=datetime.fromisoformat(str(value["expires_at"])),
-            resend_available_at=datetime.fromisoformat(str(value["resend_available_at"])),
+            resend_available_at=datetime.fromisoformat(
+                str(value["resend_available_at"])
+            ),
             failed_attempts=int(value.get("failed_attempts", 0)),
             max_attempts=int(value.get("max_attempts", 5)),
             succeeded_at=(
@@ -81,7 +87,9 @@ class DjangoVerificationChallengeRepository(VerificationChallengeRepository):
         )
 
     def get(self, challenge_id: uuid.UUID) -> VerificationChallenge | None:
-        return _deserialize_challenge(cache.get(_verification_challenge_key(challenge_id)))
+        return _deserialize_challenge(
+            cache.get(_verification_challenge_key(challenge_id))
+        )
 
 
 __all__ = ["DjangoVerificationChallengeRepository"]

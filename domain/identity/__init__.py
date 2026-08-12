@@ -34,9 +34,9 @@ from .authentication import (
     evaluate_authentication_eligibility,
 )
 from .authorization import (
+    ROLE_PERMISSIONS,
     AuthorizationError,
     Permission,
-    ROLE_PERMISSIONS,
     RoleAssignmentContext,
     RoleAssignmentDenied,
     RoleAssignmentPolicy,
@@ -78,11 +78,11 @@ from .mfa import (
     UserTwoFactorEnabled,
 )
 from .oauth import (
-    OAuthAccessToken, 
-    OAuthProvider, 
-    OAuthRefreshToken, 
-    OAuthToken, 
-    UserOAuthLinked
+    OAuthAccessToken,
+    OAuthProvider,
+    OAuthRefreshToken,
+    OAuthToken,
+    UserOAuthLinked,
 )
 from .recovery import (
     InvalidPasswordResetToken,
@@ -150,6 +150,7 @@ from .verification import (
 )
 
 __all__ = [
+    "ROLE_PERMISSIONS",
     "AccountAction",
     "AccountCannotBeActivated",
     "AccountLockoutDecision",
@@ -211,7 +212,6 @@ __all__ = [
     "Permission",
     "PersonName",
     "PlainPassword",
-    "ROLE_PERMISSIONS",
     "RecoveryCode",
     "RecoveryCodeAlreadyUsed",
     "RecoveryCodeConsumptionResult",
@@ -244,8 +244,8 @@ __all__ = [
     "User",
     "UserActivated",
     "UserDeactivated",
-    "UserLoggedIn",
     "UserLocked",
+    "UserLoggedIn",
     "UserOAuthLinked",
     "UserPasswordChanged",
     "UserRegistered",

@@ -10,8 +10,13 @@ from rest_framework.exceptions import APIException
 from rest_framework.settings import api_settings
 from rest_framework.throttling import SimpleRateThrottle
 
-from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
-from infrastructure.identity.django_authentication_attempt_repository import DjangoAuthenticationAttemptRepository
+from application.identity.account_lockout import (
+    AccountLockoutConfig,
+    AccountLockoutService,
+)
+from infrastructure.identity.django_authentication_attempt_repository import (
+    DjangoAuthenticationAttemptRepository,
+)
 from interface.common.api_responses import api_error_payload
 
 logger = logging.getLogger(__name__)
@@ -91,7 +96,9 @@ class EmailVerificationRateLimited(APIException):
 
     def __init__(self, wait=None, request=None):
         self.wait = math.ceil(wait) if wait else None
-        super().__init__("Too many email verification attempts. Please try again later.")
+        super().__init__(
+            "Too many email verification attempts. Please try again later."
+        )
         self.detail = api_error_payload(
             code=self.default_code,
             message="Too many email verification attempts. Please try again later.",
@@ -114,7 +121,7 @@ class BaseIdentityThrottle(SimpleRateThrottle):
             self.num_requests = 1
             self.duration = 60
             self.history = [self.now]
-            logger.error(
+            logger.exception(
                 "rate_limiter_unavailable",
                 extra={
                     "endpoint": request.path,
@@ -123,7 +130,6 @@ class BaseIdentityThrottle(SimpleRateThrottle):
                     "reason": exc.__class__.__name__,
                     **self.safe_metadata,
                 },
-                exc_info=True,
             )
             self._log_limited(request, reason="rate_limiter_unavailable")
             return False
@@ -159,7 +165,11 @@ class PasswordRecoveryThrottle(BaseIdentityThrottle):
         return "password_recovery_rate_limit_checked"
 
     def _log_limited(self, request, *, reason: str) -> None:
-        event_name = "forgot_password_rate_limited" if self.scope.startswith("forgot_password") else "reset_password_rate_limited"
+        event_name = (
+            "forgot_password_rate_limited"
+            if self.scope.startswith("forgot_password")
+            else "reset_password_rate_limited"
+        )
         logger.warning(
             event_name,
             extra={
@@ -280,7 +290,9 @@ class RegisterEmailDomainThrottle(AuthEndpointThrottle):
     scope = "register_email_domain"
 
     def get_cache_key(self, request, view):
-        return self._cache_key(rate_limit_hash(_email_domain(_normalized_email(request))))
+        return self._cache_key(
+            rate_limit_hash(_email_domain(_normalized_email(request)))
+        )
 
     def get_safe_metadata(self, request) -> dict:
         email = _normalized_email(request)
@@ -361,11 +373,15 @@ class EmailVerificationEmailThrottle(EmailVerificationEndpointThrottle):
         # (by-email) mode has no session, so fall back to the address in the
         # request body — otherwise every anonymous request would share one key
         # and the per-email rate limit would never apply to the public path.
-        email = getattr(getattr(request, "user", None), "email", "") or _normalized_email(request)
+        email = getattr(
+            getattr(request, "user", None), "email", ""
+        ) or _normalized_email(request)
         return self._cache_key(rate_limit_hash(str(email).strip().lower()))
 
     def get_safe_metadata(self, request) -> dict:
-        email = getattr(getattr(request, "user", None), "email", "") or _normalized_email(request)
+        email = getattr(
+            getattr(request, "user", None), "email", ""
+        ) or _normalized_email(request)
         email = str(email or "").strip().lower()
         return {
             "email_hash": rate_limit_hash(email),
@@ -394,14 +410,13 @@ def clear_login_failures(request, email: str | None = None, *, user_id=None) -> 
     try:
         _account_lockout_service().record_success(account_key)
     except Exception as exc:
-        logger.error(
+        logger.exception(
             "login_failure_state_clear_failed",
             extra={
                 "endpoint": request.path,
                 "request_id": getattr(request, "correlation_id", None),
                 "reason": exc.__class__.__name__,
             },
-            exc_info=True,
         )
     logger.info(
         "login_success",
@@ -416,7 +431,9 @@ def clear_login_failures(request, email: str | None = None, *, user_id=None) -> 
 
 
 def is_mfa_locked_out(request, temp_token: str | None = None) -> bool:
-    token_hash = rate_limit_hash(_normalize_token_value(temp_token) or _temp_token(request))
+    token_hash = rate_limit_hash(
+        _normalize_token_value(temp_token) or _temp_token(request)
+    )
     ip_hash = rate_limit_hash(get_client_ip(request))
     return _any_lockout_active(
         ("mfa_lock", token_hash),
@@ -427,15 +444,21 @@ def is_mfa_locked_out(request, temp_token: str | None = None) -> bool:
     )
 
 
-def record_mfa_failure(request, temp_token: str | None = None, *, auth_status=None) -> None:
-    token_hash = rate_limit_hash(_normalize_token_value(temp_token) or _temp_token(request))
+def record_mfa_failure(
+    request, temp_token: str | None = None, *, auth_status=None
+) -> None:
+    token_hash = rate_limit_hash(
+        _normalize_token_value(temp_token) or _temp_token(request)
+    )
     ip_hash = rate_limit_hash(get_client_ip(request))
     threshold = int(getattr(settings, "MFA_FAILURE_LOCKOUT_THRESHOLD", 5))
     ttl = int(getattr(settings, "MFA_FAILURE_LOCKOUT_SECONDS", 900))
     metadata = {
         "temp_token_hash": token_hash,
         "client_ip_hash": ip_hash,
-        "auth_status": getattr(auth_status, "value", str(auth_status)) if auth_status is not None else None,
+        "auth_status": getattr(auth_status, "value", str(auth_status))
+        if auth_status is not None
+        else None,
     }
     logger.info(
         "mfa_failed",
@@ -445,12 +468,18 @@ def record_mfa_failure(request, temp_token: str | None = None, *, auth_status=No
             **metadata,
         },
     )
-    _increment_failure_counter("mfa_fail", "mfa_lock", token_hash, threshold, ttl, request, metadata)
-    _increment_failure_counter("mfa_fail_ip", "mfa_lock_ip", ip_hash, threshold, ttl, request, metadata)
+    _increment_failure_counter(
+        "mfa_fail", "mfa_lock", token_hash, threshold, ttl, request, metadata
+    )
+    _increment_failure_counter(
+        "mfa_fail_ip", "mfa_lock_ip", ip_hash, threshold, ttl, request, metadata
+    )
 
 
 def clear_mfa_failures(request, temp_token: str | None = None, *, user_id=None) -> None:
-    token_hash = rate_limit_hash(_normalize_token_value(temp_token) or _temp_token(request))
+    token_hash = rate_limit_hash(
+        _normalize_token_value(temp_token) or _temp_token(request)
+    )
     ip_hash = rate_limit_hash(get_client_ip(request))
     _safe_cache_delete_many(
         [
@@ -479,7 +508,9 @@ def _login_lockout_config() -> AccountLockoutConfig:
     return AccountLockoutConfig(
         max_failures=int(getattr(settings, "LOGIN_FAILURE_LOCKOUT_THRESHOLD", 8)),
         observation_window_seconds=int(
-            getattr(settings, "LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", lockout_seconds)
+            getattr(
+                settings, "LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", lockout_seconds
+            )
         ),
         lock_duration_seconds=lockout_seconds,
     )
@@ -503,7 +534,9 @@ def get_client_ip(request) -> str:
 def rate_limit_hash(value: str | None) -> str | None:
     if not value:
         return None
-    key = str(getattr(settings, "RATE_LIMIT_HASH_KEY", "") or settings.SECRET_KEY).encode("utf-8")
+    key = str(
+        getattr(settings, "RATE_LIMIT_HASH_KEY", "") or settings.SECRET_KEY
+    ).encode("utf-8")
     return hmac.new(key, value.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
@@ -561,7 +594,7 @@ def _any_lockout_active(*entries, request, event: str, metadata: dict) -> bool:
                 )
                 return True
     except Exception as exc:
-        logger.error(
+        logger.exception(
             "rate_limiter_unavailable",
             extra={
                 "endpoint": request.path,
@@ -569,7 +602,6 @@ def _any_lockout_active(*entries, request, event: str, metadata: dict) -> bool:
                 "reason": exc.__class__.__name__,
                 **metadata,
             },
-            exc_info=True,
         )
         logger.warning(
             event,
@@ -614,7 +646,7 @@ def _increment_failure_counter(
                 },
             )
     except Exception as exc:
-        logger.error(
+        logger.exception(
             "rate_limiter_unavailable",
             extra={
                 "endpoint": request.path,
@@ -623,7 +655,6 @@ def _increment_failure_counter(
                 "reason": exc.__class__.__name__,
                 **metadata,
             },
-            exc_info=True,
         )
 
 
@@ -634,12 +665,11 @@ def _safe_cache_delete_many(keys, *, request, event: str) -> None:
     try:
         cache.delete_many(safe_keys)
     except Exception as exc:
-        logger.error(
+        logger.exception(
             event,
             extra={
                 "endpoint": request.path,
                 "request_id": getattr(request, "correlation_id", None),
                 "reason": exc.__class__.__name__,
             },
-            exc_info=True,
         )

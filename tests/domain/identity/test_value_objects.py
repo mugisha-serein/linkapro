@@ -52,18 +52,18 @@ class TestEmail:
     @pytest.mark.parametrize(
         "invalid",
         [
-            "a@b..com",          # consecutive dots in the domain
-            "a@b.com.",          # trailing dot in the domain
-            "a@.com",            # leading dot in the domain
-            "a@-b.com",          # hyphen-leading domain label
-            "a@b-.com",          # hyphen-trailing domain label
-            "a@b.-com",          # hyphen-leading second label
-            "a@b..c.com",        # empty domain label between dots
+            "a@b..com",  # consecutive dots in the domain
+            "a@b.com.",  # trailing dot in the domain
+            "a@.com",  # leading dot in the domain
+            "a@-b.com",  # hyphen-leading domain label
+            "a@b-.com",  # hyphen-trailing domain label
+            "a@b.-com",  # hyphen-leading second label
+            "a@b..c.com",  # empty domain label between dots
             "a..b@example.com",  # consecutive dots in the local part
-            ".a@example.com",    # leading dot in the local part
-            "a.@example.com",    # trailing dot in the local part
-            "a@@example.com",    # multiple @ separators
-            "a@b",               # no TLD dot
+            ".a@example.com",  # leading dot in the local part
+            "a.@example.com",  # trailing dot in the local part
+            "a@@example.com",  # multiple @ separators
+            "a@b",  # no TLD dot
         ],
     )
     def test_malformed_addresses_are_rejected(self, invalid):
@@ -178,7 +178,9 @@ class TestPlainPassword:
         assert secret not in str(password)
         assert secret not in repr(password)
 
-    @pytest.mark.parametrize("secret", ["Password1!\n", "Password1!\r", "Pass\tword1!", "Password1!\x00"])
+    @pytest.mark.parametrize(
+        "secret", ["Password1!\n", "Password1!\r", "Pass\tword1!", "Password1!\x00"]
+    )
     def test_control_characters_are_rejected(self, secret):
         with pytest.raises(WeakPasswordError) as exc_info:
             PlainPassword(secret)
@@ -203,7 +205,9 @@ class TestPasswordHash:
         password_hash = PasswordHash(secret_hash)
         assert password_hash.reveal_for_password_verification() == secret_hash
 
-    @pytest.mark.parametrize("secret_hash", ["hash\nvalue", "hash\rvalue", "hash\tvalue", "hash\x00value"])
+    @pytest.mark.parametrize(
+        "secret_hash", ["hash\nvalue", "hash\rvalue", "hash\tvalue", "hash\x00value"]
+    )
     def test_control_characters_are_rejected(self, secret_hash):
         with pytest.raises(ValueError) as exc_info:
             PasswordHash(secret_hash)
@@ -255,7 +259,12 @@ class TestTOTPSecret:
 
     @pytest.mark.parametrize(
         "secret",
-        ["JBSWY3DPEHPK3PXP\n", "JBSWY3DPEHPK3PXP\r", "JBSWY3DPEHPK3PXP\t", "JBSWY3DPEHPK3PXP\x00"],
+        [
+            "JBSWY3DPEHPK3PXP\n",
+            "JBSWY3DPEHPK3PXP\r",
+            "JBSWY3DPEHPK3PXP\t",
+            "JBSWY3DPEHPK3PXP\x00",
+        ],
     )
     def test_control_characters_are_rejected(self, secret):
         with pytest.raises(ValueError) as exc_info:
@@ -274,9 +283,9 @@ class TestPasswordPolicy:
         "password",
         [
             "Password123!",  # normalizes to "password123"
-            "Passw0rd!",     # normalizes to "passw0rd"
-            "Qwerty1!",      # normalizes to "qwerty1"
-            "Monkey1!",      # normalizes to "monkey1"
+            "Passw0rd!",  # normalizes to "passw0rd"
+            "Qwerty1!",  # normalizes to "qwerty1"
+            "Monkey1!",  # normalizes to "monkey1"
         ],
     )
     def test_common_passwords_are_rejected_even_with_variant_casing(self, password):
@@ -288,11 +297,15 @@ class TestPasswordPolicy:
 
     def test_password_containing_account_email_local_part_is_rejected(self):
         with pytest.raises(WeakPasswordError, match="email"):
-            PasswordPolicy.validate(PlainPassword("User2024!"), email="user@example.com")
+            PasswordPolicy.validate(
+                PlainPassword("User2024!"), email="user@example.com"
+            )
 
     def test_password_containing_full_email_is_rejected(self):
         with pytest.raises(WeakPasswordError, match="email"):
-            PasswordPolicy.validate(PlainPassword("Ab@Example.com1!"), email="ab@example.com")
+            PasswordPolicy.validate(
+                PlainPassword("Ab@Example.com1!"), email="ab@example.com"
+            )
 
     def test_short_local_part_does_not_block_unrelated_password(self):
         # Two- and three-character local parts are too short to be meaningful
@@ -320,7 +333,9 @@ class TestOAuthTokenValues:
             token_cls("")
 
     @pytest.mark.parametrize("token_cls", [OAuthAccessToken, OAuthRefreshToken])
-    @pytest.mark.parametrize("secret", ["oauth\nsecret", "oauth\rsecret", "oauth\tsecret", "oauth\x00secret"])
+    @pytest.mark.parametrize(
+        "secret", ["oauth\nsecret", "oauth\rsecret", "oauth\tsecret", "oauth\x00secret"]
+    )
     def test_control_characters_are_rejected(self, token_cls, secret):
         with pytest.raises(ValueError) as exc_info:
             token_cls(secret)
@@ -351,14 +366,22 @@ class TestSinglePurposeSecretAccessors:
     @pytest.mark.parametrize(
         "factory,purpose_accessor",
         [
-            (lambda: PasswordHash("pbkdf2_sha256$hash"), "reveal_for_password_verification"),
+            (
+                lambda: PasswordHash("pbkdf2_sha256$hash"),
+                "reveal_for_password_verification",
+            ),
             (lambda: TOTPSecret("JBSWY3DPEHPK3PXP"), "reveal_for_totp_verification"),
             (lambda: OAuthAccessToken("oauth-secret"), "reveal_for_provider_sync"),
             (lambda: OAuthRefreshToken("oauth-secret"), "reveal_for_provider_sync"),
-            (lambda: EmailVerificationToken("evt-secret"), "reveal_for_email_verification"),
+            (
+                lambda: EmailVerificationToken("evt-secret"),
+                "reveal_for_email_verification",
+            ),
         ],
     )
-    def test_purpose_named_accessor_is_the_only_reveal_path(self, factory, purpose_accessor):
+    def test_purpose_named_accessor_is_the_only_reveal_path(
+        self, factory, purpose_accessor
+    ):
         value = factory()
         assert getattr(value, purpose_accessor) is not None
         # The generic aliases must be gone — two names for one value invite a
@@ -425,7 +448,9 @@ class TestSecurityReason:
             "Api token leaked",
         ],
     )
-    def test_secret_like_fragments_are_rejected_case_insensitively_and_anywhere(self, reason):
+    def test_secret_like_fragments_are_rejected_case_insensitively_and_anywhere(
+        self, reason
+    ):
         with pytest.raises(InvalidSecurityReasonError):
             SecurityReason(reason)
 

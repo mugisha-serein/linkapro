@@ -1,5 +1,5 @@
-import os
 import logging
+import os
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
@@ -66,7 +66,9 @@ def get_bool(name: str, *, default: bool = False) -> bool:
     raise RuntimeError(f"{name} must be a boolean value, got {normalized!r}.")
 
 
-def require_int(name: str, *, minimum: int | None = None, maximum: int | None = None) -> int:
+def require_int(
+    name: str, *, minimum: int | None = None, maximum: int | None = None
+) -> int:
     raw = require_env(name)
     try:
         value = int(raw)
@@ -79,7 +81,9 @@ def require_int(name: str, *, minimum: int | None = None, maximum: int | None = 
     return value
 
 
-def get_int(name: str, *, default: int, minimum: int | None = None, maximum: int | None = None) -> int:
+def get_int(
+    name: str, *, default: int, minimum: int | None = None, maximum: int | None = None
+) -> int:
     raw = os.getenv(name)
     if raw is None or not raw.strip():
         value = default
@@ -101,11 +105,17 @@ def get_csv_env(name: str) -> list[str]:
 
 
 def get_cors_origins() -> list[str]:
-    configured = [_normalize_origin(origin) for origin in get_csv_env("FASTAPI_CORS_ORIGINS")]
+    configured = [
+        _normalize_origin(origin) for origin in get_csv_env("FASTAPI_CORS_ORIGINS")
+    ]
     origins = [origin for origin in configured if origin]
 
     if is_production():
-        missing_required = [origin for origin in REQUIRED_PRODUCTION_CORS_ORIGINS if origin not in origins]
+        missing_required = [
+            origin
+            for origin in REQUIRED_PRODUCTION_CORS_ORIGINS
+            if origin not in origins
+        ]
         if missing_required:
             message = (
                 "FASTAPI_CORS_ORIGINS must explicitly include required production frontend origins: "
@@ -115,7 +125,9 @@ def get_cors_origins() -> list[str]:
             raise RuntimeError(message)
     else:
         origins.extend(origin for origin in LOCAL_CORS_ORIGINS if origin not in origins)
-        origins.extend(origin for origin in PRODUCTION_CORS_ORIGINS if origin not in origins)
+        origins.extend(
+            origin for origin in PRODUCTION_CORS_ORIGINS if origin not in origins
+        )
 
     return list(dict.fromkeys(origins))
 
@@ -156,14 +168,14 @@ def normalize_redis_url(redis_url: str, *, production: bool | None = None) -> st
     query = dict(parse_qsl(parsed.query, keep_blank_values=True))
     if parsed.scheme == "rediss":
         cert_reqs = query.get("ssl_cert_reqs")
-        if cert_reqs == "CERT_REQUIRED":
-            query["ssl_cert_reqs"] = "required"
-        elif not cert_reqs:
+        if cert_reqs == "CERT_REQUIRED" or not cert_reqs:
             query["ssl_cert_reqs"] = "required"
         elif cert_reqs.lower() == "cert_none" or cert_reqs.lower() == "none":
             is_prod = production if production is not None else is_production()
             if is_prod:
-                raise RuntimeError("REDIS_URL must not use ssl_cert_reqs=none in production.")
+                raise RuntimeError(
+                    "REDIS_URL must not use ssl_cert_reqs=none in production."
+                )
     return urlunparse(parsed._replace(query=urlencode(query)))
 
 
@@ -200,10 +212,21 @@ def get_database_engine_options(database_url: str) -> dict:
         options.update(
             {
                 "pool_pre_ping": True,
-                "pool_recycle": get_int("FASTAPI_DB_POOL_RECYCLE_SECONDS", default=1800, minimum=60),
-                "pool_size": get_int("FASTAPI_DB_POOL_SIZE", default=5, minimum=1, maximum=50),
-                "max_overflow": get_int("FASTAPI_DB_MAX_OVERFLOW", default=5, minimum=0, maximum=100),
-                "pool_timeout": get_int("FASTAPI_DB_POOL_TIMEOUT_SECONDS", default=10, minimum=1, maximum=120),
+                "pool_recycle": get_int(
+                    "FASTAPI_DB_POOL_RECYCLE_SECONDS", default=1800, minimum=60
+                ),
+                "pool_size": get_int(
+                    "FASTAPI_DB_POOL_SIZE", default=5, minimum=1, maximum=50
+                ),
+                "max_overflow": get_int(
+                    "FASTAPI_DB_MAX_OVERFLOW", default=5, minimum=0, maximum=100
+                ),
+                "pool_timeout": get_int(
+                    "FASTAPI_DB_POOL_TIMEOUT_SECONDS",
+                    default=10,
+                    minimum=1,
+                    maximum=120,
+                ),
             }
         )
 

@@ -4,11 +4,16 @@ import uuid
 
 import pytest
 
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.errors import VendorVersionConflict
-from application.vendors.shared.handlers import VendorCommandHandlers
 from application.vendors.portfolio.commands import MarkPortfolioMediaProcessingCommand
-from domain.vendors.portfolio.entity import PortfolioImage, PortfolioQualityStatus, PortfolioUploadStatus, PortfolioVisibilityStatus
+from application.vendors.shared.commands import AuthenticatedActor
+from application.vendors.shared.handlers import VendorCommandHandlers
+from domain.vendors.portfolio.entity import (
+    PortfolioImage,
+    PortfolioQualityStatus,
+    PortfolioUploadStatus,
+    PortfolioVisibilityStatus,
+)
 from domain.vendors.portfolio.errors import InvalidPortfolioTransition
 
 
@@ -16,19 +21,44 @@ class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class AllowOwner:
@@ -70,7 +100,9 @@ class UnusedReorderUow:
         raise AssertionError("Portfolio reorder must not be used.")
 
 
-def _media(vendor_id: uuid.UUID, *, upload_status: str, version: int = 3) -> PortfolioImage:
+def _media(
+    vendor_id: uuid.UUID, *, upload_status: str, version: int = 3
+) -> PortfolioImage:
     return PortfolioImage(
         id=uuid.uuid4(),
         vendor_id=vendor_id,
@@ -120,7 +152,9 @@ def test_mark_portfolio_media_processing_command_coerces_ids():
 def test_mark_portfolio_media_processing_from_queued_state_persists_transition():
     vendor_id = uuid.uuid4()
     actor = AuthenticatedActor(user_id=uuid.uuid4())
-    media = _media(vendor_id, upload_status=PortfolioUploadStatus.QUEUED.value, version=3)
+    media = _media(
+        vendor_id, upload_status=PortfolioUploadStatus.QUEUED.value, version=3
+    )
     image_repo = ImageRepo(media)
     aggregate_uow = AggregateMutationUow()
     authorization = AllowOwner()
@@ -152,7 +186,9 @@ def test_mark_portfolio_media_processing_from_queued_state_persists_transition()
 
 def test_mark_portfolio_media_processing_from_invalid_lifecycle_state_does_not_persist():
     vendor_id = uuid.uuid4()
-    media = _media(vendor_id, upload_status=PortfolioUploadStatus.STAGED.value, version=3)
+    media = _media(
+        vendor_id, upload_status=PortfolioUploadStatus.STAGED.value, version=3
+    )
     image_repo = ImageRepo(media)
     aggregate_uow = AggregateMutationUow()
     handler = _handler(image_repo, aggregate_uow, AllowOwner())
@@ -175,7 +211,9 @@ def test_mark_portfolio_media_processing_from_invalid_lifecycle_state_does_not_p
 
 def test_mark_portfolio_media_processing_stale_version_prevents_transition_and_persistence():
     vendor_id = uuid.uuid4()
-    media = _media(vendor_id, upload_status=PortfolioUploadStatus.QUEUED.value, version=3)
+    media = _media(
+        vendor_id, upload_status=PortfolioUploadStatus.QUEUED.value, version=3
+    )
     image_repo = ImageRepo(media)
     aggregate_uow = AggregateMutationUow()
     handler = _handler(image_repo, aggregate_uow, AllowOwner())

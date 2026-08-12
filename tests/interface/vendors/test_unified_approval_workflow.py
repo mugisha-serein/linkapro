@@ -8,7 +8,6 @@ from interface.governance.services import get_command_handlers
 from interface.identity.models import User
 from interface.vendors.models import PortfolioImage, ServicePackage, VendorProfile
 
-
 pytestmark = pytest.mark.django_db
 
 
@@ -39,7 +38,9 @@ def add_pending_package(vendor):
     )
 
 
-def add_portfolio_item(vendor, *, secure_url, quality_status=PortfolioImage.QualityStatus.PASSED):
+def add_portfolio_item(
+    vendor, *, secure_url, quality_status=PortfolioImage.QualityStatus.PASSED
+):
     return PortfolioImage.objects.create(
         vendor=vendor,
         media_type=PortfolioImage.MediaType.IMAGE,
@@ -52,7 +53,9 @@ def add_portfolio_item(vendor, *, secure_url, quality_status=PortfolioImage.Qual
     )
 
 
-def test_admin_vendor_approval_approves_profile_packages_and_safe_portfolio(monkeypatch):
+def test_admin_vendor_approval_approves_profile_packages_and_safe_portfolio(
+    monkeypatch,
+):
     synced = []
     monkeypatch.setattr(
         "interface.governance.views.sync_vendor_to_marketplace",
@@ -63,8 +66,12 @@ def test_admin_vendor_approval_approves_profile_packages_and_safe_portfolio(monk
     api_client.force_authenticate(user=admin_user)
     vendor = create_pending_vendor()
     package = add_pending_package(vendor)
-    safe_media = add_portfolio_item(vendor, secure_url="https://cdn.example.com/portfolio.jpg")
-    unsafe_media = add_portfolio_item(vendor, secure_url="/media/vendor_portfolio_uploads/private.jpg")
+    safe_media = add_portfolio_item(
+        vendor, secure_url="https://cdn.example.com/portfolio.jpg"
+    )
+    unsafe_media = add_portfolio_item(
+        vendor, secure_url="/media/vendor_portfolio_uploads/private.jpg"
+    )
     failed_media = add_portfolio_item(
         vendor,
         secure_url="https://cdn.example.com/failed.jpg",
@@ -83,15 +90,23 @@ def test_admin_vendor_approval_approves_profile_packages_and_safe_portfolio(monk
     assert package.approval_status == ServicePackage.ApprovalStatus.APPROVED
     assert package.is_active is True
     assert safe_media.visibility_status == PortfolioImage.VisibilityStatus.APPROVED
-    assert unsafe_media.visibility_status == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
-    assert failed_media.visibility_status == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+    assert (
+        unsafe_media.visibility_status
+        == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+    )
+    assert (
+        failed_media.visibility_status
+        == PortfolioImage.VisibilityStatus.WAITING_APPROVAL
+    )
     assert response.data["approval_summary"] == {
         "packages_approved": 1,
         "portfolio_items_approved": 1,
         "portfolio_items_skipped": 1,
     }
     assert synced and synced[0].id == vendor.id
-    audit = AuditLog.objects.get(action_type=AuditLog.ActionType.APPROVE_VENDOR, target_id=vendor.id)
+    audit = AuditLog.objects.get(
+        action_type=AuditLog.ActionType.APPROVE_VENDOR, target_id=vendor.id
+    )
     for key, value in response.data["approval_summary"].items():
         assert audit.details[key] == value
     assert audit.details["policy_code"] == "vendor_profile_approve"
@@ -108,7 +123,9 @@ def test_governance_command_handler_uses_unified_vendor_approval(monkeypatch):
     package = add_pending_package(vendor)
     media = add_portfolio_item(vendor, secure_url="https://cdn.example.com/command.jpg")
 
-    get_command_handlers().approve_vendor(ApproveVendorCommand(admin_id=admin_user.id, vendor_id=vendor.id))
+    get_command_handlers().approve_vendor(
+        ApproveVendorCommand(admin_id=admin_user.id, vendor_id=vendor.id)
+    )
 
     vendor.refresh_from_db()
     package.refresh_from_db()
@@ -117,4 +134,6 @@ def test_governance_command_handler_uses_unified_vendor_approval(monkeypatch):
     assert package.approval_status == ServicePackage.ApprovalStatus.APPROVED
     assert package.is_active is True
     assert media.visibility_status == PortfolioImage.VisibilityStatus.APPROVED
-    assert AuditLog.objects.filter(action_type=AuditLog.ActionType.APPROVE_VENDOR, target_id=vendor.id).exists()
+    assert AuditLog.objects.filter(
+        action_type=AuditLog.ActionType.APPROVE_VENDOR, target_id=vendor.id
+    ).exists()

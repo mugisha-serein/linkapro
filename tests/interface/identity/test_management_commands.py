@@ -1,5 +1,5 @@
-from io import StringIO
 from datetime import timedelta
+from io import StringIO
 
 import pytest
 from django.core import mail
@@ -8,7 +8,6 @@ from django.test import override_settings
 from django.utils import timezone
 
 from interface.identity.models import PasswordResetToken, User
-
 
 pytestmark = pytest.mark.django_db
 

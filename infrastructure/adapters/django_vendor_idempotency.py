@@ -1,21 +1,22 @@
 from __future__ import annotations
 
+import json
+import uuid
+from collections.abc import Callable
 from dataclasses import asdict, is_dataclass
 from datetime import date, datetime
 from decimal import Decimal
-import uuid
-from typing import Callable, TypeVar
+from typing import TypeVar
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 from django.utils import timezone
-import json
 
+from application.vendors.errors import VendorConflict, VendorIdempotencyConflict
 from application.vendors.inquiries.dtos import InquiryDTO
 from application.vendors.packages.dtos import ServicePackageDTO
 from application.vendors.portfolio.dtos import PortfolioImageDTO
 from application.vendors.profile.dtos import VendorProfileDTO
-from application.vendors.errors import VendorConflict, VendorIdempotencyConflict
 from interface.vendors.models import VendorIdempotencyRecord
 
 T = TypeVar("T")
@@ -35,7 +36,10 @@ class DjangoVendorIdempotencyAdapter:
             record, created = self._reserve(scope, actor_id, key, payload_fingerprint)
             if record.status == VendorIdempotencyRecord.Status.COMPLETED:
                 return self._deserialize_result(scope, record.result)
-            if not created and record.status == VendorIdempotencyRecord.Status.IN_PROGRESS:
+            if (
+                not created
+                and record.status == VendorIdempotencyRecord.Status.IN_PROGRESS
+            ):
                 raise VendorConflict(
                     "Idempotency key is already in progress.",
                     code="vendor_idempotency_in_progress",
@@ -51,19 +55,33 @@ class DjangoVendorIdempotencyAdapter:
             record.result = self._serialize_result(result)
             record.completed_at = timezone.now()
             record.last_error = None
-            record.save(update_fields=["status", "result", "completed_at", "last_error", "updated_at"])
+            record.save(
+                update_fields=[
+                    "status",
+                    "result",
+                    "completed_at",
+                    "last_error",
+                    "updated_at",
+                ]
+            )
             return result
 
-    def _reserve(self, scope: str, actor_id: uuid.UUID, key: str, fingerprint: str) -> tuple[VendorIdempotencyRecord, bool]:
+    def _reserve(
+        self, scope: str, actor_id: uuid.UUID, key: str, fingerprint: str
+    ) -> tuple[VendorIdempotencyRecord, bool]:
         try:
-            record, created = VendorIdempotencyRecord.objects.select_for_update().get_or_create(
-                scope=scope,
-                actor_id=actor_id,
-                key=key,
-                defaults={"payload_fingerprint": fingerprint},
+            record, created = (
+                VendorIdempotencyRecord.objects.select_for_update().get_or_create(
+                    scope=scope,
+                    actor_id=actor_id,
+                    key=key,
+                    defaults={"payload_fingerprint": fingerprint},
+                )
             )
         except IntegrityError:
-            record = VendorIdempotencyRecord.objects.select_for_update().get(scope=scope, actor_id=actor_id, key=key)
+            record = VendorIdempotencyRecord.objects.select_for_update().get(
+                scope=scope, actor_id=actor_id, key=key
+            )
             created = False
         if not created and record.payload_fingerprint != fingerprint:
             raise VendorIdempotencyConflict()

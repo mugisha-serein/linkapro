@@ -1,5 +1,5 @@
-from datetime import UTC, datetime, timedelta
 import uuid
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -19,7 +19,6 @@ from domain.identity.verification import (
     VerificationResendPolicy,
     VerificationResendTooSoon,
 )
-
 
 NOW = datetime(2026, 1, 1, 12, 0, tzinfo=UTC)
 
@@ -141,7 +140,10 @@ def test_repeated_failed_attempts_record_running_count():
             )
 
     events = challenge.pull_events()
-    assert [type(event) for event in events] == [VerificationAttemptFailed, VerificationAttemptFailed]
+    assert [type(event) for event in events] == [
+        VerificationAttemptFailed,
+        VerificationAttemptFailed,
+    ]
     assert [event.failed_attempts for event in events] == [1, 2]
 
 
@@ -156,7 +158,9 @@ def test_failed_attempt_does_not_record_success_event():
     challenge.pull_events()
 
     with pytest.raises(InvalidVerificationCode):
-        policy.verify_challenge(challenge, VerificationCode("999999"), now=NOW + timedelta(minutes=1))
+        policy.verify_challenge(
+            challenge, VerificationCode("999999"), now=NOW + timedelta(minutes=1)
+        )
 
     assert not any(
         isinstance(event, VerificationChallengeSucceeded)
@@ -186,7 +190,9 @@ def test_expired_challenge_records_expiry_and_rejects_verification():
 
 
 def test_resend_policy_enforces_cooldown_and_records_resend():
-    policy = VerificationPolicy(resend_cooldown=timedelta(minutes=10), code_key=_CODE_KEY)
+    policy = VerificationPolicy(
+        resend_cooldown=timedelta(minutes=10), code_key=_CODE_KEY
+    )
     resend_policy = VerificationResendPolicy(cooldown=timedelta(minutes=10))
     challenge = policy.issue_challenge(
         user_id=uuid.uuid4(),

@@ -1,10 +1,10 @@
 import uuid
-from typing import List, Optional
 
-from domain.shared.utils import utc_now
-from domain.documents.entities import ExportJob, ExportType, ExportStatus
-from domain.documents.interfaces import IExportJobRepository
+from domain.documents.entities import ExportJob, ExportType
 from domain.documents.events import ExportRequested
+from domain.documents.interfaces import IExportJobRepository
+from domain.shared.utils import utc_now
+
 from .commands import RequestExportCommand
 from .dtos import ExportJobDTO
 
@@ -50,10 +50,10 @@ class DocumentQueryHandlers:
     def __init__(self, job_repo: IExportJobRepository):
         self.job_repo = job_repo
 
-    def get_job(self, job_id: uuid.UUID) -> Optional[ExportJobDTO]:
+    def get_job(self, job_id: uuid.UUID) -> ExportJobDTO | None:
         job = self.job_repo.get_by_id(job_id)
         return DocumentCommandHandlers._to_dto(job) if job else None
 
-    def list_jobs_by_user(self, user_id: uuid.UUID) -> List[ExportJobDTO]:
+    def list_jobs_by_user(self, user_id: uuid.UUID) -> list[ExportJobDTO]:
         jobs = self.job_repo.list_by_user(user_id)
         return [DocumentCommandHandlers._to_dto(j) for j in jobs]

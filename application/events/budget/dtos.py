@@ -1,6 +1,5 @@
-from dataclasses import dataclass
-from typing import Optional
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -10,6 +9,5 @@ class BudgetLineDTO:
     category: str
     description: str
     estimated_cost: float
-    actual_cost: Optional[float]
-    notes: Optional[str]
-
+    actual_cost: float | None
+    notes: str | None

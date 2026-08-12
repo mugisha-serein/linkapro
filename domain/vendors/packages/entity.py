@@ -5,10 +5,13 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from decimal import Decimal
 from enum import Enum
-from typing import ClassVar, Optional
+from typing import ClassVar
 
 from domain.shared.utils import utc_now
-from domain.vendors.packages.errors import InvalidPackageTransition, PackageValidationError
+from domain.vendors.packages.errors import (
+    InvalidPackageTransition,
+    PackageValidationError,
+)
 from domain.vendors.packages.events import (
     ServicePackageActivated,
     ServicePackageApproved,
@@ -18,7 +21,11 @@ from domain.vendors.packages.events import (
     ServicePackageSubmittedForApproval,
     ServicePackageUpdated,
 )
-from domain.vendors.packages.rules import mark_vendor_package_public_edit, package_public_fields_changed, validate_service_package_rules
+from domain.vendors.packages.rules import (
+    mark_vendor_package_public_edit,
+    package_public_fields_changed,
+    validate_service_package_rules,
+)
 from domain.vendors.shared.aggregate import (
     DomainAggregate,
     _normalize_bool,
@@ -34,15 +41,18 @@ from domain.vendors.shared.aggregate import (
 )
 from domain.vendors.shared.validation import TEXT_LIMITS, add_error
 
+
 class PackageTier(str, Enum):
     STANDARD = "standard"
     PREMIER = "premier"
     GOLD = "gold"
 
+
 class PackageApprovalStatus(str, Enum):
     WAITING_APPROVAL = "waiting_approval"
     APPROVED = "approved"
     REJECTED = "rejected"
+
 
 class CurrencyCode(str, Enum):
     RWF = "RWF"
@@ -51,6 +61,7 @@ class CurrencyCode(str, Enum):
     KES = "KES"
     GHS = "GHS"
     NGN = "NGN"
+
 
 @dataclass
 class ServicePackage(DomainAggregate):
@@ -73,13 +84,13 @@ class ServicePackage(DomainAggregate):
     currency: str = "RWF"
     package_tier: str = "standard"
     approval_status: str = "waiting_approval"
-    rejection_reason: Optional[str] = None
+    rejection_reason: str | None = None
     is_active: bool = False
     is_deleted: bool = False
-    deleted_at: Optional[datetime] = None
-    last_approved_at: Optional[datetime] = None
-    last_vendor_public_edit_at: Optional[datetime] = None
-    next_vendor_edit_allowed_at: Optional[datetime] = None
+    deleted_at: datetime | None = None
+    last_approved_at: datetime | None = None
+    last_vendor_public_edit_at: datetime | None = None
+    next_vendor_edit_allowed_at: datetime | None = None
     version: int = 0
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
@@ -100,7 +111,7 @@ class ServicePackage(DomainAggregate):
         price: Decimal,
         currency: str = "RWF",
         package_tier: str = PackageTier.STANDARD.value,
-    ) -> "ServicePackage":
+    ) -> ServicePackage:
         package = cls(
             id=uuid.uuid4(),
             vendor_id=vendor_id,
@@ -124,7 +135,7 @@ class ServicePackage(DomainAggregate):
         return package
 
     @classmethod
-    def rehydrate(cls, **kwargs) -> "ServicePackage":
+    def rehydrate(cls, **kwargs) -> ServicePackage:
         cls._validate_rehydrate_input(kwargs)
         package = cls(**kwargs)
         package._validate_strict_rehydration()
@@ -134,11 +145,20 @@ class ServicePackage(DomainAggregate):
     @classmethod
     def _validate_rehydrate_input(cls, kwargs: dict) -> None:
         errors: dict[str, list[str]] = {}
-        approval_status = kwargs.get("approval_status", PackageApprovalStatus.WAITING_APPROVAL.value)
+        approval_status = kwargs.get(
+            "approval_status", PackageApprovalStatus.WAITING_APPROVAL.value
+        )
         if isinstance(approval_status, PackageApprovalStatus):
             approval_status = approval_status.value
-        if approval_status == PackageApprovalStatus.APPROVED.value and kwargs.get("last_approved_at") is None:
-            add_error(errors, "last_approved_at", "Approved packages require last_approved_at.")
+        if (
+            approval_status == PackageApprovalStatus.APPROVED.value
+            and kwargs.get("last_approved_at") is None
+        ):
+            add_error(
+                errors,
+                "last_approved_at",
+                "Approved packages require last_approved_at.",
+            )
         if kwargs.get("is_deleted") is True and kwargs.get("deleted_at") is None:
             add_error(errors, "deleted_at", "Deleted packages require deleted_at.")
         if errors:
@@ -146,8 +166,15 @@ class ServicePackage(DomainAggregate):
 
     def _validate_strict_rehydration(self) -> None:
         errors: dict[str, list[str]] = {}
-        if self.approval_status == PackageApprovalStatus.APPROVED.value and self.last_approved_at is None:
-            add_error(errors, "last_approved_at", "Approved packages require last_approved_at.")
+        if (
+            self.approval_status == PackageApprovalStatus.APPROVED.value
+            and self.last_approved_at is None
+        ):
+            add_error(
+                errors,
+                "last_approved_at",
+                "Approved packages require last_approved_at.",
+            )
         if self.is_deleted and self.deleted_at is None:
             add_error(errors, "deleted_at", "Deleted packages require deleted_at.")
         if errors:
@@ -157,7 +184,9 @@ class ServicePackage(DomainAggregate):
         errors: dict[str, list[str]] = {}
         self.id = _normalize_uuid(self.id, "id", errors)
         self.vendor_id = _normalize_uuid(self.vendor_id, "vendor_id", errors)
-        self.name = _normalize_text(self.name, "name", TEXT_LIMITS["package_name"], errors)
+        self.name = _normalize_text(
+            self.name, "name", TEXT_LIMITS["package_name"], errors
+        )
         self.description = _normalize_text(
             self.description,
             "description",
@@ -166,7 +195,9 @@ class ServicePackage(DomainAggregate):
         )
         self.price = _normalize_price(self.price, errors)
         self.currency = _normalize_currency_value(self.currency, errors)
-        self.package_tier = _normalize_enum_value(PackageTier, self.package_tier, "package_tier", errors)
+        self.package_tier = _normalize_enum_value(
+            PackageTier, self.package_tier, "package_tier", errors
+        )
         self.approval_status = _normalize_enum_value(
             PackageApprovalStatus,
             self.approval_status,
@@ -179,10 +210,16 @@ class ServicePackage(DomainAggregate):
             TEXT_LIMITS["rejection_reason"],
             errors,
         )
-        self.created_at = _normalize_datetime(self.created_at, "created_at", errors, required=True)
-        self.updated_at = _normalize_datetime(self.updated_at, "updated_at", errors, required=True)
+        self.created_at = _normalize_datetime(
+            self.created_at, "created_at", errors, required=True
+        )
+        self.updated_at = _normalize_datetime(
+            self.updated_at, "updated_at", errors, required=True
+        )
         self.deleted_at = _normalize_datetime(self.deleted_at, "deleted_at", errors)
-        self.last_approved_at = _normalize_datetime(self.last_approved_at, "last_approved_at", errors)
+        self.last_approved_at = _normalize_datetime(
+            self.last_approved_at, "last_approved_at", errors
+        )
         self.last_vendor_public_edit_at = _normalize_datetime(
             self.last_vendor_public_edit_at,
             "last_vendor_public_edit_at",
@@ -201,20 +238,50 @@ class ServicePackage(DomainAggregate):
             add_error(errors, "is_active", "Deleted packages must be inactive.")
         if self.is_deleted and self.deleted_at is None:
             add_error(errors, "deleted_at", "Deleted packages require deleted_at.")
-        if self.approval_status == PackageApprovalStatus.APPROVED.value and self.last_approved_at is None:
-            add_error(errors, "last_approved_at", "Approved packages require last_approved_at.")
-        if self.approval_status == PackageApprovalStatus.WAITING_APPROVAL.value and self.is_active:
-            add_error(errors, "is_active", "Waiting approval packages cannot be active.")
+        if (
+            self.approval_status == PackageApprovalStatus.APPROVED.value
+            and self.last_approved_at is None
+        ):
+            add_error(
+                errors,
+                "last_approved_at",
+                "Approved packages require last_approved_at.",
+            )
+        if (
+            self.approval_status == PackageApprovalStatus.WAITING_APPROVAL.value
+            and self.is_active
+        ):
+            add_error(
+                errors, "is_active", "Waiting approval packages cannot be active."
+            )
         if self.approval_status == PackageApprovalStatus.REJECTED.value:
             if self.is_active:
                 add_error(errors, "is_active", "Rejected packages cannot be active.")
             if not self.rejection_reason:
-                add_error(errors, "rejection_reason", "Rejected packages require rejection_reason.")
-        if self.approval_status != PackageApprovalStatus.REJECTED.value and self.rejection_reason:
-            add_error(errors, "rejection_reason", "Only rejected packages can have rejection metadata.")
-        if self.last_vendor_public_edit_at and self.next_vendor_edit_allowed_at:
-            if self.next_vendor_edit_allowed_at < self.last_vendor_public_edit_at:
-                add_error(errors, "next_vendor_edit_allowed_at", "Next edit time cannot be before the last edit.")
+                add_error(
+                    errors,
+                    "rejection_reason",
+                    "Rejected packages require rejection_reason.",
+                )
+        if (
+            self.approval_status != PackageApprovalStatus.REJECTED.value
+            and self.rejection_reason
+        ):
+            add_error(
+                errors,
+                "rejection_reason",
+                "Only rejected packages can have rejection metadata.",
+            )
+        if (
+            self.last_vendor_public_edit_at
+            and self.next_vendor_edit_allowed_at
+            and self.next_vendor_edit_allowed_at < self.last_vendor_public_edit_at
+        ):
+            add_error(
+                errors,
+                "next_vendor_edit_allowed_at",
+                "Next edit time cannot be before the last edit.",
+            )
 
         try:
             validate_service_package_rules(
@@ -233,11 +300,11 @@ class ServicePackage(DomainAggregate):
 
     def update_details(
         self,
-        name: Optional[str] = None,
-        description: Optional[str] = None,
-        price: Optional[Decimal] = None,
-        currency: Optional[str] = None,
-        package_tier: Optional[str] = None,
+        name: str | None = None,
+        description: str | None = None,
+        price: Decimal | None = None,
+        currency: str | None = None,
+        package_tier: str | None = None,
     ) -> None:
         if self.is_deleted:
             raise InvalidPackageTransition("Deleted packages cannot be edited.")
@@ -257,7 +324,9 @@ class ServicePackage(DomainAggregate):
         if not public_changed:
             return
         now = utc_now()
-        markers = mark_vendor_package_public_edit(self, now=now, public_fields_changed=True)
+        markers = mark_vendor_package_public_edit(
+            self, now=now, public_fields_changed=True
+        )
         candidate = replace(
             self,
             name=next_name,
@@ -332,7 +401,9 @@ class ServicePackage(DomainAggregate):
             raise InvalidPackageTransition("Deleted packages cannot be rejected.")
         if self.approval_status != PackageApprovalStatus.WAITING_APPROVAL.value:
             raise InvalidPackageTransition("Only waiting packages can be rejected.")
-        clean_reason = _validated_transition_reason(reason, "rejection_reason", PackageValidationError)
+        clean_reason = _validated_transition_reason(
+            reason, "rejection_reason", PackageValidationError
+        )
         candidate = replace(
             self,
             approval_status=PackageApprovalStatus.REJECTED.value,
@@ -355,7 +426,10 @@ class ServicePackage(DomainAggregate):
     def restore_to_waiting_approval(self) -> None:
         if self.is_deleted:
             raise InvalidPackageTransition("Deleted packages cannot be restored.")
-        if self.approval_status == PackageApprovalStatus.WAITING_APPROVAL.value and not self.is_active:
+        if (
+            self.approval_status == PackageApprovalStatus.WAITING_APPROVAL.value
+            and not self.is_active
+        ):
             return
         candidate = replace(
             self,

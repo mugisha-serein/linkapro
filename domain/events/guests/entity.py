@@ -1,7 +1,6 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import List, Optional
 
 from domain.events.guests.errors import InvalidGuestEntry
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
@@ -15,13 +14,13 @@ class GuestEntry:
     id: uuid.UUID
     event_id: uuid.UUID
     full_name: str
-    email: Optional[str] = None
-    phone: Optional[str] = None
+    email: str | None = None
+    phone: str | None = None
     rsvp_status: RSVPStatus = RSVPStatus.PENDING
-    dietary_restrictions: List[DietaryRestriction] = field(default_factory=list)
+    dietary_restrictions: list[DietaryRestriction] = field(default_factory=list)
     plus_one: bool = False
-    table_assignment: Optional[str] = None
-    notes: Optional[str] = None
+    table_assignment: str | None = None
+    notes: str | None = None
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
 

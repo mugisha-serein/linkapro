@@ -4,7 +4,10 @@ from urllib.parse import urlparse
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from payments.application.exceptions import InfrastructureUnavailableError, KeyProviderError
+from payments.application.exceptions import (
+    InfrastructureUnavailableError,
+    KeyProviderError,
+)
 from payments.infrastructure.vault_key_provider import VaultKeyProvider
 
 
@@ -33,7 +36,11 @@ class _VaultPreflight:
     def _check_address_configured(self) -> None:
         vault_addr = str(getattr(settings, "VAULT_ADDR", "") or "").strip()
         parsed = urlparse(vault_addr)
-        if not vault_addr or parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        if (
+            not vault_addr
+            or parsed.scheme not in {"http", "https"}
+            or not parsed.netloc
+        ):
             raise KeyProviderError("Vault address is not configured correctly")
         self._ok("address configured")
 
@@ -43,7 +50,9 @@ class _VaultPreflight:
             f"{self.provider.vault_addr}/v1/sys/health"
             "?standbyok=true&perfstandbyok=true&sealedcode=200&uninitcode=200"
         )
-        response = self.provider._request("GET", health_url, {}, {}, self.provider.request_timeout_seconds)
+        response = self.provider._request(
+            "GET", health_url, {}, {}, self.provider.request_timeout_seconds
+        )
         data = self.provider._handle_response(response)
         if parsed.scheme == "https":
             self._ok("TLS trust")

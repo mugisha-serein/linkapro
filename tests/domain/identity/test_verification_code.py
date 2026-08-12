@@ -9,7 +9,6 @@ from domain.identity.verification import VerificationCode
 from domain.identity.verification.verification_code import _DIGEST_VERSION_PREFIX
 from domain.identity.verification.verification_errors import InvalidVerificationCode
 
-
 _CODE_KEY = b"test-verification-code-hmac-key"
 
 
@@ -23,7 +22,7 @@ def test_digest_is_versioned_and_keyed():
     digest = code.digest(key=_CODE_KEY)
 
     assert digest.startswith(_DIGEST_VERSION_PREFIX)
-    raw = digest[len(_DIGEST_VERSION_PREFIX):]
+    raw = digest[len(_DIGEST_VERSION_PREFIX) :]
     expected = hmac.new(_CODE_KEY, b"123456", hashlib.sha256).hexdigest()
     assert raw == expected
     # Not the unsalted SHA-256 of the code.
@@ -56,4 +55,6 @@ def test_matches_digest_accepts_legacy_plain_sha256_digest():
     # Pre-hardening challenges stored unprefixed SHA-256 digests; they must
     # still verify in constant time during a rolling deploy.
     assert code.matches_digest(legacy_digest, key=_CODE_KEY) is True
-    assert VerificationCode("654321").matches_digest(legacy_digest, key=_CODE_KEY) is False
+    assert (
+        VerificationCode("654321").matches_digest(legacy_digest, key=_CODE_KEY) is False
+    )

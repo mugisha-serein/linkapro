@@ -1,21 +1,23 @@
 import uuid
-from typing import Optional, List
+
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import BudgetLine as DomainLine, BudgetCategory
+from domain.events.entities import BudgetCategory
+from domain.events.entities import BudgetLine as DomainLine
 from domain.events.interfaces import IBudgetLineRepository
-from interface.events.models import BudgetLine as DjangoLine, Event as DjangoEvent
+from interface.events.models import BudgetLine as DjangoLine
+from interface.events.models import Event as DjangoEvent
 
 
 class DjangoBudgetLineRepository(IBudgetLineRepository):
-    def get_by_id(self, line_id: uuid.UUID) -> Optional[DomainLine]:
+    def get_by_id(self, line_id: uuid.UUID) -> DomainLine | None:
         try:
             obj = DjangoLine.objects.select_related("event").get(id=line_id)
             return self._to_domain(obj)
         except ObjectDoesNotExist:
             return None
 
-    def list_by_event(self, event_id: uuid.UUID) -> List[DomainLine]:
+    def list_by_event(self, event_id: uuid.UUID) -> list[DomainLine]:
         objs = DjangoLine.objects.filter(event_id=event_id)
         return [self._to_domain(o) for o in objs]
 
@@ -29,7 +31,11 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
         obj.category = domain_line.category.value
         obj.description = domain_line.description
         obj.estimated_cost = domain_line.estimated_cost.amount
-        obj.actual_cost = domain_line.actual_cost.amount if domain_line.actual_cost is not None else None
+        obj.actual_cost = (
+            domain_line.actual_cost.amount
+            if domain_line.actual_cost is not None
+            else None
+        )
         obj.notes = domain_line.notes
         obj.save()
         return self._to_domain(obj)

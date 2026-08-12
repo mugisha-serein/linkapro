@@ -9,9 +9,17 @@ from application.identity.shared.oauth_state import (
     OAUTH_STATE_COOKIE_NAME,
     OAuthStateChallenge,
     OAuthStateResult,
+)
+from application.identity.shared.oauth_state import (
     clear_oauth_state_cookie as clear_oauth_state_cookie_base,
+)
+from application.identity.shared.oauth_state import (
     consume_oauth_state as consume_oauth_state_base,
+)
+from application.identity.shared.oauth_state import (
     issue_oauth_state as issue_oauth_state_base,
+)
+from application.identity.shared.oauth_state import (
     set_oauth_state_cookie as set_oauth_state_cookie_base,
 )
 
@@ -28,7 +36,9 @@ def issue_oauth_state(signup_role: str) -> OAuthStateChallenge:
     )
 
 
-def consume_oauth_state(state: str | None, cookie_nonce: str | None) -> OAuthStateResult | None:
+def consume_oauth_state(
+    state: str | None, cookie_nonce: str | None
+) -> OAuthStateResult | None:
     return consume_oauth_state_base(
         state,
         cookie_nonce,
@@ -59,7 +69,9 @@ def clear_oauth_state_cookie(response) -> None:
 
 
 def _oauth_state_cookie_domain() -> str | None:
-    cookie_domain = str(getattr(settings, "OAUTH_STATE_COOKIE_DOMAIN", "") or "").strip()
+    cookie_domain = str(
+        getattr(settings, "OAUTH_STATE_COOKIE_DOMAIN", "") or ""
+    ).strip()
     return cookie_domain or None
 
 
@@ -72,7 +84,9 @@ def _oauth_state_cookie_samesite() -> str:
     if configured:
         normalized = configured.capitalize()
         if normalized not in {"Lax", "Strict", "None"}:
-            raise ImproperlyConfigured("OAUTH_STATE_COOKIE_SAMESITE must be one of Lax, Strict, or None")
+            raise ImproperlyConfigured(
+                "OAUTH_STATE_COOKIE_SAMESITE must be one of Lax, Strict, or None"
+            )
         return normalized
     return "Lax"
 
@@ -81,9 +95,13 @@ def _oauth_state_cookie_secure() -> bool:
     configured = getattr(settings, "OAUTH_STATE_COOKIE_SECURE", None)
     secure = not settings.DEBUG if configured is None else bool(configured)
     if not settings.DEBUG and not secure:
-        raise ImproperlyConfigured("OAUTH_STATE_COOKIE_SECURE must be enabled in production")
+        raise ImproperlyConfigured(
+            "OAUTH_STATE_COOKIE_SECURE must be enabled in production"
+        )
     if _oauth_state_cookie_samesite() == "None" and not secure:
-        raise ImproperlyConfigured("SameSite=None OAuth state cookies require Secure=True")
+        raise ImproperlyConfigured(
+            "SameSite=None OAuth state cookies require Secure=True"
+        )
     return secure
 
 

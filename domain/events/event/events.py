@@ -8,4 +8,3 @@ class EventCreated:
     event_id: uuid.UUID
     planner_id: uuid.UUID
     occurred_at: datetime
-

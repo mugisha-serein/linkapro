@@ -1,8 +1,7 @@
 """Command for assigning account roles."""
 
-from dataclasses import dataclass
-from typing import Optional
 import uuid
+from dataclasses import dataclass
 
 from domain.identity.account import AccountRole
 from domain.identity.shared.security_reason import SecurityReason
@@ -13,7 +12,7 @@ class AssignRoleCommand:
     actor_id: uuid.UUID
     target_user_id: uuid.UUID
     new_role: AccountRole
-    reason: Optional[SecurityReason] = None
+    reason: SecurityReason | None = None
 
 
 __all__ = ["AssignRoleCommand"]

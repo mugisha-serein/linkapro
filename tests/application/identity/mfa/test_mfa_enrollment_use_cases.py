@@ -1,14 +1,11 @@
+import hashlib
 import uuid
 from datetime import UTC, datetime
-import hashlib
 from unittest.mock import ANY, Mock
 
-import pytest
 import pyotp
+import pytest
 
-from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
-from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
-from application.identity.mfa.disable_mfa_command import DisableMfaCommand
 from application.identity.errors import (
     InvalidTwoFactorCodeError,
     MfaNotEnabledError,
@@ -16,19 +13,29 @@ from application.identity.errors import (
 )
 from application.identity.mfa import (
     BeginMfaEnrollmentUseCase,
+    ConfirmMfaEnrollmentUseCase,
     ConsumeRecoveryCodeCommand,
     ConsumeRecoveryCodeUseCase,
-    ConfirmMfaEnrollmentUseCase,
     DisableMfaUseCase,
     GenerateRecoveryCodesCommand,
     GenerateRecoveryCodesUseCase,
     RegenerateRecoveryCodesCommand,
     RegenerateRecoveryCodesUseCase,
 )
+from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
+from application.identity.mfa.confirm_mfa_enrollment_command import (
+    VerifyTwoFactorSetupCommand,
+)
+from application.identity.mfa.disable_mfa_command import DisableMfaCommand
 from application.identity.shared.ports import MfaEnrollmentState
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email, PasswordHash
-from domain.identity.mfa import MfaPolicy, RecoveryCode, UserTwoFactorDisabled, UserTwoFactorEnabled
+from domain.identity.mfa import (
+    MfaPolicy,
+    RecoveryCode,
+    UserTwoFactorDisabled,
+    UserTwoFactorEnabled,
+)
 from domain.identity.verification import VerificationCode
 
 
@@ -50,7 +57,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True
@@ -112,16 +118,16 @@ def _totp_service(secret: str | None = None):
     service = Mock()
     service.generate_secret.return_value = secret or pyotp.random_base32()
     service.provisioning_uri.side_effect = (
-        lambda generated_secret, *, name, issuer_name: pyotp.TOTP(generated_secret).provisioning_uri(
+        lambda generated_secret, *, name, issuer_name: pyotp.TOTP(
+            generated_secret
+        ).provisioning_uri(
             name=name,
             issuer_name=issuer_name,
         )
     )
-    service.verify.side_effect = (
-        lambda totp_secret, token, *, now: pyotp.TOTP(
-            totp_secret.reveal_for_totp_verification()
-        ).verify(token.value, for_time=now)
-    )
+    service.verify.side_effect = lambda totp_secret, token, *, now: pyotp.TOTP(
+        totp_secret.reveal_for_totp_verification()
+    ).verify(token.value, for_time=now)
     return service
 
 
@@ -345,11 +351,15 @@ def test_generate_recovery_codes_persists_only_hashes_and_returns_plaintext_once
     plaintext_codes = GenerateRecoveryCodesUseCase(
         account_repository=account_repository,
         recovery_code_repository=recovery_code_repository,
-        recovery_code_generator=SequentialRecoveryCodeGenerator(["code-one", "code-two"]),
+        recovery_code_generator=SequentialRecoveryCodeGenerator(
+            ["code-one", "code-two"]
+        ),
         recovery_code_hasher=PrefixRecoveryCodeHasher(),
         id_generator=SequentialIdGenerator(),
         unit_of_work=unit_of_work,
-    ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=2, step_up_verified=True))
+    ).execute(
+        GenerateRecoveryCodesCommand(user_id=user.id, count=2, step_up_verified=True)
+    )
 
     persisted = recovery_code_repository.get_for_user(user.id)
     assert plaintext_codes == ("code-one", "code-two")
@@ -371,8 +381,12 @@ def test_consume_recovery_code_marks_only_matching_code_used_once():
     recovery_code_repository.replace_for_user(
         user.id,
         (
-            RecoveryCode(id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"valid-code").hexdigest()),
-            RecoveryCode(id=uuid.UUID(int=2), code_hash=hashlib.sha256(b"other-code").hexdigest()),
+            RecoveryCode(
+                id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"valid-code").hexdigest()
+            ),
+            RecoveryCode(
+                id=uuid.UUID(int=2), code_hash=hashlib.sha256(b"other-code").hexdigest()
+            ),
         ),
     )
     use_case = ConsumeRecoveryCodeUseCase(
@@ -399,7 +413,7 @@ def test_generate_recovery_codes_rolls_back_unit_of_work_when_write_fails():
     user = _user(two_factor_enabled=True)
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
-    recovery_code_repository = MemoryRecoveryCodeRepository()
+    MemoryRecoveryCodeRepository()
     unit_of_work = RecordingUnitOfWork()
 
     class FailingRepository(MemoryRecoveryCodeRepository):
@@ -414,7 +428,11 @@ def test_generate_recovery_codes_rolls_back_unit_of_work_when_write_fails():
             recovery_code_hasher=PrefixRecoveryCodeHasher(),
             id_generator=SequentialIdGenerator(),
             unit_of_work=unit_of_work,
-        ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+        ).execute(
+            GenerateRecoveryCodesCommand(
+                user_id=user.id, count=1, step_up_verified=True
+            )
+        )
 
     # The write failed inside the unit of work, so it is never committed.
     assert unit_of_work.entered is True
@@ -429,7 +447,11 @@ def test_regenerate_recovery_codes_atomically_replaces_old_codes():
     recovery_code_repository = MemoryRecoveryCodeRepository()
     recovery_code_repository.replace_for_user(
         user.id,
-        (RecoveryCode(id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()),),
+        (
+            RecoveryCode(
+                id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()
+            ),
+        ),
     )
     generate_use_case = GenerateRecoveryCodesUseCase(
         account_repository=account_repository,
@@ -445,14 +467,18 @@ def test_regenerate_recovery_codes_atomically_replaces_old_codes():
         account_repository=account_repository,
         generate_recovery_codes_use_case=generate_use_case,
         unit_of_work=unit_of_work,
-    ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+    ).execute(
+        RegenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True)
+    )
 
     persisted = recovery_code_repository.get_for_user(user.id)
     assert plaintext_codes == ("new-code",)
     # The old clear-then-generate pair is gone: replacement is a single atomic
     # write, so old codes are never visible mid-flight and there is no window
     # with zero codes.
-    assert [code.code_hash for code in persisted] == [hashlib.sha256(b"new-code").hexdigest()]
+    assert [code.code_hash for code in persisted] == [
+        hashlib.sha256(b"new-code").hexdigest()
+    ]
     assert unit_of_work.entered is True
     assert unit_of_work.committed is True
     assert unit_of_work.rolled_back is False
@@ -492,7 +518,11 @@ def test_generate_recovery_codes_fails_closed_when_mfa_not_enabled():
             recovery_code_hasher=PrefixRecoveryCodeHasher(),
             id_generator=SequentialIdGenerator(),
             unit_of_work=unit_of_work,
-        ).execute(GenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+        ).execute(
+            GenerateRecoveryCodesCommand(
+                user_id=user.id, count=1, step_up_verified=True
+            )
+        )
 
     # No write and no unit of work entered when the MFA-state guard fails.
     assert recovery_code_repository.get_for_user(user.id) == ()
@@ -506,7 +536,11 @@ def test_regenerate_recovery_codes_fails_closed_without_step_up():
     recovery_code_repository = MemoryRecoveryCodeRepository()
     recovery_code_repository.replace_for_user(
         user.id,
-        (RecoveryCode(id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()),),
+        (
+            RecoveryCode(
+                id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()
+            ),
+        ),
     )
     generate_use_case = GenerateRecoveryCodesUseCase(
         account_repository=account_repository,
@@ -525,9 +559,9 @@ def test_regenerate_recovery_codes_fails_closed_without_step_up():
         ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1))
 
     # Old codes must NOT be replaced when the step-up precondition fails.
-    assert [code.code_hash for code in recovery_code_repository.get_for_user(user.id)] == [
-        hashlib.sha256(b"old-code").hexdigest()
-    ]
+    assert [
+        code.code_hash for code in recovery_code_repository.get_for_user(user.id)
+    ] == [hashlib.sha256(b"old-code").hexdigest()]
 
 
 def test_regenerate_recovery_codes_fails_closed_when_mfa_not_enabled():
@@ -537,7 +571,11 @@ def test_regenerate_recovery_codes_fails_closed_when_mfa_not_enabled():
     recovery_code_repository = MemoryRecoveryCodeRepository()
     recovery_code_repository.replace_for_user(
         user.id,
-        (RecoveryCode(id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()),),
+        (
+            RecoveryCode(
+                id=uuid.UUID(int=1), code_hash=hashlib.sha256(b"old-code").hexdigest()
+            ),
+        ),
     )
     generate_use_case = GenerateRecoveryCodesUseCase(
         account_repository=account_repository,
@@ -553,9 +591,13 @@ def test_regenerate_recovery_codes_fails_closed_when_mfa_not_enabled():
             account_repository=account_repository,
             generate_recovery_codes_use_case=generate_use_case,
             unit_of_work=RecordingUnitOfWork(),
-        ).execute(RegenerateRecoveryCodesCommand(user_id=user.id, count=1, step_up_verified=True))
+        ).execute(
+            RegenerateRecoveryCodesCommand(
+                user_id=user.id, count=1, step_up_verified=True
+            )
+        )
 
     # The MFA-state guard fires before any write — old codes survive untouched.
-    assert [code.code_hash for code in recovery_code_repository.get_for_user(user.id)] == [
-        hashlib.sha256(b"old-code").hexdigest()
-    ]
+    assert [
+        code.code_hash for code in recovery_code_repository.get_for_user(user.id)
+    ] == [hashlib.sha256(b"old-code").hexdigest()]

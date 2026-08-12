@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -10,4 +10,3 @@ class GetEventQuery:
 @dataclass(frozen=True)
 class ListEventsByPlannerQuery:
     planner_id: uuid.UUID
-

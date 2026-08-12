@@ -9,6 +9,7 @@ independently (e.g. a support role that may suspend accounts but never change
 roles) without the role-assignment escalation rules leaking into account
 administration.
 """
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -27,7 +28,7 @@ if TYPE_CHECKING:  # pragma: no cover - type-only import, avoids cycles
 class AccountAdministrationPolicy:
     """Decides whether an actor may administer a target account."""
 
-    def can_administer_account(self, actor: "User | None", target: "User") -> bool:
+    def can_administer_account(self, actor: User | None, target: User) -> bool:
         """Return whether ``actor`` may administer ``target``'s account.
 
         ``target`` is accepted (rather than dropped) so the policy can express
@@ -39,7 +40,7 @@ class AccountAdministrationPolicy:
             return False
         return Permission.ADMINISTER_ACCOUNT in permissions_for_role(actor.role)
 
-    def ensure_can_administer(self, actor: "User | None", target: "User") -> None:
+    def ensure_can_administer(self, actor: User | None, target: User) -> None:
         """Raise if ``actor`` may not administer ``target``'s account."""
         if actor is None:
             raise AccountAdministrationRequiresActor(

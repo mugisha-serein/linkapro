@@ -3,11 +3,11 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 
-from interface.vendors.models import VendorProfile
 from infrastructure.adapters.marketplace_projection import (
     delete_vendor_from_marketplace,
     list_marketplace_projection_vendor_ids,
 )
+from interface.vendors.models import VendorProfile
 
 from .marketplace_outbox import enqueue_vendor_projection
 
@@ -26,7 +26,9 @@ class MarketplaceReconciliationResult:
     approved_vendor_ids: list[str] = field(default_factory=list)
 
 
-def reconcile_marketplace_projection(*, dry_run: bool = False) -> MarketplaceReconciliationResult:
+def reconcile_marketplace_projection(
+    *, dry_run: bool = False
+) -> MarketplaceReconciliationResult:
     approved_vendors = _approved_complete_vendors()
     approved_vendor_ids = {str(vendor.id) for vendor in approved_vendors}
     fastapi_vendor_ids = set(list_marketplace_projection_vendor_ids())
@@ -67,5 +69,9 @@ def reconcile_marketplace_projection(*, dry_run: bool = False) -> MarketplaceRec
 
 
 def _approved_complete_vendors() -> list[VendorProfile]:
-    candidates = VendorProfile.objects.filter(status=VendorProfile.Status.APPROVED).select_related("user").order_by("id")
+    candidates = (
+        VendorProfile.objects.filter(status=VendorProfile.Status.APPROVED)
+        .select_related("user")
+        .order_by("id")
+    )
     return [vendor for vendor in candidates if vendor.is_profile_complete]

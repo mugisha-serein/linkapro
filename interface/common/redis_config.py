@@ -41,7 +41,9 @@ def redis_ssl_options(url: str | None) -> dict[str, ssl.VerifyMode]:
 
 def get_redis_client(*, optional: bool = False) -> Redis | None:
     try:
-        redis_url = validate_redis_url(getattr(settings, "REDIS_URL", ""), required=not optional)
+        redis_url = validate_redis_url(
+            getattr(settings, "REDIS_URL", ""), required=not optional
+        )
     except ImproperlyConfigured:
         if optional:
             return None
@@ -67,4 +69,13 @@ def mask_redis_url(url: str | None) -> str:
     host = parsed.hostname or ""
     port = f":{parsed.port}" if parsed.port else ""
     netloc = f"{auth}{host}{port}"
-    return urlunparse((parsed.scheme, netloc, parsed.path, parsed.params, parsed.query, parsed.fragment))
+    return urlunparse(
+        (
+            parsed.scheme,
+            netloc,
+            parsed.path,
+            parsed.params,
+            parsed.query,
+            parsed.fragment,
+        )
+    )

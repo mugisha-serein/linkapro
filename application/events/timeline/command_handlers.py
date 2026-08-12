@@ -2,13 +2,12 @@
 
 import uuid
 
+from application.events.commands import AddTimelineBlockCommand
+from application.events.dtos import TimelineBlockDTO
 from domain.events.domain_events import TimelineBlockAdded
 from domain.events.timeline.entity import TimelineBlock
 from domain.events.timeline.interfaces import ITimelineBlockRepository
 from domain.shared.utils import utc_now
-
-from application.events.commands import AddTimelineBlockCommand
-from application.events.dtos import TimelineBlockDTO
 
 
 class TimelineCommandHandlers:
@@ -31,7 +30,9 @@ class TimelineCommandHandlers:
         )
         saved = self.timeline_repo.save(block)
         self.event_dispatcher.dispatch(
-            TimelineBlockAdded(block_id=saved.id, event_id=saved.event_id, occurred_at=utc_now())
+            TimelineBlockAdded(
+                block_id=saved.id, event_id=saved.event_id, occurred_at=utc_now()
+            )
         )
         return self._to_timeline_dto(saved)
 
@@ -47,4 +48,3 @@ class TimelineCommandHandlers:
             location=t.location,
             order=t.order,
         )
-

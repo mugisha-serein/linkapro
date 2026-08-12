@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Self
+
 from django.db import transaction
 
 from application.identity.shared.ports import IdentityUnitOfWork
@@ -12,7 +14,7 @@ class DjangoIdentityUnitOfWork(IdentityUnitOfWork):
         self._atomic = None
         self._committed = False
 
-    def __enter__(self) -> "DjangoIdentityUnitOfWork":
+    def __enter__(self) -> Self:
         self._committed = False
         self._atomic = transaction.atomic()
         self._atomic.__enter__()

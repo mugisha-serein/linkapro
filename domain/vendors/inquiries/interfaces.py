@@ -1,7 +1,6 @@
+import uuid
 from abc import ABC, abstractmethod
 from datetime import date, datetime
-from typing import Optional
-import uuid
 
 from domain.vendors.inquiries.entity import Inquiry
 from domain.vendors.shared.pagination import Page, PageRequest
@@ -14,13 +13,17 @@ class IInquiryRepository(ABC):
     def add(self, inquiry: Inquiry) -> Inquiry: ...
 
     @abstractmethod
-    def get_by_id(self, inquiry_id: uuid.UUID) -> Optional[Inquiry]: ...
+    def get_by_id(self, inquiry_id: uuid.UUID) -> Inquiry | None: ...
 
     @abstractmethod
-    def get_for_vendor(self, vendor_id: uuid.UUID, inquiry_id: uuid.UUID) -> Optional[Inquiry]: ...
+    def get_for_vendor(
+        self, vendor_id: uuid.UUID, inquiry_id: uuid.UUID
+    ) -> Inquiry | None: ...
 
     @abstractmethod
-    def list_by_vendor(self, vendor_id: uuid.UUID, page: PageRequest | None = None) -> Page[Inquiry]: ...
+    def list_by_vendor(
+        self, vendor_id: uuid.UUID, page: PageRequest | None = None
+    ) -> Page[Inquiry]: ...
 
     @abstractmethod
     def search(
@@ -38,4 +41,6 @@ class IInquiryRepository(ABC):
     def delete(self, inquiry_id: uuid.UUID) -> None: ...
 
     @abstractmethod
-    def delete_for_vendor(self, vendor_id: uuid.UUID, inquiry_id: uuid.UUID) -> None: ...
+    def delete_for_vendor(
+        self, vendor_id: uuid.UUID, inquiry_id: uuid.UUID
+    ) -> None: ...

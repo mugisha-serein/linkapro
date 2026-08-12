@@ -1,17 +1,18 @@
-from datetime import timedelta
 import uuid
+from datetime import timedelta
 
 import pytest
 
+from application.identity.recovery.reset_password import (
+    PasswordResetVerification,
+    ResetPasswordCommandHandler,
+)
 from application.identity.recovery.reset_password_command import (
     PasswordResetTokenInput,
     ResetPasswordCommand,
     SecurityMetadataHash,
 )
-from application.identity.recovery.reset_password import (
-    PasswordResetVerification,
-    ResetPasswordCommandHandler,
-)
+from domain.identity.account import User, UserRole
 from domain.identity.credentials import (
     Email,
     PasswordHash,
@@ -26,7 +27,6 @@ from domain.identity.recovery import (
     PasswordResetToken,
     PasswordResetTokenStatus,
 )
-from domain.identity.account import User, UserRole
 from domain.identity.shared import SystemClock
 
 
@@ -52,13 +52,18 @@ class FakeGateway:
         return getattr(user, "password_history", PasswordHistory())
 
     def verify(self, plain_password, password_hash):
-        return password_hash.reveal_for_password_verification() == f"hash:{plain_password.value}"
+        return (
+            password_hash.reveal_for_password_verification()
+            == f"hash:{plain_password.value}"
+        )
 
     def hash(self, plain_password):
         return f"hash:{plain_password.value}"
 
     def remember_password_hash(self, *, user, password_hash, now):
-        user.password_history = getattr(user, "password_history", PasswordHistory()).record(
+        user.password_history = getattr(
+            user, "password_history", PasswordHistory()
+        ).record(
             password_hash,
             changed_at=now,
         )
@@ -86,7 +91,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True
@@ -141,7 +145,8 @@ def _handler(
         password_history_repository=gateway,
         password_hasher=gateway,
         event_outbox=event_outbox or gateway,
-        revoke_all_sessions_use_case=revoke_all_sessions_use_case or FakeRevokeAllSessionsUseCase(),
+        revoke_all_sessions_use_case=revoke_all_sessions_use_case
+        or FakeRevokeAllSessionsUseCase(),
         unit_of_work=unit_of_work or RecordingUnitOfWork(),
     )
 
@@ -198,9 +203,7 @@ def test_reset_password_handler_changes_password_marks_token_and_dispatches_even
         account_repository=account_repository,
         revoke_all_sessions_use_case=revoke_all_sessions_use_case,
         unit_of_work=unit_of_work,
-    ).handle(
-        _reset_command()
-    )
+    ).handle(_reset_command())
 
     assert result.user_id == token.user_id
     assert user.password_hash == PasswordHash("hash:NewValidPass1!")
@@ -241,9 +244,7 @@ def test_reset_password_handler_rolls_back_unit_of_work_when_outbox_dispatch_fai
             event_outbox=event_outbox,
             unit_of_work=unit_of_work,
             revoke_all_sessions_use_case=revoke_all_sessions_use_case,
-        ).handle(
-            _reset_command()
-        )
+        ).handle(_reset_command())
 
     assert unit_of_work.entered is True
     assert unit_of_work.committed is False
@@ -257,9 +258,7 @@ def test_reset_password_handler_rejects_missing_verification():
     gateway = FakeGateway(verification=None, user=_user())
 
     with pytest.raises(InvalidPasswordResetToken):
-        _handler(gateway).handle(
-            _reset_command(token="bad")
-        )
+        _handler(gateway).handle(_reset_command(token="bad"))
 
 
 def test_reset_password_handler_marks_expired_token():
@@ -270,9 +269,7 @@ def test_reset_password_handler_marks_expired_token():
     )
 
     with pytest.raises(InvalidPasswordResetToken):
-        _handler(gateway).handle(
-            _reset_command(token="expired")
-        )
+        _handler(gateway).handle(_reset_command(token="expired"))
 
     assert gateway.expired_token == token
 
@@ -287,9 +284,7 @@ def test_reset_password_handler_rejects_recently_used_password():
     )
 
     with pytest.raises(PasswordReuseNotAllowed):
-        _handler(gateway).handle(
-            _reset_command(new_password="OldValidPass1!")
-        )
+        _handler(gateway).handle(_reset_command(new_password="OldValidPass1!"))
 
     assert user.password_hash == PasswordHash("hash:OldValidPass1!")
     assert gateway.persisted_token is None
@@ -304,9 +299,7 @@ def test_reset_password_handler_rejects_weak_password():
     )
 
     with pytest.raises(WeakPasswordError):
-        _handler(gateway).handle(
-            _reset_command(new_password="weakpass")
-        )
+        _handler(gateway).handle(_reset_command(new_password="weakpass"))
 
     assert user.password_hash == PasswordHash("hash:OldValidPass1!")
     assert gateway.persisted_token is None

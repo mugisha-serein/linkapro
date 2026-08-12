@@ -2,8 +2,8 @@
 MfaMethodPolicy — plus the MfaPolicy facade that delegates to them so the
 pre-T4 public API keeps working."""
 
-from datetime import datetime, timedelta
 import uuid
+from datetime import datetime, timedelta
 
 import pyotp
 import pytest
@@ -31,7 +31,9 @@ def test_challenge_policy_issues_and_verifies_totp():
         now=now,
     )
 
-    result = policy.verify_totp(challenge=challenge, secret=secret, token=token, now=now)
+    result = policy.verify_totp(
+        challenge=challenge, secret=secret, token=token, now=now
+    )
 
     assert result.accepted is True
     assert result.challenge.consumed_at == now
@@ -41,14 +43,19 @@ def test_challenge_policy_issues_and_verifies_totp():
 def test_challenge_policy_defaults_and_remaining_ttl():
     policy = MfaChallengePolicy()
     now = SystemClock().now()
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
 
     assert MfaChallengePolicy.default_challenge_ttl() == timedelta(seconds=600)
     assert MfaChallengePolicy.default_max_attempts() == 5
-    assert policy.remaining_challenge_ttl_seconds(
-        challenge,
-        now=now + timedelta(seconds=100),
-    ) == 500
+    assert (
+        policy.remaining_challenge_ttl_seconds(
+            challenge,
+            now=now + timedelta(seconds=100),
+        )
+        == 500
+    )
 
 
 def test_challenge_policy_rejects_naive_now():
@@ -56,7 +63,7 @@ def test_challenge_policy_rejects_naive_now():
         MfaChallengePolicy().issue_challenge(
             user_id=uuid.uuid4(),
             method=MfaMethod.TOTP,
-            now=datetime(2025, 1, 1),
+            now=datetime(2025, 1, 1),  # noqa: DTZ001 - naive now must be rejected
         )
 
 
@@ -91,8 +98,12 @@ def test_recovery_code_policy_consumes_single_use_codes():
 
 
 def test_method_policy_controls_enable_disable():
-    assert MfaMethodPolicy.can_enable_method(MfaMethod.TOTP, already_enabled=False) is True
-    assert MfaMethodPolicy.can_enable_method(MfaMethod.TOTP, already_enabled=True) is False
+    assert (
+        MfaMethodPolicy.can_enable_method(MfaMethod.TOTP, already_enabled=False) is True
+    )
+    assert (
+        MfaMethodPolicy.can_enable_method(MfaMethod.TOTP, already_enabled=True) is False
+    )
     assert MfaMethodPolicy.can_disable_method(MfaMethod.TOTP, enabled=True) is True
     assert MfaMethodPolicy.can_disable_method(MfaMethod.TOTP, enabled=False) is False
 
@@ -140,11 +151,9 @@ def test_mfa_policy_facade_delegates_to_focused_policies():
     )
     assert facade_result.accepted == focused_result.accepted
 
-    assert (
-        facade.can_enable_method(MfaMethod.TOTP, already_enabled=False)
-        is MfaMethodPolicy.can_enable_method(MfaMethod.TOTP, already_enabled=False)
-    )
-    assert (
-        facade.can_disable_method(MfaMethod.TOTP, enabled=True)
-        is MfaMethodPolicy.can_disable_method(MfaMethod.TOTP, enabled=True)
-    )
+    assert facade.can_enable_method(
+        MfaMethod.TOTP, already_enabled=False
+    ) is MfaMethodPolicy.can_enable_method(MfaMethod.TOTP, already_enabled=False)
+    assert facade.can_disable_method(
+        MfaMethod.TOTP, enabled=True
+    ) is MfaMethodPolicy.can_disable_method(MfaMethod.TOTP, enabled=True)

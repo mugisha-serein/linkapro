@@ -1,4 +1,5 @@
 """Security reason value object."""
+
 from dataclasses import dataclass
 from typing import ClassVar
 
@@ -10,6 +11,7 @@ class InvalidSecurityReasonError(ValueError):
 @dataclass(frozen=True)
 class SecurityReason:
     """Human-readable security context that must not carry secrets."""
+
     value: str
 
     # Fail-closed blacklist: any reason mentioning a secret-adjacent fragment is
@@ -39,7 +41,9 @@ class SecurityReason:
             raise InvalidSecurityReasonError("Security reason cannot be empty")
         lowered = normalized.lower()
         if any(fragment in lowered for fragment in self.FORBIDDEN_FRAGMENTS):
-            raise InvalidSecurityReasonError("Security reason cannot contain secret-like text")
+            raise InvalidSecurityReasonError(
+                "Security reason cannot contain secret-like text"
+            )
         object.__setattr__(self, "value", normalized)
 
     def __str__(self) -> str:

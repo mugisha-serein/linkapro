@@ -1,15 +1,15 @@
 import asyncio
 import os
+
 import pytest
 from sqlalchemy import text
-from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
 # Import Base from your application (adjust path if needed)
-from fastapi_app.database import Base
-
 # Force import of all model modules so they register with Base.metadata
-from fastapi_app.marketplace.models import VendorListingModel, ReviewModel  # noqa: F401
+from fastapi_app.marketplace.models import ReviewModel, VendorListingModel  # noqa: F401
+
 
 @pytest.fixture(scope="session")
 def event_loop():
@@ -17,6 +17,7 @@ def event_loop():
     loop = asyncio.get_event_loop_policy().new_event_loop()
     yield loop
     loop.close()
+
 
 @pytest.fixture(scope="session")
 def engine(event_loop):
@@ -29,8 +30,9 @@ def engine(event_loop):
         async with engine.begin() as conn:
             await conn.execute(text("DROP TABLE IF EXISTS marketplace_review"))
             await conn.execute(text("DROP TABLE IF EXISTS marketplace_vendorlisting"))
-            await conn.execute(text(
-                """
+            await conn.execute(
+                text(
+                    """
                 CREATE TABLE marketplace_vendorlisting (
                     id UUID PRIMARY KEY,
                     vendor_id UUID NOT NULL UNIQUE,
@@ -55,9 +57,11 @@ def engine(event_loop):
                     updated_at DATETIME
                 )
                 """
-            ))
-            await conn.execute(text(
-                """
+                )
+            )
+            await conn.execute(
+                text(
+                    """
                 CREATE TABLE marketplace_review (
                     id UUID PRIMARY KEY,
                     vendor_id UUID NOT NULL,
@@ -69,7 +73,8 @@ def engine(event_loop):
                     FOREIGN KEY(vendor_id) REFERENCES marketplace_vendorlisting(vendor_id)
                 )
                 """
-            ))
+                )
+            )
 
     event_loop.run_until_complete(setup())
 
@@ -79,6 +84,7 @@ def engine(event_loop):
     # Clean up the test database file
     if os.path.exists("./test_marketplace.db"):
         os.remove("./test_marketplace.db")
+
 
 @pytest.fixture
 def session(engine, event_loop):

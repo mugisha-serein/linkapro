@@ -1,23 +1,25 @@
-import secrets
 import uuid
-from itertools import count
 from datetime import timedelta
+from itertools import count
 from unittest.mock import Mock
 
 import pytest
 from django.db import transaction
 
+from domain.shared.utils import utc_now
 from interface.identity.models import User
-from interface.payments.models import Payment as DjangoPayment, WebhookEvent
+from interface.payments.models import Payment as DjangoPayment
+from interface.payments.models import WebhookEvent
 from payments.application.handlers import PaymentCommandHandlers
 from payments.application.ports import VerifiedTransactionDTO
 from payments.domain.entities import Payment as DomainPayment
 from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
 from payments.domain.value_objects import Currency, Money
 from payments.infrastructure.audit_logger import DjangoAuditLogger
-from payments.infrastructure.repositories import DjangoPaymentRepository, DjangoWebhookEventRepository
-from domain.shared.utils import utc_now
-
+from payments.infrastructure.repositories import (
+    DjangoPaymentRepository,
+    DjangoWebhookEventRepository,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -45,7 +47,7 @@ def _build_key_provider():
     token_counter = count()
 
     def wrap_dek(dek):
-        wrapped = f"wrapped-dek-{next(token_counter)}".encode("utf-8")
+        wrapped = f"wrapped-dek-{next(token_counter)}".encode()
         wrapped_to_dek[wrapped] = dek
         return wrapped
 
@@ -135,8 +137,14 @@ class TestPaymentTransactionBoundaries:
             "webhook:PROCESSED_SUCCESS",
             "dispatch:PaymentCompleted",
         ]
-        assert DjangoPayment.objects.get(reference="pay_success").status == PaymentStatus.SUCCESS.value
-        assert WebhookEvent.objects.get(event_id="evt_success").status == "PROCESSED_SUCCESS"
+        assert (
+            DjangoPayment.objects.get(reference="pay_success").status
+            == PaymentStatus.SUCCESS.value
+        )
+        assert (
+            WebhookEvent.objects.get(event_id="evt_success").status
+            == "PROCESSED_SUCCESS"
+        )
         assert retry_scheduler.schedule_webhook_retry.call_count == 0
         assert redis_client.delete.call_count == 1
 
@@ -205,7 +213,10 @@ class TestPaymentTransactionBoundaries:
                 )
             )
 
-        assert DjangoPayment.objects.get(reference="pay_rollback").status == PaymentStatus.PENDING.value
+        assert (
+            DjangoPayment.objects.get(reference="pay_rollback").status
+            == PaymentStatus.PENDING.value
+        )
         assert not WebhookEvent.objects.filter(event_id="evt_rollback").exists()
         assert event_dispatcher.dispatch_after_commit.call_count == 0
         assert redis_client.delete.call_count == 1
@@ -252,5 +263,8 @@ class TestPaymentTransactionBoundaries:
 
         assert save_events == ["LOCK_FAILED_RETRY"]
         assert retry_scheduler.schedule_webhook_retry.call_count == 1
-        assert retry_scheduler.schedule_webhook_retry.call_args.args == ("flw_missing_lock", 30)
+        assert retry_scheduler.schedule_webhook_retry.call_args.args == (
+            "flw_missing_lock",
+            30,
+        )
         assert redis_client.delete.call_count == 0

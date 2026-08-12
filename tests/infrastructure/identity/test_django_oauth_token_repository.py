@@ -3,9 +3,16 @@ from datetime import timedelta
 
 import pytest
 
-from domain.identity.oauth import OAuthAccessToken, OAuthProvider, OAuthRefreshToken, OAuthToken
+from domain.identity.oauth import (
+    OAuthAccessToken,
+    OAuthProvider,
+    OAuthRefreshToken,
+    OAuthToken,
+)
 from domain.shared.utils import utc_now
-from infrastructure.identity.django_oauth_token_repository import DjangoOAuthTokenRepository
+from infrastructure.identity.django_oauth_token_repository import (
+    DjangoOAuthTokenRepository,
+)
 from interface.identity.models import User as DjangoUser
 
 
@@ -18,7 +25,7 @@ class _KeyProvider:
         return self._PREFIX + dek
 
     def unwrap_dek(self, wrapped):
-        return wrapped[len(self._PREFIX):]
+        return wrapped[len(self._PREFIX) :]
 
 
 @pytest.mark.django_db
@@ -53,7 +60,9 @@ class TestDjangoOAuthTokenRepository:
         token = self._token(linked_at=linked_at)
         self.repo.save(token)
 
-        restored = self.repo.get_by_provider_and_user(OAuthProvider.GOOGLE, "google-repo-1")
+        restored = self.repo.get_by_provider_and_user(
+            OAuthProvider.GOOGLE, "google-repo-1"
+        )
 
         assert restored is not None
         assert restored.user_id == self.owner_id
@@ -66,7 +75,9 @@ class TestDjangoOAuthTokenRepository:
         token = self._token(linked_at=None)
         self.repo.save(token)
 
-        restored = self.repo.get_by_provider_and_user(OAuthProvider.GOOGLE, "google-repo-1")
+        restored = self.repo.get_by_provider_and_user(
+            OAuthProvider.GOOGLE, "google-repo-1"
+        )
 
         assert restored is not None
         assert restored.linked_at is None

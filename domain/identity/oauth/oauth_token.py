@@ -1,15 +1,17 @@
 """OAuth token entity."""
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
 
 from domain.identity.oauth.oauth_access_token import OAuthAccessToken
-from domain.identity.oauth.oauth_linking_policy import OAuthLinkingAction, OAuthLinkingDecision
+from domain.identity.oauth.oauth_linking_policy import (
+    OAuthLinkingAction,
+    OAuthLinkingDecision,
+)
 from domain.identity.oauth.oauth_provider import OAuthProvider
 from domain.identity.oauth.oauth_refresh_token import OAuthRefreshToken
 from domain.identity.shared.clock import SystemClock
-
 
 _system_clock = SystemClock()
 
@@ -25,13 +27,13 @@ class OAuthToken:
     provider: OAuthProvider
     provider_user_id: str
     access_token: OAuthAccessToken = field(repr=False)
-    refresh_token: Optional[OAuthRefreshToken] = field(repr=False)
+    refresh_token: OAuthRefreshToken | None = field(repr=False)
     expires_at: datetime
     created_at: datetime = field(default_factory=_system_clock.now)
     # When the token was last linked (or relinked) to its current account.
     # ``None`` for tokens created before this field existed or never relinked
     # through ``link_to()``.
-    linked_at: Optional[datetime] = None
+    linked_at: datetime | None = None
 
     def __post_init__(self) -> None:
         if not self.provider_user_id.strip():
@@ -47,7 +49,7 @@ class OAuthToken:
         self,
         *,
         access_token: OAuthAccessToken | str,
-        refresh_token: Optional[OAuthRefreshToken | str],
+        refresh_token: OAuthRefreshToken | str | None,
         expires_at: datetime,
     ) -> None:
         self._validate_expires_at(expires_at)
@@ -93,7 +95,12 @@ class OAuthToken:
     def is_expired(self, now: datetime | None = None) -> bool:
         return _now_or_system(now) >= self.expires_at
 
-    def should_refresh(self, buffer_seconds: int = 60, now: datetime | None = None) -> bool:
+    def should_refresh(
+        self, buffer_seconds: int = 60, now: datetime | None = None
+    ) -> bool:
         if buffer_seconds < 0:
             raise ValueError("Expiry buffer cannot be negative")
-        return _now_or_system(now).timestamp() + buffer_seconds >= self.expires_at.timestamp()
+        return (
+            _now_or_system(now).timestamp() + buffer_seconds
+            >= self.expires_at.timestamp()
+        )

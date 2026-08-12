@@ -1,4 +1,5 @@
 """Identity recovery domain model."""
+
 from .password_reset import PasswordReset
 from .password_reset_policy import PasswordResetPolicy
 from .password_reset_token import PasswordResetToken, PasswordResetTokenStatus

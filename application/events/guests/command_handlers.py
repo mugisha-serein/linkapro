@@ -2,15 +2,14 @@
 
 import uuid
 
+from application.events.commands import AddGuestCommand, UpdateGuestCommand
+from application.events.dtos import GuestEntryDTO
 from domain.events.domain_events import GuestAdded
 from domain.events.guests.entity import GuestEntry
 from domain.events.guests.errors import GuestNotFound
 from domain.events.guests.interfaces import IGuestEntryRepository
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
 from domain.shared.utils import utc_now
-
-from application.events.commands import AddGuestCommand, UpdateGuestCommand
-from application.events.dtos import GuestEntryDTO
 
 
 class GuestCommandHandlers:
@@ -32,7 +31,9 @@ class GuestCommandHandlers:
         )
         saved = self.guest_repo.save(guest)
         self.event_dispatcher.dispatch(
-            GuestAdded(guest_id=saved.id, event_id=saved.event_id, occurred_at=utc_now())
+            GuestAdded(
+                guest_id=saved.id, event_id=saved.event_id, occurred_at=utc_now()
+            )
         )
         return self._to_guest_dto(saved)
 
@@ -44,7 +45,9 @@ class GuestCommandHandlers:
         if cmd.rsvp_status is not None:
             guest.rsvp_status = RSVPStatus(cmd.rsvp_status)
         if cmd.dietary_restrictions is not None:
-            guest.dietary_restrictions = [DietaryRestriction(r) for r in cmd.dietary_restrictions]
+            guest.dietary_restrictions = [
+                DietaryRestriction(r) for r in cmd.dietary_restrictions
+            ]
         if cmd.plus_one is not None:
             guest.plus_one = cmd.plus_one
         if cmd.table_assignment is not None:

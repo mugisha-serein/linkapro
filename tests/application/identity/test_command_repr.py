@@ -1,21 +1,37 @@
 import uuid
 from datetime import UTC, datetime
 
-from application.identity.authentication import AuthenticationDecision, AuthenticationStatus
 from application.identity.account.register_account_command import RegisterUserCommand
-from application.identity.authentication.complete_mfa_login_command import LoginTwoFactorCommand
-from application.identity.authentication.login_with_password_command import LoginUserCommand
-from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
-from application.identity.oauth.google_login_command import OAuthLoginCommand, ProviderIdentity
+from application.identity.authentication import (
+    AuthenticationDecision,
+    AuthenticationStatus,
+)
+from application.identity.authentication.complete_mfa_login_command import (
+    LoginTwoFactorCommand,
+)
+from application.identity.authentication.login_with_password_command import (
+    LoginUserCommand,
+)
+from application.identity.dtos import TwoFactorSetupDTO
+from application.identity.mfa.confirm_mfa_enrollment_command import (
+    VerifyTwoFactorSetupCommand,
+)
+from application.identity.oauth import GoogleLoginResult
+from application.identity.oauth.google_login_command import (
+    OAuthLoginCommand,
+    ProviderIdentity,
+)
 from application.identity.recovery.reset_password_command import (
     PasswordResetTokenInput,
     ResetPasswordCommand,
     SecurityMetadataHash,
 )
+from application.identity.shared.dtos import (
+    IssuedTokenPair,
+    RefreshTokenClaims,
+    TokenBootstrapClaims,
+)
 from application.identity.verification.verify_email_command import VerifyEmailCommand
-from application.identity.dtos import TwoFactorSetupDTO
-from application.identity.shared.dtos import IssuedTokenPair, RefreshTokenClaims, TokenBootstrapClaims
-from application.identity.oauth import GoogleLoginResult
 from domain.identity.account import AccountRole
 from domain.identity.credentials import Email, PlainPassword
 from domain.identity.oauth import OAuthAccessToken, OAuthProvider, OAuthRefreshToken
@@ -53,11 +69,15 @@ def test_secret_bearing_identity_commands_do_not_expose_raw_values_in_repr():
         "raw-email-verification-token",
     )
     _assert_repr_hides(
-        VerifyTwoFactorSetupCommand(user_id=uuid.uuid4(), token=VerificationCode("123456")),
+        VerifyTwoFactorSetupCommand(
+            user_id=uuid.uuid4(), token=VerificationCode("123456")
+        ),
         "123456",
     )
     _assert_repr_hides(
-        LoginTwoFactorCommand(temp_token="raw-temp-token", token=VerificationCode("654321")),
+        LoginTwoFactorCommand(
+            temp_token="raw-temp-token", token=VerificationCode("654321")
+        ),
         "raw-temp-token",
         "654321",
     )

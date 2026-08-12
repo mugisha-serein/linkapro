@@ -8,4 +8,3 @@ class ChecklistCreated:
     checklist_id: uuid.UUID
     event_id: uuid.UUID
     occurred_at: datetime
-

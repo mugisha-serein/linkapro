@@ -32,7 +32,9 @@ class Command(BaseCommand):
 
         existing = User.objects.filter(email=email).first()
         if existing and not options["promote_existing"]:
-            raise CommandError("User already exists. Re-run with --promote-existing to promote intentionally.")
+            raise CommandError(
+                "User already exists. Re-run with --promote-existing to promote intentionally."
+            )
 
         password = self._read_password(options.get("password_env"))
 

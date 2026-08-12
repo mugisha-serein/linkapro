@@ -13,7 +13,6 @@ from payments.domain.entities import Payment as DomainPayment
 from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
 from payments.domain.value_objects import Currency, Money
 
-
 pytestmark = pytest.mark.django_db
 
 

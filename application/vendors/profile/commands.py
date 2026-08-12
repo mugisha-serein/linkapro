@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-from typing import Optional
 import uuid
+from dataclasses import dataclass
 
 from application.vendors.shared.commands import (
+    OMITTED,
     AuthenticatedActor,
     ModeratorActor,
-    OMITTED,
     OmittedValue,
     _coerce_actor,
     _coerce_expected_version,
@@ -15,6 +14,7 @@ from application.vendors.shared.commands import (
     _coerce_required_idempotency_key,
     _coerce_uuid,
 )
+
 
 @dataclass(frozen=True)
 class CreateVendorProfileCommand:
@@ -26,12 +26,17 @@ class CreateVendorProfileCommand:
     contact_email: str
     contact_phone: str
     idempotency_key: str
-    custom_category: Optional[str] = None
-    website: Optional[str] = None
+    custom_category: str | None = None
+    website: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
-        object.__setattr__(self, "idempotency_key", _coerce_required_idempotency_key(self.idempotency_key))
+        object.__setattr__(
+            self,
+            "idempotency_key",
+            _coerce_required_idempotency_key(self.idempotency_key),
+        )
+
 
 @dataclass(frozen=True)
 class UpdateVendorProfileCommand:
@@ -50,7 +55,10 @@ class UpdateVendorProfileCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )
+
 
 @dataclass(frozen=True)
 class SubmitVendorForReviewCommand:
@@ -61,7 +69,10 @@ class SubmitVendorForReviewCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )
+
 
 @dataclass(frozen=True)
 class ApproveVendorCommand:
@@ -72,7 +83,10 @@ class ApproveVendorCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "moderator", _coerce_moderator(self.moderator))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )
+
 
 @dataclass(frozen=True)
 class RejectVendorCommand:
@@ -84,7 +98,10 @@ class RejectVendorCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "moderator", _coerce_moderator(self.moderator))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )
+
 
 @dataclass(frozen=True)
 class SuspendVendorCommand:
@@ -96,7 +113,10 @@ class SuspendVendorCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "moderator", _coerce_moderator(self.moderator))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )
+
 
 @dataclass(frozen=True)
 class ReinstateVendorCommand:
@@ -107,7 +127,10 @@ class ReinstateVendorCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "moderator", _coerce_moderator(self.moderator))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )
+
 
 @dataclass(frozen=True)
 class UpdateVendorBrandingMediaCommand:
@@ -122,4 +145,6 @@ class UpdateVendorBrandingMediaCommand:
     def __post_init__(self) -> None:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
-        object.__setattr__(self, "expected_version", _coerce_expected_version(self.expected_version))
+        object.__setattr__(
+            self, "expected_version", _coerce_expected_version(self.expected_version)
+        )

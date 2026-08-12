@@ -1,12 +1,21 @@
 from __future__ import annotations
 
-from ..vendor_view_common import *
-from application.vendors.profile.commands import RejectVendorCommand, ReinstateVendorCommand, SuspendVendorCommand
-from application.vendors.shared.commands import ModeratorActor
 from rest_framework import serializers as drf_serializers
-from interface.governance.marketplace_outbox import enqueue_vendor_projection, enqueue_vendor_projection_by_id
+
+from application.vendors.profile.commands import (
+    ReinstateVendorCommand,
+    RejectVendorCommand,
+    SuspendVendorCommand,
+)
+from application.vendors.shared.commands import ModeratorActor
+from interface.governance.marketplace_outbox import (
+    enqueue_vendor_projection,
+    enqueue_vendor_projection_by_id,
+)
 from interface.vendors.approval_workflow import approve_pending_vendor_submission
 from interface.vendors.models import VendorProfile
+
+from ..vendor_view_common import *
 
 
 class VendorRejectionSerializer(drf_serializers.Serializer):
@@ -39,27 +48,37 @@ class AdminPendingVendorListView(APIView):
     def get(self, request):
         from interface.vendors.models import VendorProfile
 
-        pending = VendorProfile.objects.filter(status=VendorProfile.Status.PENDING_REVIEW).select_related("user")
-        return Response([
-            {
-                "id": str(profile.id),
-                "user_id": str(profile.user_id),
-                "business_name": profile.business_name,
-                "category": profile.category,
-                "custom_category": profile.custom_category,
-                "description": profile.description,
-                "service_area": profile.service_area,
-                "contact_email": profile.contact_email,
-                "contact_phone": profile.contact_phone,
-                "website": profile.website,
-                "status": profile.status,
-                "submitted_at": profile.submitted_at.isoformat() if profile.submitted_at else None,
-                "approved_at": profile.approved_at.isoformat() if profile.approved_at else None,
-                "rejected_at": profile.rejected_at.isoformat() if profile.rejected_at else None,
-                "rejection_reason": profile.rejection_reason,
-            }
-            for profile in pending
-        ])
+        pending = VendorProfile.objects.filter(
+            status=VendorProfile.Status.PENDING_REVIEW
+        ).select_related("user")
+        return Response(
+            [
+                {
+                    "id": str(profile.id),
+                    "user_id": str(profile.user_id),
+                    "business_name": profile.business_name,
+                    "category": profile.category,
+                    "custom_category": profile.custom_category,
+                    "description": profile.description,
+                    "service_area": profile.service_area,
+                    "contact_email": profile.contact_email,
+                    "contact_phone": profile.contact_phone,
+                    "website": profile.website,
+                    "status": profile.status,
+                    "submitted_at": profile.submitted_at.isoformat()
+                    if profile.submitted_at
+                    else None,
+                    "approved_at": profile.approved_at.isoformat()
+                    if profile.approved_at
+                    else None,
+                    "rejected_at": profile.rejected_at.isoformat()
+                    if profile.rejected_at
+                    else None,
+                    "rejection_reason": profile.rejection_reason,
+                }
+                for profile in pending
+            ]
+        )
 
 
 class AdminVendorApproveView(APIView):

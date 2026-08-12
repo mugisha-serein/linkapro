@@ -1,4 +1,5 @@
 """Session status values."""
+
 from enum import Enum
 
 

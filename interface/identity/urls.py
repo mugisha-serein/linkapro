@@ -1,5 +1,13 @@
 from django.urls import re_path
-from .views.auth import LoginView, ProfileView, RegisterView
+
+from .token_throttles import (
+    TokenRefreshFingerprintThrottle,
+    TokenRefreshIPThrottle,
+    TokenRefreshRateLimited,
+    TokenRevokeFingerprintThrottle,
+    TokenRevokeIPThrottle,
+    TokenRevokeRateLimited,
+)
 from .views.account_admin import (
     AssignRoleView,
     ReactivateAccountView,
@@ -7,6 +15,7 @@ from .views.account_admin import (
     SuspendAccountView,
     UnlockAccountView,
 )
+from .views.auth import LoginView, ProfileView, RegisterView
 from .views.mfa import (
     ConfirmOAuthLinkView,
     EnableTwoFactorView,
@@ -20,13 +29,6 @@ from .views.password import (
     ResetPasswordView,
     SessionRevokingSetupPasswordView,
 )
-from .views.session import (
-    ActiveSessionsView,
-    RevokeNamedSessionView,
-    RevokeOtherSessionsView,
-    TokenRefreshView,
-    TokenRevokeView,
-)
 from .views.security import (
     ChangePasswordView,
     DisableMfaView,
@@ -34,14 +36,17 @@ from .views.security import (
     RegenerateRecoveryCodesView,
     StepUpAccessView,
 )
-from .views.verification import RequestEmailVerificationView, ResendEmailVerificationView, VerifyEmailView
-from .token_throttles import (
-    TokenRefreshFingerprintThrottle,
-    TokenRefreshIPThrottle,
-    TokenRefreshRateLimited,
-    TokenRevokeFingerprintThrottle,
-    TokenRevokeIPThrottle,
-    TokenRevokeRateLimited,
+from .views.session import (
+    ActiveSessionsView,
+    RevokeNamedSessionView,
+    RevokeOtherSessionsView,
+    TokenRefreshView,
+    TokenRevokeView,
+)
+from .views.verification import (
+    RequestEmailVerificationView,
+    ResendEmailVerificationView,
+    VerifyEmailView,
 )
 
 # Every identity endpoint is registered with an OPTIONAL trailing slash
@@ -72,35 +77,97 @@ urlpatterns = [
     re_path(r"^login/?$", LoginView.as_view(), name="login"),
     re_path(r"^profile/?$", ProfileView.as_view(), name="profile"),
     re_path(r"^users/me/?$", ProfileView.as_view(), name="users-me"),
-    re_path(rf"^users/(?P<user_id>{_UUID})/assign-role/?$", AssignRoleView.as_view(), name="assign-role"),
-    re_path(rf"^users/(?P<user_id>{_UUID})/suspend/?$", SuspendAccountView.as_view(), name="suspend-account"),
-    re_path(rf"^users/(?P<user_id>{_UUID})/restore/?$", RestoreAccountView.as_view(), name="restore-account"),
-    re_path(rf"^users/(?P<user_id>{_UUID})/reactivate/?$", ReactivateAccountView.as_view(), name="reactivate-account"),
-    re_path(rf"^users/(?P<user_id>{_UUID})/unlock/?$", UnlockAccountView.as_view(), name="unlock-account"),
-    re_path(r"^change-password/?$", ChangePasswordView.as_view(), name="change-password"),
+    re_path(
+        rf"^users/(?P<user_id>{_UUID})/assign-role/?$",
+        AssignRoleView.as_view(),
+        name="assign-role",
+    ),
+    re_path(
+        rf"^users/(?P<user_id>{_UUID})/suspend/?$",
+        SuspendAccountView.as_view(),
+        name="suspend-account",
+    ),
+    re_path(
+        rf"^users/(?P<user_id>{_UUID})/restore/?$",
+        RestoreAccountView.as_view(),
+        name="restore-account",
+    ),
+    re_path(
+        rf"^users/(?P<user_id>{_UUID})/reactivate/?$",
+        ReactivateAccountView.as_view(),
+        name="reactivate-account",
+    ),
+    re_path(
+        rf"^users/(?P<user_id>{_UUID})/unlock/?$",
+        UnlockAccountView.as_view(),
+        name="unlock-account",
+    ),
+    re_path(
+        r"^change-password/?$", ChangePasswordView.as_view(), name="change-password"
+    ),
     re_path(r"^auth/step-up/?$", StepUpAccessView.as_view(), name="step-up"),
-    re_path(r"^setup-password/?$", SessionRevokingSetupPasswordView.as_view(), name="setup-password"),
-    re_path(r"^forgot-password/?$", ForgotPasswordView.as_view(), name="forgot-password"),
+    re_path(
+        r"^setup-password/?$",
+        SessionRevokingSetupPasswordView.as_view(),
+        name="setup-password",
+    ),
+    re_path(
+        r"^forgot-password/?$", ForgotPasswordView.as_view(), name="forgot-password"
+    ),
     re_path(r"^reset-password/?$", ResetPasswordView.as_view(), name="reset-password"),
-    re_path(r"^email-verification/request/?$", RequestEmailVerificationView.as_view(), name="request-email-verification"),
+    re_path(
+        r"^email-verification/request/?$",
+        RequestEmailVerificationView.as_view(),
+        name="request-email-verification",
+    ),
     re_path(
         rf"^email-verification/(?P<challenge_id>{_UUID})/resend/?$",
         ResendEmailVerificationView.as_view(),
         name="resend-email-verification",
     ),
-    re_path(r"^email-verification/verify/?$", VerifyEmailView.as_view(), name="verify-email"),
+    re_path(
+        r"^email-verification/verify/?$", VerifyEmailView.as_view(), name="verify-email"
+    ),
     re_path(r"^refresh/?$", ThrottledTokenRefreshView.as_view(), name="refresh"),
     re_path(r"^revoke/?$", ThrottledTokenRevokeView.as_view(), name="revoke"),
     re_path(r"^sessions/?$", ActiveSessionsView.as_view(), name="active-sessions"),
-    re_path(rf"^sessions/(?P<session_id>{_UUID})/revoke/?$", RevokeNamedSessionView.as_view(), name="revoke-named-session"),
-    re_path(r"^sessions/revoke-other/?$", RevokeOtherSessionsView.as_view(), name="revoke-other-sessions"),
+    re_path(
+        rf"^sessions/(?P<session_id>{_UUID})/revoke/?$",
+        RevokeNamedSessionView.as_view(),
+        name="revoke-named-session",
+    ),
+    re_path(
+        r"^sessions/revoke-other/?$",
+        RevokeOtherSessionsView.as_view(),
+        name="revoke-other-sessions",
+    ),
     re_path(r"^2fa/enable/?$", EnableTwoFactorView.as_view(), name="2fa-enable"),
-    re_path(r"^2fa/verify-setup/?$", VerifyTwoFactorSetupView.as_view(), name="2fa-verify-setup"),
+    re_path(
+        r"^2fa/verify-setup/?$",
+        VerifyTwoFactorSetupView.as_view(),
+        name="2fa-verify-setup",
+    ),
     re_path(r"^2fa/login/?$", LoginTwoFactorView.as_view(), name="2fa-login"),
     re_path(r"^2fa/disable/?$", DisableMfaView.as_view(), name="2fa-disable"),
-    re_path(r"^2fa/recovery-codes/?$", GenerateRecoveryCodesView.as_view(), name="2fa-recovery-codes"),
-    re_path(r"^2fa/recovery-codes/regenerate/?$", RegenerateRecoveryCodesView.as_view(), name="2fa-recovery-codes-regenerate"),
+    re_path(
+        r"^2fa/recovery-codes/?$",
+        GenerateRecoveryCodesView.as_view(),
+        name="2fa-recovery-codes",
+    ),
+    re_path(
+        r"^2fa/recovery-codes/regenerate/?$",
+        RegenerateRecoveryCodesView.as_view(),
+        name="2fa-recovery-codes-regenerate",
+    ),
     re_path(r"^auth/google/?$", GoogleLoginView.as_view(), name="google-login"),
-    re_path(r"^auth/google/callback/?$", GoogleCallbackView.as_view(), name="google-callback"),
-    re_path(r"^auth/google/confirm-link/?$", ConfirmOAuthLinkView.as_view(), name="google-confirm-link"),
+    re_path(
+        r"^auth/google/callback/?$",
+        GoogleCallbackView.as_view(),
+        name="google-callback",
+    ),
+    re_path(
+        r"^auth/google/confirm-link/?$",
+        ConfirmOAuthLinkView.as_view(),
+        name="google-confirm-link",
+    ),
 ]

@@ -3,7 +3,12 @@ from django.urls import reverse
 from rest_framework.test import APIClient
 
 from interface.events.models import EventVendorAssignment
-from tests.factories import create_event, create_event_vendor_assignment, create_user, create_vendor_profile
+from tests.factories import (
+    create_event,
+    create_event_vendor_assignment,
+    create_user,
+    create_vendor_profile,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -56,7 +61,9 @@ def test_planner_can_update_and_remove_event_vendor_assignment():
         "event-vendor-detail",
         kwargs={"event_id": assignment.event_id, "assignment_id": assignment.id},
     )
-    update_response = client.patch(url, {"status": "booked", "notes": "Confirmed"}, format="json")
+    update_response = client.patch(
+        url, {"status": "booked", "notes": "Confirmed"}, format="json"
+    )
 
     assert update_response.status_code == 200
     assert update_response.data["status"] == "booked"

@@ -11,10 +11,16 @@ from domain.vendors.inquiries.entity import Inquiry
 from domain.vendors.packages.entity import ServicePackage
 from domain.vendors.portfolio.entity import PortfolioImage
 from domain.vendors.profile.entity import VendorProfile
-from infrastructure.adapters.django_vendor_event_outbox import DjangoVendorEventOutboxDispatcher
+from infrastructure.adapters.django_vendor_event_outbox import (
+    DjangoVendorEventOutboxDispatcher,
+)
 from infrastructure.repos.inquiries.django_repository import DjangoInquiryRepository
-from infrastructure.repos.packages.django_repository import DjangoServicePackageRepository
-from infrastructure.repos.portfolio.django_repository import DjangoPortfolioImageRepository
+from infrastructure.repos.packages.django_repository import (
+    DjangoServicePackageRepository,
+)
+from infrastructure.repos.portfolio.django_repository import (
+    DjangoPortfolioImageRepository,
+)
 from infrastructure.repos.profile.django_repository import DjangoVendorProfileRepository
 
 
@@ -63,12 +69,18 @@ class DjangoVendorAggregateUnitOfWork(VendorAggregateUnitOfWork):
         events = getattr(aggregate, "_events", None)
         if not isinstance(events, list):
             raise VendorApplicationConfigurationError(
-                field_errors={"aggregate": ["Vendor aggregate must expose an in-memory pending event list."]}
+                field_errors={
+                    "aggregate": [
+                        "Vendor aggregate must expose an in-memory pending event list."
+                    ]
+                }
             )
         for event in events:
             if getattr(event, "event_id", None) is None:
                 raise VendorApplicationConfigurationError(
-                    field_errors={"aggregate": ["Every pending event must expose event_id."]}
+                    field_errors={
+                        "aggregate": ["Every pending event must expose event_id."]
+                    }
                 )
         return tuple(events)
 
@@ -77,16 +89,24 @@ class DjangoVendorAggregateUnitOfWork(VendorAggregateUnitOfWork):
             self.event_outbox.dispatch(event)
 
     @staticmethod
-    def _acknowledge_persisted_events(aggregate: Any, persisted_events: Sequence[object]) -> None:
+    def _acknowledge_persisted_events(
+        aggregate: Any, persisted_events: Sequence[object]
+    ) -> None:
         if not persisted_events:
             return
         persisted_ids = {event.event_id for event in persisted_events}
         current_events = getattr(aggregate, "_events", None)
         if not isinstance(current_events, list):
             raise VendorApplicationConfigurationError(
-                field_errors={"aggregate": ["Vendor aggregate pending event storage changed unexpectedly."]}
+                field_errors={
+                    "aggregate": [
+                        "Vendor aggregate pending event storage changed unexpectedly."
+                    ]
+                }
             )
-        current_events[:] = [event for event in current_events if event.event_id not in persisted_ids]
+        current_events[:] = [
+            event for event in current_events if event.event_id not in persisted_ids
+        ]
 
     def _repository_for(self, aggregate):
         if isinstance(aggregate, VendorProfile):

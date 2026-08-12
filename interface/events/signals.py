@@ -7,7 +7,9 @@ from interface.events.workspace_service import generate_event_workspace
 
 
 @receiver(post_save, sender=Event)
-def create_wedding_workspace_on_event_create(sender, instance: Event, created: bool, **kwargs):
+def create_wedding_workspace_on_event_create(
+    sender, instance: Event, created: bool, **kwargs
+):
     if not created:
         return
     if instance.event_type != Event.EventType.WEDDING:

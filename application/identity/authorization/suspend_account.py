@@ -1,8 +1,15 @@
 """Suspend an identity account."""
 
-from application.identity.authorization.suspend_account_command import SuspendAccountCommand
+from application.identity.authorization.suspend_account_command import (
+    SuspendAccountCommand,
+)
 from application.identity.sessions import RevokeAllSessionsUseCase
-from application.identity.shared.ports import Clock, EventOutbox, AccountRepository, IdentityUnitOfWork
+from application.identity.shared.ports import (
+    AccountRepository,
+    Clock,
+    EventOutbox,
+    IdentityUnitOfWork,
+)
 from domain.identity.authorization import AccountAdministrationPolicy
 
 from ._account_administration import (

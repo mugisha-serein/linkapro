@@ -1,6 +1,5 @@
 import logging
 import uuid
-from typing import Optional
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
@@ -8,11 +7,12 @@ from django.db.models import F, Q
 from django.utils import timezone
 
 from domain.vendors.packages.entity import ServicePackage as DomainPackage
-from domain.vendors.shared.aggregate import ConcurrentVendorUpdate, VendorDomainError
 from domain.vendors.packages.interfaces import IServicePackageRepository
+from domain.vendors.shared.aggregate import ConcurrentVendorUpdate, VendorDomainError
 from domain.vendors.shared.pagination import Page, PageRequest
-from interface.vendors.models import ServicePackage as DjangoPackage, VendorProfile as DjangoVendor
 from infrastructure.repos.exceptions import RepositoryNotFoundError
+from interface.vendors.models import ServicePackage as DjangoPackage
+from interface.vendors.models import VendorProfile as DjangoVendor
 
 logger = logging.getLogger(__name__)
 
@@ -42,23 +42,33 @@ class DjangoServicePackageRepository(IServicePackageRepository):
         )
         return self._to_domain(obj)
 
-    def get_by_id(self, package_id: uuid.UUID) -> Optional[DomainPackage]:
-        try:
-            return self._to_domain(DjangoPackage.all_objects.select_related("vendor").get(id=package_id))
-        except ObjectDoesNotExist:
-            return None
-
-    def get_for_vendor(self, vendor_id: uuid.UUID, package_id: uuid.UUID) -> Optional[DomainPackage]:
+    def get_by_id(self, package_id: uuid.UUID) -> DomainPackage | None:
         try:
             return self._to_domain(
-                DjangoPackage.all_objects.select_related("vendor").get(id=package_id, vendor_id=vendor_id)
+                DjangoPackage.all_objects.select_related("vendor").get(id=package_id)
             )
         except ObjectDoesNotExist:
             return None
 
-    def list_by_vendor(self, vendor_id: uuid.UUID, page: PageRequest | None = None) -> Page[DomainPackage]:
+    def get_for_vendor(
+        self, vendor_id: uuid.UUID, package_id: uuid.UUID
+    ) -> DomainPackage | None:
+        try:
+            return self._to_domain(
+                DjangoPackage.all_objects.select_related("vendor").get(
+                    id=package_id, vendor_id=vendor_id
+                )
+            )
+        except ObjectDoesNotExist:
+            return None
+
+    def list_by_vendor(
+        self, vendor_id: uuid.UUID, page: PageRequest | None = None
+    ) -> Page[DomainPackage]:
         page = page or PageRequest()
-        queryset = DjangoPackage.all_objects.filter(vendor_id=vendor_id).order_by("-created_at", "id")
+        queryset = DjangoPackage.all_objects.filter(vendor_id=vendor_id).order_by(
+            "-created_at", "id"
+        )
         return self._page_queryset(queryset, page)
 
     def search(
@@ -85,7 +95,12 @@ class DjangoServicePackageRepository(IServicePackageRepository):
     def _page_queryset(self, queryset, page: PageRequest) -> Page[DomainPackage]:
         total = queryset.count()
         objs = list(queryset[page.offset : page.offset + page.limit])
-        return Page(items=[self._to_domain(o) for o in objs], total=total, limit=page.limit, offset=page.offset)
+        return Page(
+            items=[self._to_domain(o) for o in objs],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     def save(self, domain: DomainPackage, *, expected_version: int) -> DomainPackage:
         self._get_vendor(domain.vendor_id)
@@ -114,7 +129,9 @@ class DjangoServicePackageRepository(IServicePackageRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Service package was updated or ownership no longer matches.",
-                    field_errors={"version": ["Service package was updated by another request."]},
+                    field_errors={
+                        "version": ["Service package was updated by another request."]
+                    },
                 )
             obj = DjangoPackage.all_objects.select_related("vendor").get(
                 id=domain.id,
@@ -122,12 +139,20 @@ class DjangoServicePackageRepository(IServicePackageRepository):
             )
         return self._to_domain(obj)
 
-    def delete(self, package_id: uuid.UUID, deleted_by_id: Optional[uuid.UUID] = None) -> Optional[DomainPackage]:
+    def delete(
+        self, package_id: uuid.UUID, deleted_by_id: uuid.UUID | None = None
+    ) -> DomainPackage | None:
         with transaction.atomic():
-            obj = DjangoPackage.all_objects.select_for_update().filter(id=package_id).first()
+            obj = (
+                DjangoPackage.all_objects.select_for_update()
+                .filter(id=package_id)
+                .first()
+            )
             if obj is None:
                 return None
-            updated = DjangoPackage.all_objects.filter(id=obj.id, version=obj.version).update(
+            updated = DjangoPackage.all_objects.filter(
+                id=obj.id, version=obj.version
+            ).update(
                 is_active=False,
                 is_deleted=True,
                 deleted_at=timezone.now(),
@@ -138,7 +163,9 @@ class DjangoServicePackageRepository(IServicePackageRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Service package changed during deletion.",
-                    field_errors={"version": ["Service package was updated by another request."]},
+                    field_errors={
+                        "version": ["Service package was updated by another request."]
+                    },
                 )
             return self._to_domain(DjangoPackage.all_objects.get(id=obj.id))
 
@@ -146,13 +173,17 @@ class DjangoServicePackageRepository(IServicePackageRepository):
         self,
         vendor_id: uuid.UUID,
         package_id: uuid.UUID,
-        deleted_by_id: Optional[uuid.UUID] = None,
-    ) -> Optional[DomainPackage]:
+        deleted_by_id: uuid.UUID | None = None,
+    ) -> DomainPackage | None:
         with transaction.atomic():
-            obj = DjangoPackage.all_objects.select_for_update().filter(
-                id=package_id,
-                vendor_id=vendor_id,
-            ).first()
+            obj = (
+                DjangoPackage.all_objects.select_for_update()
+                .filter(
+                    id=package_id,
+                    vendor_id=vendor_id,
+                )
+                .first()
+            )
             if obj is None:
                 return None
             updated = DjangoPackage.all_objects.filter(
@@ -170,9 +201,13 @@ class DjangoServicePackageRepository(IServicePackageRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Service package changed during deletion.",
-                    field_errors={"version": ["Service package was updated by another request."]},
+                    field_errors={
+                        "version": ["Service package was updated by another request."]
+                    },
                 )
-            return self._to_domain(DjangoPackage.all_objects.get(id=obj.id, vendor_id=vendor_id))
+            return self._to_domain(
+                DjangoPackage.all_objects.get(id=obj.id, vendor_id=vendor_id)
+            )
 
     def _get_vendor(self, vendor_id: uuid.UUID):
         try:

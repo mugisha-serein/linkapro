@@ -6,21 +6,17 @@ from typing import Protocol, Self
 
 
 class IdentityUnitOfWork(Protocol):
-    def __enter__(self) -> Self:
-        ...
+    def __enter__(self) -> Self: ...
 
-    def __exit__(self, exc_type, exc, traceback) -> bool | None:
-        ...
+    def __exit__(self, exc_type, exc, traceback) -> bool | None: ...
 
-    def commit(self) -> None:
-        ...
+    def commit(self) -> None: ...
 
-    def rollback(self) -> None:
-        ...
+    def rollback(self) -> None: ...
 
 
 class NullIdentityUnitOfWork:
-    def __enter__(self) -> "NullIdentityUnitOfWork":
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, exc_type, exc, traceback) -> bool | None:

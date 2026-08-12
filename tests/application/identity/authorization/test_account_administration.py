@@ -12,10 +12,18 @@ from application.identity.authorization import (
     UnlockAccountUseCase,
 )
 from application.identity.authorization.assign_role_command import AssignRoleCommand
-from application.identity.authorization.reactivate_account_command import ReactivateAccountCommand
-from application.identity.authorization.restore_account_command import RestoreAccountCommand
-from application.identity.authorization.suspend_account_command import SuspendAccountCommand
-from application.identity.authorization.unlock_account_command import UnlockAccountCommand
+from application.identity.authorization.reactivate_account_command import (
+    ReactivateAccountCommand,
+)
+from application.identity.authorization.restore_account_command import (
+    RestoreAccountCommand,
+)
+from application.identity.authorization.suspend_account_command import (
+    SuspendAccountCommand,
+)
+from application.identity.authorization.unlock_account_command import (
+    UnlockAccountCommand,
+)
 from domain.identity.account import (
     AccountStatus,
     User,
@@ -52,7 +60,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True

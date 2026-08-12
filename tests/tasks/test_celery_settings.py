@@ -13,7 +13,9 @@ def test_local_fallback_uses_development_settings_when_no_production_indicators(
 
 def test_existing_django_settings_module_is_respected():
     assert (
-        resolve_celery_settings_module({"DJANGO_SETTINGS_MODULE": "interface.settings.test"})
+        resolve_celery_settings_module(
+            {"DJANGO_SETTINGS_MODULE": "interface.settings.test"}
+        )
         == "interface.settings.test"
     )
 

@@ -1,16 +1,19 @@
 import uuid
+
 import pytest
+
 from domain.vendors.inquiries.entity import Inquiry
 from domain.vendors.packages.entity import ServicePackage
-from domain.vendors.portfolio.entity import PortfolioImage
-from domain.vendors.profile.entity import VendorProfile, VendorStatus, ServiceCategory
+from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
 from domain.vendors.shared.aggregate import ConcurrentVendorUpdate
 from infrastructure.repos.inquiries.django_repository import DjangoInquiryRepository
-from infrastructure.repos.packages.django_repository import DjangoServicePackageRepository
-from infrastructure.repos.portfolio.django_repository import DjangoPortfolioImageRepository
+from infrastructure.repos.packages.django_repository import (
+    DjangoServicePackageRepository,
+)
 from infrastructure.repos.profile.django_repository import DjangoVendorProfileRepository
 from interface.identity.models import User
-from interface.vendors.models import Inquiry as DjangoInquiry, VendorProfile as DjangoProfile
+from interface.vendors.models import Inquiry as DjangoInquiry
+from interface.vendors.models import VendorProfile as DjangoProfile
 
 pytestmark = pytest.mark.django_db
 
@@ -56,15 +59,27 @@ class TestDjangoVendorProfileRepository:
         assert found.business_name == "Find Me"
 
     def test_list_by_status(self):
-        user1 = User.objects.create_user(email="v1@test.com", password="p", role="vendor")
-        user2 = User.objects.create_user(email="v2@test.com", password="p", role="vendor")
+        user1 = User.objects.create_user(
+            email="v1@test.com", password="p", role="vendor"
+        )
+        user2 = User.objects.create_user(
+            email="v2@test.com", password="p", role="vendor"
+        )
         repo = DjangoVendorProfileRepository()
         for i, user in enumerate([user1, user2]):
-            repo.save(VendorProfile(
-                id=uuid.uuid4(), user_id=user.id, business_name=f"Biz{i}",
-                category=ServiceCategory.PHOTOGRAPHY, description="d", service_area="a",
-                contact_email=f"b{i}@t.com", contact_phone="1", status=VendorStatus.PENDING_REVIEW
-            ))
+            repo.save(
+                VendorProfile(
+                    id=uuid.uuid4(),
+                    user_id=user.id,
+                    business_name=f"Biz{i}",
+                    category=ServiceCategory.PHOTOGRAPHY,
+                    description="d",
+                    service_area="a",
+                    contact_email=f"b{i}@t.com",
+                    contact_phone="1",
+                    status=VendorStatus.PENDING_REVIEW,
+                )
+            )
         pending = repo.list_by_status(VendorStatus.PENDING_REVIEW)
         assert len(pending) == 2
 
@@ -73,8 +88,13 @@ class TestDjangoPortfolioImageRepository:
     def test_save_and_list(self):
         user = User.objects.create_user(email="v@test.com", password="p", role="vendor")
         vendor = DjangoProfile.objects.create(
-            user=user, business_name="V", category="photography", description="d",
-            service_area="a", contact_email="e@t.com", contact_phone="1"
+            user=user,
+            business_name="V",
+            category="photography",
+            description="d",
+            service_area="a",
+            contact_email="e@t.com",
+            contact_phone="1",
         )
         repo = DjangoInquiryRepository()
         inquiry = Inquiry(
@@ -85,7 +105,7 @@ class TestDjangoPortfolioImageRepository:
             client_phone=None,  # ✅ explicitly provide None
             message="Hi",
         )
-        saved = repo.save(inquiry)
+        repo.save(inquiry)
         inquiries = repo.list_by_vendor(vendor.id)
         assert len(inquiries) == 1
         assert inquiries[0].client_name == "Client"
@@ -95,8 +115,13 @@ class TestDjangoServicePackageRepository:
     def test_crud(self):
         user = User.objects.create_user(email="v@test.com", password="p", role="vendor")
         vendor = DjangoProfile.objects.create(
-            user=user, business_name="V", category="photography", description="Detailed vendor description.",
-            service_area="a", contact_email="e@t.com", contact_phone="1"
+            user=user,
+            business_name="V",
+            category="photography",
+            description="Detailed vendor description.",
+            service_area="a",
+            contact_email="e@t.com",
+            contact_phone="1",
         )
         repo = DjangoServicePackageRepository()
         pkg = ServicePackage(
@@ -116,7 +141,9 @@ class TestDjangoServicePackageRepository:
         assert repo.get_by_id(saved.id) is None
 
     def test_concurrent_updates_allow_one_success(self):
-        user = User.objects.create_user(email="v2@test.com", password="p", role="vendor")
+        user = User.objects.create_user(
+            email="v2@test.com", password="p", role="vendor"
+        )
         vendor = DjangoProfile.objects.create(
             user=user,
             business_name="V",
@@ -154,38 +181,55 @@ class TestDjangoInquiryRepository:
     def test_add_persists_requester_user_id_when_present_and_leaves_legacy_null(self):
         user = User.objects.create_user(email="v@test.com", password="p", role="vendor")
         vendor = DjangoProfile.objects.create(
-            user=user, business_name="V", category="photography", description="d",
-            service_area="a", contact_email="e@t.com", contact_phone="1"
+            user=user,
+            business_name="V",
+            category="photography",
+            description="d",
+            service_area="a",
+            contact_email="e@t.com",
+            contact_phone="1",
         )
         repo = DjangoInquiryRepository()
         requester_user_id = uuid.uuid4()
 
-        authenticated = repo.add(Inquiry(
-            id=uuid.uuid4(),
-            vendor_id=vendor.id,
-            client_name="Client",
-            client_email="c@test.com",
-            message="Can you support our event?",
-            requester_user_id=requester_user_id,
-        ))
-        legacy = repo.add(Inquiry(
-            id=uuid.uuid4(),
-            vendor_id=vendor.id,
-            client_name="Legacy",
-            client_email="legacy@test.com",
-            message="Can you support our event?",
-        ))
+        authenticated = repo.add(
+            Inquiry(
+                id=uuid.uuid4(),
+                vendor_id=vendor.id,
+                client_name="Client",
+                client_email="c@test.com",
+                message="Can you support our event?",
+                requester_user_id=requester_user_id,
+            )
+        )
+        legacy = repo.add(
+            Inquiry(
+                id=uuid.uuid4(),
+                vendor_id=vendor.id,
+                client_name="Legacy",
+                client_email="legacy@test.com",
+                message="Can you support our event?",
+            )
+        )
 
         assert authenticated.requester_user_id == requester_user_id
         assert legacy.requester_user_id is None
-        assert DjangoInquiry.objects.get(id=authenticated.id).requester_user_id == requester_user_id
+        assert (
+            DjangoInquiry.objects.get(id=authenticated.id).requester_user_id
+            == requester_user_id
+        )
         assert DjangoInquiry.objects.get(id=legacy.id).requester_user_id is None
 
     def test_save_and_list(self):
         user = User.objects.create_user(email="v@test.com", password="p", role="vendor")
         vendor = DjangoProfile.objects.create(
-            user=user, business_name="V", category="photography", description="d",
-            service_area="a", contact_email="e@t.com", contact_phone="1"
+            user=user,
+            business_name="V",
+            category="photography",
+            description="d",
+            service_area="a",
+            contact_email="e@t.com",
+            contact_phone="1",
         )
         repo = DjangoInquiryRepository()
         inquiry = Inquiry(
@@ -195,7 +239,7 @@ class TestDjangoInquiryRepository:
             client_email="c@test.com",
             message="Hi",
         )
-        saved = repo.save(inquiry)
+        repo.save(inquiry)
         inquiries = repo.list_by_vendor(vendor.id)
         assert len(inquiries) == 1
         assert inquiries[0].client_name == "Client"

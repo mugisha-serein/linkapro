@@ -1,6 +1,5 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
-UTC = timezone.utc
 
 def utc_now() -> datetime:
     """Return current UTC datetime with timezone awareness."""

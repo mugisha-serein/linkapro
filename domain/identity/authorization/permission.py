@@ -1,4 +1,5 @@
 """Identity permissions."""
+
 from enum import Enum
 
 

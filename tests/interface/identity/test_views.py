@@ -1,7 +1,9 @@
-import uuid
 import logging
-import pytest
+import uuid
 from datetime import timedelta
+from typing import ClassVar
+
+import pytest
 from django.core import mail
 from django.core.cache import cache
 from django.test import override_settings
@@ -10,35 +12,54 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from application.identity.shared.ports import SESSION_ID_CLAIM
+from application.identity.verification.request_email_verification import (
+    RequestEmailVerificationResult,
+)
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email, PasswordHash, PlainPassword
 from domain.identity.mfa import MfaMethod, MfaPolicy, TOTPSecret
-from domain.identity.verification import VerificationCode, VerificationPolicy, VerificationPurpose
+from domain.identity.verification import (
+    EmailVerificationToken,
+    VerificationCode,
+    VerificationPolicy,
+    VerificationPurpose,
+)
+from infrastructure.identity.django_authentication_attempt_repository import (
+    DjangoAuthenticationAttemptRepository,
+)
+from infrastructure.identity.django_mfa_challenge_store import (
+    DjangoMfaChallengeRepository,
+)
+from infrastructure.identity.django_user_repository import DjangoUserRepository
 from infrastructure.identity.django_verification_challenge_repository import (
     DjangoVerificationChallengeRepository,
     verification_code_hmac_key,
 )
-from infrastructure.identity.django_mfa_challenge_store import DjangoMfaChallengeRepository
-from infrastructure.identity.django_authentication_attempt_repository import DjangoAuthenticationAttemptRepository
-from infrastructure.identity.django_user_repository import DjangoUserRepository
+from infrastructure.identity.jwt_token_service import (
+    JWTTokenService,
+    password_reset_token_hash,
+)
 from infrastructure.identity.shared.security_primitives import DjangoPasswordHasher
-from infrastructure.identity.jwt_token_service import JWTTokenService, password_reset_token_hash
 from interface.identity.models import (
-    IdentitySession,
     IdentityDomainEventOutbox,
+    IdentitySession,
     PasswordHistoryEntry,
     PasswordResetEmailDelivery,
     PasswordResetToken,
+)
+from interface.identity.models import (
     User as DjangoUser,
 )
-from interface.identity.throttles import clear_login_failures
 from interface.identity.password_reset_email import send_password_reset_email
+from interface.identity.throttles import clear_login_failures
 from tasks.email_tasks import send_password_reset_email_task
 from tasks.identity_domain_events import publish_identity_domain_event
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
-GENERIC_FORGOT_PASSWORD_DETAIL = "If an account exists for that email, password reset instructions have been sent."
+GENERIC_FORGOT_PASSWORD_DETAIL = (
+    "If an account exists for that email, password reset instructions have been sent."
+)
 FORGOT_PASSWORD_SUCCESS_RESPONSE = {
     "success": True,
     "code": "password_reset_email_queued",
@@ -64,7 +85,7 @@ class _KeyProvider:
         return self._PREFIX + dek
 
     def unwrap_dek(self, wrapped):
-        return wrapped[len(self._PREFIX):]
+        return wrapped[len(self._PREFIX) :]
 
 
 def _auth_throttle_rates(**overrides):
@@ -98,8 +119,8 @@ class TestIdentityViews:
     @pytest.fixture(autouse=True)
     def setup(self, monkeypatch):
         class InMemoryTokenBlacklist:
-            blacklisted = set()
-            blacklisted_families = set()
+            blacklisted: ClassVar[set[str]] = set()
+            blacklisted_families: ClassVar[set[str]] = set()
 
             def is_blacklisted(self, jti):
                 return jti in self.blacklisted
@@ -117,14 +138,24 @@ class TestIdentityViews:
                 return self.is_blacklisted(grant.grant_id)
 
             def blacklist_mfa_grant(self, grant):
-                self.blacklist(grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now()))
+                self.blacklist(
+                    grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now())
+                )
 
         def django_user_repository_factory():
             return DjangoUserRepository(key_provider=_KeyProvider())
 
-        monkeypatch.setattr("interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist)
-        monkeypatch.setattr("payments.infrastructure.authentication.RedisTokenBlacklist", InMemoryTokenBlacklist)
-        monkeypatch.setattr("interface.identity.services.DjangoUserRepository", django_user_repository_factory)
+        monkeypatch.setattr(
+            "interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist
+        )
+        monkeypatch.setattr(
+            "payments.infrastructure.authentication.RedisTokenBlacklist",
+            InMemoryTokenBlacklist,
+        )
+        monkeypatch.setattr(
+            "interface.identity.services.DjangoUserRepository",
+            django_user_repository_factory,
+        )
         cache.clear()
         self.repo = DjangoUserRepository(key_provider=_KeyProvider())
         self.hasher = DjangoPasswordHasher()
@@ -169,10 +200,18 @@ class TestIdentityViews:
         # Django's APPEND_SLASH RuntimeError/500 for POST bodies.
         probes = [
             ("forgot-password", {"email": "not-an-email"}, {}),
-            ("reset-password", {"token": "bad-token", "new_password": "ValidPass1!"}, {}),
+            (
+                "reset-password",
+                {"token": "bad-token", "new_password": "ValidPass1!"},
+                {},
+            ),
             ("2fa-login", {"temp_token": "bad-temp-token", "token": "000000"}, {}),
             ("step-up", {"password": "Whatever1!"}, {}),
-            ("change-password", {"current_password": "Whatever1!", "new_password": "Whatever1!"}, {}),
+            (
+                "change-password",
+                {"current_password": "Whatever1!", "new_password": "Whatever1!"},
+                {},
+            ),
             ("2fa-disable", {}, {}),
             ("setup-password", {"password": "Whatever1!"}, {}),
             ("request-email-verification", {}, {}),
@@ -181,7 +220,11 @@ class TestIdentityViews:
             # pass string kwargs (no typed converters), so these exercise both
             # the slash handling and the views' uuid coercion.
             ("assign-role", {"new_role": "vendor"}, {"user_id": uuid.uuid4()}),
-            ("restore-account", {"reason": "suspension lifted"}, {"user_id": uuid.uuid4()}),
+            (
+                "restore-account",
+                {"reason": "suspension lifted"},
+                {"user_id": uuid.uuid4()},
+            ),
             ("revoke-named-session", {}, {"session_id": uuid.uuid4()}),
             ("resend-email-verification", {}, {"challenge_id": uuid.uuid4()}),
         ]
@@ -189,8 +232,12 @@ class TestIdentityViews:
             plain_url = reverse(name, kwargs=url_kwargs)
             slash_url = plain_url + "/"
             assert not plain_url.endswith("/")
-            plain_status = self.client.post(plain_url, payload, format="json").status_code
-            slash_status = self.client.post(slash_url, payload, format="json").status_code
+            plain_status = self.client.post(
+                plain_url, payload, format="json"
+            ).status_code
+            slash_status = self.client.post(
+                slash_url, payload, format="json"
+            ).status_code
             assert plain_status == slash_status, (name, plain_status, slash_status)
             assert plain_status < 500, (name, plain_status)
 
@@ -269,7 +316,9 @@ class TestIdentityViews:
         # only the legacy is_verified flag would leave the account stuck in
         # pending_verification (login denied as account_inactive). Mirror what
         # mark_verified() does: update the status alongside the flag.
-        DjangoUser.objects.filter(email="fresh@example.com").update(is_verified=True, status="active")
+        DjangoUser.objects.filter(email="fresh@example.com").update(
+            is_verified=True, status="active"
+        )
 
         login_response = self.client.post(
             login_url,
@@ -311,8 +360,13 @@ class TestIdentityViews:
         hashed = self.hasher.hash(plain)
 
         # Sanity check: hasher works as expected
-        assert self.hasher.verify(PlainPassword("Correct1!"), PasswordHash(hashed)) is True
-        assert self.hasher.verify(PlainPassword("WrongPass1!"), PasswordHash(hashed)) is False
+        assert (
+            self.hasher.verify(PlainPassword("Correct1!"), PasswordHash(hashed)) is True
+        )
+        assert (
+            self.hasher.verify(PlainPassword("WrongPass1!"), PasswordHash(hashed))
+            is False
+        )
 
         user = User(
             id=uuid.uuid4(),
@@ -334,7 +388,10 @@ class TestIdentityViews:
         assert response.data["code"] == "invalid_credentials"
         assert "error" not in response.data
         assert any(record.message == "password_mismatch" for record in caplog.records)
-        assert not any(record.message == "identity_authentication_failed" for record in caplog.records)
+        assert not any(
+            record.message == "identity_authentication_failed"
+            for record in caplog.records
+        )
 
     def test_login_unknown_user_logs_user_not_found(self, caplog):
         with caplog.at_level(logging.INFO):
@@ -347,7 +404,10 @@ class TestIdentityViews:
         assert response.status_code == 401
         assert response.data["code"] == "invalid_credentials"
         assert any(record.message == "user_not_found" for record in caplog.records)
-        assert not any(record.message == "identity_authentication_failed" for record in caplog.records)
+        assert not any(
+            record.message == "identity_authentication_failed"
+            for record in caplog.records
+        )
 
     def test_login_locked_account_returns_account_locked(self):
         # An account locked via its status (admin/automated lock) surfaces as
@@ -399,8 +459,12 @@ class TestIdentityViews:
         assert response.status_code == 401
         assert response.data["success"] is False
         assert response.data["code"] == "email_verification_required"
-        assert response.data["message"] == "Please verify your email address to sign in."
-        assert any(record.message == "email_verification_required" for record in caplog.records)
+        assert (
+            response.data["message"] == "Please verify your email address to sign in."
+        )
+        assert any(
+            record.message == "email_verification_required" for record in caplog.records
+        )
 
     def test_login_unverified_account_wrong_password_is_generic(self, caplog):
         # Anti-enumeration: without the correct password the unverified state is
@@ -494,7 +558,9 @@ class TestIdentityViews:
 
         self.client.credentials()
         self.client.cookies["refresh_token"] = refresh_cookie.value
-        refresh_response = self.client.post(reverse("refresh"), format="json", HTTP_ORIGIN=COOKIE_AUTH_ORIGIN)
+        refresh_response = self.client.post(
+            reverse("refresh"), format="json", HTTP_ORIGIN=COOKIE_AUTH_ORIGIN
+        )
         assert refresh_response.status_code == 200
         assert refresh_response.data["code"] == "token_refreshed"
         assert "access" in refresh_response.data["data"]
@@ -544,17 +610,30 @@ class TestIdentityViews:
             )
 
         assert response.status_code == 200
-        checked_events = [record for record in caplog.records if record.message == "login_rate_limit_checked"]
+        checked_events = [
+            record
+            for record in caplog.records
+            if record.message == "login_rate_limit_checked"
+        ]
         assert len(checked_events) == 2
-        assert {record.scope for record in checked_events} == {"login_ip", "login_email"}
-        assert not any(record.message == "password_recovery_rate_limit_checked" for record in caplog.records)
+        assert {record.scope for record in checked_events} == {
+            "login_ip",
+            "login_email",
+        }
+        assert not any(
+            record.message == "password_recovery_rate_limit_checked"
+            for record in caplog.records
+        )
 
     @override_settings(REST_FRAMEWORK=_auth_throttle_rates(login_ip="2/min"))
     def test_login_ip_throttle_blocks_after_configured_limit(self):
         for index in range(2):
             response = self.client.post(
                 reverse("login"),
-                {"email": f"ip-throttle-{index}@example.com", "password": "WrongPass1!"},
+                {
+                    "email": f"ip-throttle-{index}@example.com",
+                    "password": "WrongPass1!",
+                },
                 format="json",
                 REMOTE_ADDR="203.0.113.10",
             )
@@ -570,7 +649,10 @@ class TestIdentityViews:
         assert response.status_code == 429
         assert response.data["success"] is False
         assert response.data["code"] == "login_rate_limited"
-        assert response.data["message"] == "Too many sign-in attempts. Please try again later."
+        assert (
+            response.data["message"]
+            == "Too many sign-in attempts. Please try again later."
+        )
         assert response.data["field_errors"] == {}
 
     @override_settings(
@@ -621,7 +703,9 @@ class TestIdentityViews:
         assert response.status_code == 401
         assert response.data["code"] == "invalid_credentials"
 
-    @override_settings(LOGIN_FAILURE_LOCKOUT_THRESHOLD=2, LOGIN_FAILURE_LOCKOUT_SECONDS=900)
+    @override_settings(
+        LOGIN_FAILURE_LOCKOUT_THRESHOLD=2, LOGIN_FAILURE_LOCKOUT_SECONDS=900
+    )
     def test_failed_login_increments_progressive_counter_and_locks_out(self):
         first = self.client.post(
             reverse("login"),
@@ -667,7 +751,9 @@ class TestIdentityViews:
             def now(self):
                 return current_time["value"]
 
-        monkeypatch.setattr("application.identity.account_lockout.SystemClock", FrozenSystemClock)
+        monkeypatch.setattr(
+            "application.identity.account_lockout.SystemClock", FrozenSystemClock
+        )
 
         first = self.client.post(
             reverse("login"),
@@ -681,11 +767,15 @@ class TestIdentityViews:
         )
 
         attempt_repository = DjangoAuthenticationAttemptRepository()
-        persisted_counter = attempt_repository.load_failed_attempt_counter("lock-expiry@example.com")
+        persisted_counter = attempt_repository.load_failed_attempt_counter(
+            "lock-expiry@example.com"
+        )
         assert first.status_code == 401
         assert second.status_code == 423
         assert second.data["code"] == "account_locked"
-        assert persisted_counter.locked_until == current_time["value"] + timedelta(seconds=60)
+        assert persisted_counter.locked_until == current_time["value"] + timedelta(
+            seconds=60
+        )
 
         still_locked = self.client.post(
             reverse("login"),
@@ -706,9 +796,14 @@ class TestIdentityViews:
         assert unlocked.status_code == 200
         assert unlocked.data["code"] == "login_completed"
         assert attempt_repository.load_failed_attempt_counter(user.email).attempts == ()
-        assert attempt_repository.load_failed_attempt_counter(user.email).locked_until is None
+        assert (
+            attempt_repository.load_failed_attempt_counter(user.email).locked_until
+            is None
+        )
 
-    @override_settings(LOGIN_FAILURE_LOCKOUT_THRESHOLD=8, LOGIN_FAILURE_LOCKOUT_SECONDS=900)
+    @override_settings(
+        LOGIN_FAILURE_LOCKOUT_THRESHOLD=8, LOGIN_FAILURE_LOCKOUT_SECONDS=900
+    )
     def test_successful_login_clears_progressive_failure_counter(self):
         user = DjangoUser.objects.create_user(
             email="clear-failure@example.com",
@@ -725,7 +820,14 @@ class TestIdentityViews:
         )
 
         attempt_repository = DjangoAuthenticationAttemptRepository()
-        assert len(attempt_repository.load_failed_attempt_counter("clear-failure@example.com").attempts) == 1
+        assert (
+            len(
+                attempt_repository.load_failed_attempt_counter(
+                    "clear-failure@example.com"
+                ).attempts
+            )
+            == 1
+        )
 
         response = self.client.post(
             reverse("login"),
@@ -735,10 +837,17 @@ class TestIdentityViews:
 
         assert response.status_code == 200
         assert response.data["code"] == "login_completed"
-        assert attempt_repository.load_failed_attempt_counter("clear-failure@example.com").attempts == ()
+        assert (
+            attempt_repository.load_failed_attempt_counter(
+                "clear-failure@example.com"
+            ).attempts
+            == ()
+        )
         assert user.id
 
-    @override_settings(LOGIN_FAILURE_LOCKOUT_THRESHOLD=2, LOGIN_FAILURE_LOCKOUT_SECONDS=900)
+    @override_settings(
+        LOGIN_FAILURE_LOCKOUT_THRESHOLD=2, LOGIN_FAILURE_LOCKOUT_SECONDS=900
+    )
     def test_clear_login_failures_clears_counter_and_lock_recorded_by_use_case(self):
         # Regression for #7 (lockout key mismatch): the login use case records
         # failures keyed by the raw email, but the view-level clear helper used
@@ -834,8 +943,13 @@ class TestIdentityViews:
         assert response.cookies["mfa_temp_token"].value
         assert response.cookies["mfa_temp_token"]["httponly"] is True
 
-    def test_login_mfa_required_without_temp_token_fails_closed(self, monkeypatch, caplog):
-        from application.identity.authentication import AuthenticationDecision, AuthenticationStatus
+    def test_login_mfa_required_without_temp_token_fails_closed(
+        self, monkeypatch, caplog
+    ):
+        from application.identity.authentication import (
+            AuthenticationDecision,
+            AuthenticationStatus,
+        )
 
         user = DjangoUser.objects.create_user(
             email="mfa-guard@example.com",
@@ -848,7 +962,9 @@ class TestIdentityViews:
 
         class _LoginHandlersStub:
             def login_user(self, cmd):
-                return AuthenticationDecision(AuthenticationStatus.MFA_REQUIRED, user=user)
+                return AuthenticationDecision(
+                    AuthenticationStatus.MFA_REQUIRED, user=user
+                )
 
         monkeypatch.setattr(
             "interface.identity.views.auth.get_command_handlers",
@@ -867,7 +983,9 @@ class TestIdentityViews:
         assert response.data["code"] == "mfa_challenge_failed"
         assert "mfa_temp_token" not in response.cookies
 
-        records = [r for r in caplog.records if r.message == "mfa_required_without_temp_token"]
+        records = [
+            r for r in caplog.records if r.message == "mfa_required_without_temp_token"
+        ]
         assert len(records) == 1
         record = records[0]
         assert record.client_ip_hash
@@ -893,7 +1011,9 @@ class TestIdentityViews:
             now=timezone.now(),
         )
         DjangoMfaChallengeRepository().save(challenge)
-        temp_token = JWTTokenService().create_temp_token(str(user.id), str(challenge.id))
+        temp_token = JWTTokenService().create_temp_token(
+            str(user.id), str(challenge.id)
+        )
 
         response = self.client.post(
             reverse("2fa-login"),
@@ -926,7 +1046,9 @@ class TestIdentityViews:
         assert response.status_code == 429
         assert response.data["code"] == "mfa_rate_limited"
 
-    @override_settings(REST_FRAMEWORK=_auth_throttle_rates(two_factor_temp_token="1/min"))
+    @override_settings(
+        REST_FRAMEWORK=_auth_throttle_rates(two_factor_temp_token="1/min")
+    )
     def test_two_factor_temp_token_throttle_blocks_repeated_token_attempts(self):
         response = self.client.post(
             reverse("2fa-login"),
@@ -992,17 +1114,31 @@ class TestIdentityViews:
             role="planner",
             is_verified=True,
         )
-        current = IdentitySession.objects.create(user=user, token_family="family-current")
+        current = IdentitySession.objects.create(
+            user=user, token_family="family-current"
+        )
         other = IdentitySession.objects.create(user=user, token_family="family-other")
-        self.client.force_authenticate(user=user, token={SESSION_ID_CLAIM: str(current.id)})
+        self.client.force_authenticate(
+            user=user, token={SESSION_ID_CLAIM: str(current.id)}
+        )
 
         response = self.client.get(reverse("active-sessions"))
 
         assert response.status_code == 200
         assert response.data["code"] == "active_sessions_loaded"
         sessions = response.data["data"]["sessions"]
-        assert {session["session_id"] for session in sessions} == {str(current.id), str(other.id)}
-        assert next(session for session in sessions if session["session_id"] == str(current.id))["is_current"] is True
+        assert {session["session_id"] for session in sessions} == {
+            str(current.id),
+            str(other.id),
+        }
+        assert (
+            next(
+                session
+                for session in sessions
+                if session["session_id"] == str(current.id)
+            )["is_current"]
+            is True
+        )
 
     def test_revoke_named_session_revokes_only_requested_session(self):
         user = DjangoUser.objects.create_user(
@@ -1013,11 +1149,19 @@ class TestIdentityViews:
             role="planner",
             is_verified=True,
         )
-        current = IdentitySession.objects.create(user=user, token_family="family-current-one")
-        target = IdentitySession.objects.create(user=user, token_family="family-target-one")
-        self.client.force_authenticate(user=user, token={SESSION_ID_CLAIM: str(current.id)})
+        current = IdentitySession.objects.create(
+            user=user, token_family="family-current-one"
+        )
+        target = IdentitySession.objects.create(
+            user=user, token_family="family-target-one"
+        )
+        self.client.force_authenticate(
+            user=user, token={SESSION_ID_CLAIM: str(current.id)}
+        )
 
-        response = self.client.post(reverse("revoke-named-session", kwargs={"session_id": target.id}))
+        response = self.client.post(
+            reverse("revoke-named-session", kwargs={"session_id": target.id})
+        )
 
         assert response.status_code == 200
         assert response.data["code"] == "session_revoked"
@@ -1037,10 +1181,18 @@ class TestIdentityViews:
             role="planner",
             is_verified=True,
         )
-        current = IdentitySession.objects.create(user=user, token_family="family-current-other")
-        other = IdentitySession.objects.create(user=user, token_family="family-other-one")
-        another = IdentitySession.objects.create(user=user, token_family="family-other-two")
-        self.client.force_authenticate(user=user, token={SESSION_ID_CLAIM: str(current.id)})
+        current = IdentitySession.objects.create(
+            user=user, token_family="family-current-other"
+        )
+        other = IdentitySession.objects.create(
+            user=user, token_family="family-other-one"
+        )
+        another = IdentitySession.objects.create(
+            user=user, token_family="family-other-two"
+        )
+        self.client.force_authenticate(
+            user=user, token={SESSION_ID_CLAIM: str(current.id)}
+        )
 
         response = self.client.post(reverse("revoke-other-sessions"))
 
@@ -1054,7 +1206,9 @@ class TestIdentityViews:
         assert other.revoked_at is not None
         assert another.revoked_at is not None
 
-    def test_session_management_user_throttle_blocks_repeated_authenticated_calls(self, monkeypatch):
+    def test_session_management_user_throttle_blocks_repeated_authenticated_calls(
+        self, monkeypatch
+    ):
         cache.clear()
         monkeypatch.setenv("SESSION_MANAGEMENT_USER_RATE", "1/min")
         user = DjangoUser.objects.create_user(
@@ -1065,17 +1219,27 @@ class TestIdentityViews:
             role="planner",
             is_verified=True,
         )
-        current = IdentitySession.objects.create(user=user, token_family="family-current-throttle")
-        self.client.force_authenticate(user=user, token={SESSION_ID_CLAIM: str(current.id)})
+        current = IdentitySession.objects.create(
+            user=user, token_family="family-current-throttle"
+        )
+        self.client.force_authenticate(
+            user=user, token={SESSION_ID_CLAIM: str(current.id)}
+        )
 
-        first_response = self.client.get(reverse("active-sessions"), REMOTE_ADDR="198.51.100.40")
-        second_response = self.client.get(reverse("active-sessions"), REMOTE_ADDR="198.51.100.41")
+        first_response = self.client.get(
+            reverse("active-sessions"), REMOTE_ADDR="198.51.100.40"
+        )
+        second_response = self.client.get(
+            reverse("active-sessions"), REMOTE_ADDR="198.51.100.41"
+        )
 
         assert first_response.status_code == 200
         assert second_response.status_code == 429
         assert second_response.data["code"] == "session_management_rate_limited"
 
-    def test_change_password_user_throttle_blocks_repeated_authenticated_calls(self, monkeypatch):
+    def test_change_password_user_throttle_blocks_repeated_authenticated_calls(
+        self, monkeypatch
+    ):
         cache.clear()
         monkeypatch.setenv("PASSWORD_CHANGE_USER_RATE", "1/min")
         user = DjangoUser.objects.create_user(
@@ -1105,7 +1269,9 @@ class TestIdentityViews:
         assert second_response.status_code == 429
         assert second_response.data["code"] == "password_change_rate_limited"
 
-    def test_setup_password_user_throttle_blocks_repeated_authenticated_calls(self, monkeypatch):
+    def test_setup_password_user_throttle_blocks_repeated_authenticated_calls(
+        self, monkeypatch
+    ):
         cache.clear()
         monkeypatch.setenv("PASSWORD_CHANGE_USER_RATE", "1/min")
         user = DjangoUser.objects.create_user(
@@ -1212,7 +1378,9 @@ class TestIdentityViews:
         assert response.status_code == 429
         assert response.data["code"] == "registration_rate_limited"
 
-    @override_settings(REST_FRAMEWORK=_auth_throttle_rates(register_email_domain="1/hour"))
+    @override_settings(
+        REST_FRAMEWORK=_auth_throttle_rates(register_email_domain="1/hour")
+    )
     def test_register_email_domain_throttle_blocks_domain_bursts(self):
         first_response = self.client.post(
             reverse("register"),
@@ -1278,7 +1446,7 @@ class TestIdentityViews:
 
     @override_settings(COOKIE_AUTH_ALLOWED_ORIGINS=[COOKIE_AUTH_ORIGIN])
     def test_refresh_token_can_use_cookie(self):
-        user = DjangoUser.objects.create_user(
+        DjangoUser.objects.create_user(
             email="cookie-refresh@example.com",
             password="StrongPass1!",
             first_name="Cookie",
@@ -1294,7 +1462,9 @@ class TestIdentityViews:
         refresh_token = login_response.cookies["refresh_token"].value
 
         self.client.cookies["refresh_token"] = refresh_token
-        response = self.client.post(reverse("refresh"), format="json", HTTP_ORIGIN=COOKIE_AUTH_ORIGIN)
+        response = self.client.post(
+            reverse("refresh"), format="json", HTTP_ORIGIN=COOKIE_AUTH_ORIGIN
+        )
         assert response.status_code == 200
         assert response.data["success"] is True
         assert response.data["code"] == "token_refreshed"
@@ -1303,7 +1473,7 @@ class TestIdentityViews:
 
     @override_settings(COOKIE_AUTH_ALLOWED_ORIGINS=[COOKIE_AUTH_ORIGIN])
     def test_revoke_token_clears_cookies(self):
-        user = DjangoUser.objects.create_user(
+        DjangoUser.objects.create_user(
             email="revoke@example.com",
             password="StrongPass1!",
             first_name="Revoke",
@@ -1356,9 +1526,13 @@ class TestIdentityViews:
             enqueued["token"] = token
             enqueued["delivery_id"] = delivery_id
 
-        monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", capture_delay)
+        monkeypatch.setattr(
+            "tasks.email_tasks.send_password_reset_email_task.delay", capture_delay
+        )
 
-        response = self.client.post(reverse("forgot-password"), {"email": "reset@example.com"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "reset@example.com"}, format="json"
+        )
 
         assert response.status_code == 202
         assert response.data == FORGOT_PASSWORD_SUCCESS_RESPONSE
@@ -1381,12 +1555,19 @@ class TestIdentityViews:
         DEFAULT_FROM_EMAIL="no-reply@example.test",
         FRONTEND_URL="https://app.example.test",
     )
-    def test_forgot_password_nonexistent_email_returns_generic_without_enqueue(self, monkeypatch):
+    def test_forgot_password_nonexistent_email_returns_generic_without_enqueue(
+        self, monkeypatch
+    ):
         mail.outbox = []
         enqueued = []
-        monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", lambda *args: enqueued.append(args))
+        monkeypatch.setattr(
+            "tasks.email_tasks.send_password_reset_email_task.delay",
+            lambda *args: enqueued.append(args),
+        )
 
-        response = self.client.post(reverse("forgot-password"), {"email": "missing@example.com"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "missing@example.com"}, format="json"
+        )
 
         assert response.status_code == 202
         assert response.data == FORGOT_PASSWORD_SUCCESS_RESPONSE
@@ -1399,10 +1580,15 @@ class TestIdentityViews:
         DEFAULT_FROM_EMAIL="no-reply@example.test",
         FRONTEND_URL="https://app.example.test",
     )
-    def test_forgot_password_inactive_user_returns_generic_without_enqueue(self, monkeypatch):
+    def test_forgot_password_inactive_user_returns_generic_without_enqueue(
+        self, monkeypatch
+    ):
         mail.outbox = []
         enqueued = []
-        monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", lambda *args: enqueued.append(args))
+        monkeypatch.setattr(
+            "tasks.email_tasks.send_password_reset_email_task.delay",
+            lambda *args: enqueued.append(args),
+        )
         DjangoUser.objects.create_user(
             email="inactive@example.com",
             password="StrongPass1!",
@@ -1412,7 +1598,9 @@ class TestIdentityViews:
             is_active=False,
         )
 
-        response = self.client.post(reverse("forgot-password"), {"email": "inactive@example.com"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "inactive@example.com"}, format="json"
+        )
 
         assert response.status_code == 202
         assert response.data == FORGOT_PASSWORD_SUCCESS_RESPONSE
@@ -1420,26 +1608,37 @@ class TestIdentityViews:
         assert enqueued == []
         assert PasswordResetEmailDelivery.objects.count() == 0
 
-    def test_forgot_password_missing_user_logs_skip_telemetry(self, caplog, monkeypatch):
+    def test_forgot_password_missing_user_logs_skip_telemetry(
+        self, caplog, monkeypatch
+    ):
         # The no-active-account decision lives in the application use case now;
         # the view surfaces the skip as telemetry (never to the response body,
         # which stays generic for anti-enumeration).
         enqueued = []
-        monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", lambda *args: enqueued.append(args))
+        monkeypatch.setattr(
+            "tasks.email_tasks.send_password_reset_email_task.delay",
+            lambda *args: enqueued.append(args),
+        )
         caplog.set_level(logging.INFO, logger="interface.identity.views.password")
 
-        response = self.client.post(reverse("forgot-password"), {"email": "missing@example.com"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "missing@example.com"}, format="json"
+        )
 
         assert response.status_code == 202
         assert response.data == FORGOT_PASSWORD_SUCCESS_RESPONSE
         assert enqueued == []
-        skipped = [r for r in caplog.records if r.message == "forgot_password_email_skipped"]
+        skipped = [
+            r for r in caplog.records if r.message == "forgot_password_email_skipped"
+        ]
         assert len(skipped) == 1
         assert skipped[0].reason == "no_active_account"
         assert skipped[0].email_domain == "example.com"
 
     def test_forgot_password_validation_error_uses_standard_contract(self):
-        response = self.client.post(reverse("forgot-password"), {"email": "not-an-email"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "not-an-email"}, format="json"
+        )
 
         assert response.status_code == 400
         assert response.data["success"] is False
@@ -1468,10 +1667,14 @@ class TestIdentityViews:
             enqueued["token"] = token
             enqueued["delivery_id"] = delivery_id
 
-        monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", capture_delay)
+        monkeypatch.setattr(
+            "tasks.email_tasks.send_password_reset_email_task.delay", capture_delay
+        )
         caplog.set_level(logging.INFO, logger="interface.identity.password_reset_email")
 
-        response = self.client.post(reverse("forgot-password"), {"email": "nolog@example.com"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "nolog@example.com"}, format="json"
+        )
 
         assert response.status_code == 202
         reset_token = enqueued["token"]
@@ -1485,7 +1688,9 @@ class TestIdentityViews:
         DEFAULT_FROM_EMAIL="no-reply@example.test",
         FRONTEND_URL="https://app.example.test",
     )
-    def test_forgot_password_dispatch_failure_still_returns_generic(self, caplog, monkeypatch):
+    def test_forgot_password_dispatch_failure_still_returns_generic(
+        self, caplog, monkeypatch
+    ):
         mail.outbox = []
         DjangoUser.objects.create_user(
             email="fail@example.com",
@@ -1498,10 +1703,16 @@ class TestIdentityViews:
         def fail_delay(*args, **kwargs):
             raise RuntimeError("redis unavailable")
 
-        monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", fail_delay)
-        caplog.set_level(logging.ERROR, logger="interface.identity.password_reset_email")
+        monkeypatch.setattr(
+            "tasks.email_tasks.send_password_reset_email_task.delay", fail_delay
+        )
+        caplog.set_level(
+            logging.ERROR, logger="interface.identity.password_reset_email"
+        )
 
-        response = self.client.post(reverse("forgot-password"), {"email": "fail@example.com"}, format="json")
+        response = self.client.post(
+            reverse("forgot-password"), {"email": "fail@example.com"}, format="json"
+        )
 
         assert response.status_code == 202
         assert response.data == FORGOT_PASSWORD_SUCCESS_RESPONSE
@@ -1540,7 +1751,9 @@ class TestIdentityViews:
         token = JWTTokenService().create_password_reset_token(str(user.id))
         delivery = _create_delivery(user)
 
-        result = send_password_reset_email_task.apply(args=[str(user.id), token, str(delivery.id)]).get()
+        result = send_password_reset_email_task.apply(
+            args=[str(user.id), token, str(delivery.id)]
+        ).get()
 
         assert result is True
         delivery.refresh_from_db()
@@ -1575,8 +1788,12 @@ class TestIdentityViews:
             is_active=False,
         )
 
-        missing_result = send_password_reset_email_task.apply(args=[str(uuid.uuid4()), "token"]).get()
-        inactive_result = send_password_reset_email_task.apply(args=[str(inactive_user.id), "token"]).get()
+        missing_result = send_password_reset_email_task.apply(
+            args=[str(uuid.uuid4()), "token"]
+        ).get()
+        inactive_result = send_password_reset_email_task.apply(
+            args=[str(inactive_user.id), "token"]
+        ).get()
 
         assert missing_result is False
         assert inactive_result is False
@@ -1587,7 +1804,9 @@ class TestIdentityViews:
         DEFAULT_FROM_EMAIL="no-reply@example.test",
         FRONTEND_URL="https://app.example.test",
     )
-    def test_password_reset_email_delivery_failure_is_recorded(self, monkeypatch, caplog):
+    def test_password_reset_email_delivery_failure_is_recorded(
+        self, monkeypatch, caplog
+    ):
         user = DjangoUser.objects.create_user(
             email="task-fail@example.com",
             password="StrongPass1!",
@@ -1606,10 +1825,18 @@ class TestIdentityViews:
             "interface.identity.password_reset_email.ResendEmailSender",
             FailingResendEmailSender,
         )
-        caplog.set_level(logging.ERROR, logger="interface.identity.password_reset_email")
+        caplog.set_level(
+            logging.ERROR, logger="interface.identity.password_reset_email"
+        )
 
         with pytest.raises(RuntimeError):
-            send_password_reset_email(str(user.id), token, delivery_id=str(delivery.id), task_id="task-1", attempt=2)
+            send_password_reset_email(
+                str(user.id),
+                token,
+                delivery_id=str(delivery.id),
+                task_id="task-1",
+                attempt=2,
+            )
 
         delivery.refresh_from_db()
         assert delivery.status == PasswordResetEmailDelivery.Status.FAILED
@@ -1833,11 +2060,13 @@ class TestIdentityViews:
             role="planner",
         )
         revoked_token = _issue_reset_token(user)
-        PasswordResetToken.objects.filter(user=user).update(status=PasswordResetToken.Status.REVOKED)
-        expired_token = _issue_reset_token(user)
-        PasswordResetToken.objects.filter(user=user, status=PasswordResetToken.Status.ACTIVE).update(
-            expires_at=timezone.now() - timedelta(minutes=1)
+        PasswordResetToken.objects.filter(user=user).update(
+            status=PasswordResetToken.Status.REVOKED
         )
+        expired_token = _issue_reset_token(user)
+        PasswordResetToken.objects.filter(
+            user=user, status=PasswordResetToken.Status.ACTIVE
+        ).update(expires_at=timezone.now() - timedelta(minutes=1))
 
         revoked_response = self.client.post(
             reverse("reset-password"),
@@ -1866,8 +2095,12 @@ class TestIdentityViews:
         first_token = _issue_reset_token(user)
         second_token = _issue_reset_token(user)
 
-        first_record = PasswordResetToken.objects.get(token_hash=password_reset_token_hash(first_token))
-        second_record = PasswordResetToken.objects.get(token_hash=password_reset_token_hash(second_token))
+        first_record = PasswordResetToken.objects.get(
+            token_hash=password_reset_token_hash(first_token)
+        )
+        second_record = PasswordResetToken.objects.get(
+            token_hash=password_reset_token_hash(second_token)
+        )
 
         assert first_record.status == PasswordResetToken.Status.REVOKED
         assert second_record.status == PasswordResetToken.Status.ACTIVE
@@ -1880,7 +2113,9 @@ class TestIdentityViews:
             last_name="Token",
             role="planner",
         )
-        caplog.set_level(logging.INFO, logger="infrastructure.identity.jwt_token_service")
+        caplog.set_level(
+            logging.INFO, logger="infrastructure.identity.jwt_token_service"
+        )
 
         token = _issue_reset_token(user)
 
@@ -1899,7 +2134,9 @@ class TestIdentityViews:
             role="planner",
             is_active=False,
         )
-        missing_user_token = JWTTokenService().create_password_reset_token(str(uuid.uuid4()))
+        missing_user_token = JWTTokenService().create_password_reset_token(
+            str(uuid.uuid4())
+        )
         inactive_user_token = _issue_reset_token(inactive_user)
 
         missing_response = self.client.post(
@@ -1950,23 +2187,70 @@ class TestIdentityViews:
             def execute(self, cmd):
                 calls.append((self.name, cmd))
 
-        monkeypatch.setattr("interface.identity.views.account_admin.get_assign_role_use_case", lambda: UseCase("assign"))
-        monkeypatch.setattr("interface.identity.views.account_admin.get_suspend_account_use_case", lambda: UseCase("suspend"))
-        monkeypatch.setattr("interface.identity.views.account_admin.get_restore_account_use_case", lambda: UseCase("restore"))
-        monkeypatch.setattr("interface.identity.views.account_admin.get_reactivate_account_use_case", lambda: UseCase("reactivate"))
-        monkeypatch.setattr("interface.identity.views.account_admin.get_unlock_account_use_case", lambda: UseCase("unlock"))
+        monkeypatch.setattr(
+            "interface.identity.views.account_admin.get_assign_role_use_case",
+            lambda: UseCase("assign"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.account_admin.get_suspend_account_use_case",
+            lambda: UseCase("suspend"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.account_admin.get_restore_account_use_case",
+            lambda: UseCase("restore"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.account_admin.get_reactivate_account_use_case",
+            lambda: UseCase("reactivate"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.account_admin.get_unlock_account_use_case",
+            lambda: UseCase("unlock"),
+        )
         self.client.force_authenticate(user=admin)
 
         responses = [
-            self.client.post(reverse("assign-role", kwargs={"user_id": target_id}), {"new_role": "vendor"}, format="json"),
-            self.client.post(reverse("suspend-account", kwargs={"user_id": target_id}), {"reason": "policy violation"}, format="json"),
-            self.client.post(reverse("restore-account", kwargs={"user_id": target_id}), {"reason": "suspension lifted"}, format="json"),
-            self.client.post(reverse("reactivate-account", kwargs={"user_id": target_id}), {"reason": "appeal accepted"}, format="json"),
-            self.client.post(reverse("unlock-account", kwargs={"user_id": target_id}), {"reason": "manual review"}, format="json"),
+            self.client.post(
+                reverse("assign-role", kwargs={"user_id": target_id}),
+                {"new_role": "vendor"},
+                format="json",
+            ),
+            self.client.post(
+                reverse("suspend-account", kwargs={"user_id": target_id}),
+                {"reason": "policy violation"},
+                format="json",
+            ),
+            self.client.post(
+                reverse("restore-account", kwargs={"user_id": target_id}),
+                {"reason": "suspension lifted"},
+                format="json",
+            ),
+            self.client.post(
+                reverse("reactivate-account", kwargs={"user_id": target_id}),
+                {"reason": "appeal accepted"},
+                format="json",
+            ),
+            self.client.post(
+                reverse("unlock-account", kwargs={"user_id": target_id}),
+                {"reason": "manual review"},
+                format="json",
+            ),
         ]
 
-        assert [response.status_code for response in responses] == [200, 200, 200, 200, 200]
-        assert [call[0] for call in calls] == ["assign", "suspend", "restore", "reactivate", "unlock"]
+        assert [response.status_code for response in responses] == [
+            200,
+            200,
+            200,
+            200,
+            200,
+        ]
+        assert [call[0] for call in calls] == [
+            "assign",
+            "suspend",
+            "restore",
+            "reactivate",
+            "unlock",
+        ]
         assert all(call[1].actor_id == admin.id for call in calls)
         assert all(call[1].target_user_id == target_id for call in calls)
 
@@ -1990,10 +2274,22 @@ class TestIdentityViews:
                 calls.append((self.name, cmd))
                 return ("alpha-code", "bravo-code")
 
-        monkeypatch.setattr("interface.identity.views.security.get_change_password_use_case", lambda: VoidUseCase("change_password"))
-        monkeypatch.setattr("interface.identity.views.security.get_disable_mfa_use_case", lambda: VoidUseCase("disable_mfa"))
-        monkeypatch.setattr("interface.identity.views.security.get_generate_recovery_codes_use_case", lambda: CodesUseCase("generate_codes"))
-        monkeypatch.setattr("interface.identity.views.security.get_regenerate_recovery_codes_use_case", lambda: CodesUseCase("regenerate_codes"))
+        monkeypatch.setattr(
+            "interface.identity.views.security.get_change_password_use_case",
+            lambda: VoidUseCase("change_password"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.security.get_disable_mfa_use_case",
+            lambda: VoidUseCase("disable_mfa"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.security.get_generate_recovery_codes_use_case",
+            lambda: CodesUseCase("generate_codes"),
+        )
+        monkeypatch.setattr(
+            "interface.identity.views.security.get_regenerate_recovery_codes_use_case",
+            lambda: CodesUseCase("regenerate_codes"),
+        )
         # MFA-management routes require a fresh step-up grant on the access
         # token (the P0 step-up gate), so authenticate with one.
         self.client.force_authenticate(user=user, token={"step_up": True})
@@ -2005,12 +2301,21 @@ class TestIdentityViews:
                 format="json",
             ),
             self.client.post(reverse("2fa-disable"), {}, format="json"),
-            self.client.post(reverse("2fa-recovery-codes"), {"count": 2}, format="json"),
-            self.client.post(reverse("2fa-recovery-codes-regenerate"), {"count": 2}, format="json"),
+            self.client.post(
+                reverse("2fa-recovery-codes"), {"count": 2}, format="json"
+            ),
+            self.client.post(
+                reverse("2fa-recovery-codes-regenerate"), {"count": 2}, format="json"
+            ),
         ]
 
         assert [response.status_code for response in responses] == [200, 200, 200, 200]
-        assert [call[0] for call in calls] == ["change_password", "disable_mfa", "generate_codes", "regenerate_codes"]
+        assert [call[0] for call in calls] == [
+            "change_password",
+            "disable_mfa",
+            "generate_codes",
+            "regenerate_codes",
+        ]
         assert responses[2].data["data"]["codes"] == ["alpha-code", "bravo-code"]
         assert responses[3].data["data"]["codes"] == ["alpha-code", "bravo-code"]
 
@@ -2037,7 +2342,9 @@ class TestIdentityViews:
         assert response.data["code"] == "email_verification_requested"
         assert requested == ["public-verify@example.com"]
 
-    def test_email_verification_request_unknown_email_still_returns_generic(self, monkeypatch):
+    def test_email_verification_request_unknown_email_still_returns_generic(
+        self, monkeypatch
+    ):
         # Anti-enumeration: the public path answers 202 even when no unverified
         # account owns the address (the use case returns False for unknown or
         # already-verified addresses, and the view must not leak that).
@@ -2060,7 +2367,9 @@ class TestIdentityViews:
         assert response.data["code"] == "email_verification_requested"
 
     def test_email_verification_request_anonymous_without_email_returns_400(self):
-        response = self.client.post(reverse("request-email-verification"), {}, format="json")
+        response = self.client.post(
+            reverse("request-email-verification"), {}, format="json"
+        )
 
         assert response.status_code == 400
         assert response.data["success"] is False
@@ -2076,7 +2385,9 @@ class TestIdentityViews:
         assert response.status_code == 400
         assert response.data["code"] == "email_verification_request_failed"
 
-    def test_email_verification_request_by_email_handles_sender_configuration_error(self, monkeypatch):
+    def test_email_verification_request_by_email_handles_sender_configuration_error(
+        self, monkeypatch
+    ):
         # A missing/misconfigured FRONTEND_URL surfaces as ValueError from the
         # sender; the public request endpoint must degrade to the standard 400
         # contract instead of a 500.
@@ -2098,7 +2409,9 @@ class TestIdentityViews:
         assert response.status_code == 400
         assert response.data["code"] == "email_verification_request_failed"
 
-    def test_email_verification_request_is_ip_and_email_throttled(self, monkeypatch, settings):
+    def test_email_verification_request_is_ip_and_email_throttled(
+        self, monkeypatch, settings
+    ):
         cache.clear()
         user = DjangoUser.objects.create_user(
             email="verification-throttle@example.com",
@@ -2109,14 +2422,31 @@ class TestIdentityViews:
         class UseCase:
             def execute(self, *, user_id):
                 assert user_id == user.id
+                # Honor the real use case's contract — the view reads the
+                # challenge id from the returned result.
+                return RequestEmailVerificationResult(
+                    token=EmailVerificationToken("verification-token"),
+                    challenge_id="challenge-123",
+                )
 
-        settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["email_verification_ip"] = "1/min"
-        settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["email_verification_email"] = "100/hour"
-        monkeypatch.setattr("interface.identity.views.verification.get_request_email_verification_use_case", lambda: UseCase())
+        settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["email_verification_ip"] = (
+            "1/min"
+        )
+        settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"][
+            "email_verification_email"
+        ] = "100/hour"
+        monkeypatch.setattr(
+            "interface.identity.views.verification.get_request_email_verification_use_case",
+            lambda: UseCase(),
+        )
         self.client.force_authenticate(user=user)
 
-        first = self.client.post(reverse("request-email-verification"), REMOTE_ADDR="203.0.113.88")
-        second = self.client.post(reverse("request-email-verification"), REMOTE_ADDR="203.0.113.88")
+        first = self.client.post(
+            reverse("request-email-verification"), REMOTE_ADDR="203.0.113.88"
+        )
+        second = self.client.post(
+            reverse("request-email-verification"), REMOTE_ADDR="203.0.113.88"
+        )
 
         assert first.status_code == 202
         assert second.status_code == 429
@@ -2134,24 +2464,35 @@ class TestIdentityViews:
 
         class UseCase:
             def execute(self, *, challenge_id, user_id):
-                raise VerificationResendTooSoon("Verification challenge cannot be resent yet")
+                raise VerificationResendTooSoon(
+                    "Verification challenge cannot be resent yet"
+                )
 
-        monkeypatch.setattr("interface.identity.views.verification.get_resend_email_verification_use_case", lambda: UseCase())
+        monkeypatch.setattr(
+            "interface.identity.views.verification.get_resend_email_verification_use_case",
+            lambda: UseCase(),
+        )
         self.client.force_authenticate(user=user)
 
-        response = self.client.post(reverse("resend-email-verification", kwargs={"challenge_id": challenge_id}))
+        response = self.client.post(
+            reverse("resend-email-verification", kwargs={"challenge_id": challenge_id})
+        )
 
         assert response.status_code == 429
         assert response.data["code"] == "email_verification_resend_too_soon"
 
     def _issue_email_verification_token(self, user: DjangoUser) -> str:
-        challenge = VerificationPolicy(code_key=verification_code_hmac_key()).issue_challenge(
+        challenge = VerificationPolicy(
+            code_key=verification_code_hmac_key()
+        ).issue_challenge(
             user_id=user.id,
             purpose=VerificationPurpose.EMAIL,
             code=VerificationCode(str(uuid.uuid4())),
         )
         DjangoVerificationChallengeRepository().save(challenge)
-        return JWTTokenService().create_email_verification_token(str(user.id), str(challenge.id))
+        return JWTTokenService().create_email_verification_token(
+            str(user.id), str(challenge.id)
+        )
 
     def test_verify_email_consumes_token_and_allows_login(self):
         # Regression: new accounts are unverified (PENDING_VERIFICATION) and
@@ -2166,7 +2507,9 @@ class TestIdentityViews:
         )
         token = self._issue_email_verification_token(user)
 
-        response = self.client.post(reverse("verify-email"), {"token": token}, format="json")
+        response = self.client.post(
+            reverse("verify-email"), {"token": token}, format="json"
+        )
 
         assert response.status_code == 200
         assert response.data["success"] is True
@@ -2248,7 +2591,9 @@ class TestIdentityViews:
         user = DjangoUser.objects.get(email="verify-dispatch@example.com")
         assert requested[0] == user.id
 
-    def test_register_verification_email_failure_keeps_registration(self, monkeypatch, caplog):
+    def test_register_verification_email_failure_keeps_registration(
+        self, monkeypatch, caplog
+    ):
         class FailingUseCase:
             def execute(self, *, user_id):
                 raise RuntimeError("sender down")
@@ -2275,4 +2620,7 @@ class TestIdentityViews:
         assert response.data["success"] is True
         assert response.data["data"]["user"]["email_verification_sent"] is False
         assert DjangoUser.objects.filter(email="verify-fail@example.com").exists()
-        assert any(record.message == "registration_verification_email_failed" for record in caplog.records)
+        assert any(
+            record.message == "registration_verification_email_failed"
+            for record in caplog.records
+        )

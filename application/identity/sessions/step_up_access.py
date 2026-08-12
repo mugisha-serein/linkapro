@@ -10,7 +10,11 @@ import uuid
 
 from application.identity.errors import InvalidCredentialsError, UserNotFoundError
 from application.identity.shared.dtos.token_claims import StepUpTokenRequest
-from application.identity.shared.ports import AccountRepository, IdentityTokenService, PasswordHasher
+from application.identity.shared.ports import (
+    AccountRepository,
+    IdentityTokenService,
+    PasswordHasher,
+)
 from domain.identity.credentials import PlainPassword
 from domain.identity.sessions import TokenFamily
 

@@ -1,12 +1,11 @@
 """Request password reset instructions for an email address."""
 
+import uuid
 from dataclasses import dataclass
 from typing import Protocol
-import uuid
-
-from domain.identity.credentials import Email
 
 from application.identity.shared.ports import AccountRepository
+from domain.identity.credentials import Email
 
 
 class PasswordResetRequestGateway(Protocol):
@@ -18,8 +17,7 @@ class PasswordResetRequestGateway(Protocol):
     records the delivery, issues the token, and queues the email.
     """
 
-    def request_password_reset(self, user_id: uuid.UUID) -> bool:
-        ...
+    def request_password_reset(self, user_id: uuid.UUID) -> bool: ...
 
 
 @dataclass(frozen=True)
@@ -72,7 +70,9 @@ class RequestPasswordResetUseCase:
         if not user or not user.is_active:
             # Generic fail-closed: never distinguish missing from inactive to
             # the caller — but surface the skip reason for abuse telemetry.
-            return RequestPasswordResetResult(queued=False, reason=NO_ACTIVE_ACCOUNT_REASON)
+            return RequestPasswordResetResult(
+                queued=False, reason=NO_ACTIVE_ACCOUNT_REASON
+            )
         queued = self.gateway.request_password_reset(user_id=user.id)
         return RequestPasswordResetResult(queued=queued)
 

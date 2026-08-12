@@ -1,6 +1,6 @@
 import logging
+from contextlib import ExitStack, contextmanager
 from copy import deepcopy
-from contextlib import contextmanager, ExitStack
 from unittest.mock import patch
 
 import pytest
@@ -47,7 +47,10 @@ def active_user():
 
 @pytest.fixture
 def disable_email_dispatch(monkeypatch):
-    monkeypatch.setattr("tasks.email_tasks.send_password_reset_email_task.delay", lambda *args, **kwargs: None)
+    monkeypatch.setattr(
+        "tasks.email_tasks.send_password_reset_email_task.delay",
+        lambda *args, **kwargs: None,
+    )
 
 
 @contextmanager
@@ -69,14 +72,28 @@ def recovery_rates(**overrides):
     }
     with override_settings(REST_FRAMEWORK=config), ExitStack() as stack:
         for scope, throttle_class in throttle_classes.items():
-            stack.enter_context(patch.object(throttle_class, "rate", rates[scope], create=True))
+            stack.enter_context(
+                patch.object(throttle_class, "rate", rates[scope], create=True)
+            )
         yield
 
 
-def test_forgot_password_existing_and_missing_are_same_under_limit(client, active_user, disable_email_dispatch):
+def test_forgot_password_existing_and_missing_are_same_under_limit(
+    client, active_user, disable_email_dispatch
+):
     with recovery_rates():
-        existing = client.post(reverse("forgot-password"), {"email": active_user.email}, format="json", REMOTE_ADDR="10.0.0.1")
-        missing = client.post(reverse("forgot-password"), {"email": "missing@example.com"}, format="json", REMOTE_ADDR="10.0.0.2")
+        existing = client.post(
+            reverse("forgot-password"),
+            {"email": active_user.email},
+            format="json",
+            REMOTE_ADDR="10.0.0.1",
+        )
+        missing = client.post(
+            reverse("forgot-password"),
+            {"email": "missing@example.com"},
+            format="json",
+            REMOTE_ADDR="10.0.0.2",
+        )
 
     assert existing.status_code == 202
     assert missing.status_code == 202
@@ -85,8 +102,18 @@ def test_forgot_password_existing_and_missing_are_same_under_limit(client, activ
 
 def test_forgot_password_ip_limit_returns_safe_429(client):
     with recovery_rates(forgot_password_ip="1/min"):
-        client.post(reverse("forgot-password"), {"email": "one@example.com"}, format="json", REMOTE_ADDR="10.0.0.3")
-        response = client.post(reverse("forgot-password"), {"email": "two@example.com"}, format="json", REMOTE_ADDR="10.0.0.3")
+        client.post(
+            reverse("forgot-password"),
+            {"email": "one@example.com"},
+            format="json",
+            REMOTE_ADDR="10.0.0.3",
+        )
+        response = client.post(
+            reverse("forgot-password"),
+            {"email": "two@example.com"},
+            format="json",
+            REMOTE_ADDR="10.0.0.3",
+        )
 
     assert response.status_code == 429
     assert response.data == {
@@ -98,10 +125,22 @@ def test_forgot_password_ip_limit_returns_safe_429(client):
     assert int(response.headers["Retry-After"]) > 0
 
 
-def test_forgot_password_email_hash_limit_returns_safe_429(client, active_user, disable_email_dispatch):
+def test_forgot_password_email_hash_limit_returns_safe_429(
+    client, active_user, disable_email_dispatch
+):
     with recovery_rates(forgot_password_email="1/hour"):
-        client.post(reverse("forgot-password"), {"email": " LIMITED@EXAMPLE.COM "}, format="json", REMOTE_ADDR="10.0.0.4")
-        response = client.post(reverse("forgot-password"), {"email": active_user.email}, format="json", REMOTE_ADDR="10.0.0.5")
+        client.post(
+            reverse("forgot-password"),
+            {"email": " LIMITED@EXAMPLE.COM "},
+            format="json",
+            REMOTE_ADDR="10.0.0.4",
+        )
+        response = client.post(
+            reverse("forgot-password"),
+            {"email": active_user.email},
+            format="json",
+            REMOTE_ADDR="10.0.0.5",
+        )
 
     assert response.status_code == 429
     assert response.data["code"] == "password_recovery_rate_limited"
@@ -110,8 +149,18 @@ def test_forgot_password_email_hash_limit_returns_safe_429(client, active_user, 
 
 def test_reset_password_ip_limit_returns_safe_429(client):
     with recovery_rates(reset_password_ip="1/min"):
-        client.post(reverse("reset-password"), {"token": "invalid-one", "new_password": "ValidPass1!"}, format="json", REMOTE_ADDR="10.0.0.6")
-        response = client.post(reverse("reset-password"), {"token": "invalid-two", "new_password": "ValidPass1!"}, format="json", REMOTE_ADDR="10.0.0.6")
+        client.post(
+            reverse("reset-password"),
+            {"token": "invalid-one", "new_password": "ValidPass1!"},
+            format="json",
+            REMOTE_ADDR="10.0.0.6",
+        )
+        response = client.post(
+            reverse("reset-password"),
+            {"token": "invalid-two", "new_password": "ValidPass1!"},
+            format="json",
+            REMOTE_ADDR="10.0.0.6",
+        )
 
     assert response.status_code == 429
     assert response.data == {
@@ -124,8 +173,18 @@ def test_reset_password_ip_limit_returns_safe_429(client):
 
 def test_reset_password_token_hash_limit_returns_safe_429(client):
     with recovery_rates(reset_password_token="1/hour"):
-        client.post(reverse("reset-password"), {"token": "same-secret-token", "new_password": "ValidPass1!"}, format="json", REMOTE_ADDR="10.0.0.7")
-        response = client.post(reverse("reset-password"), {"token": "same-secret-token", "new_password": "ValidPass1!"}, format="json", REMOTE_ADDR="10.0.0.8")
+        client.post(
+            reverse("reset-password"),
+            {"token": "same-secret-token", "new_password": "ValidPass1!"},
+            format="json",
+            REMOTE_ADDR="10.0.0.7",
+        )
+        response = client.post(
+            reverse("reset-password"),
+            {"token": "same-secret-token", "new_password": "ValidPass1!"},
+            format="json",
+            REMOTE_ADDR="10.0.0.8",
+        )
 
     assert response.status_code == 429
     assert response.data["code"] == "password_reset_rate_limited"
@@ -138,8 +197,18 @@ def test_raw_email_and_token_are_not_used_in_cache_keys_or_logs(client, caplog):
     caplog.set_level(logging.INFO)
     try:
         with recovery_rates():
-            client.post(reverse("forgot-password"), {"email": "raw@example.com"}, format="json", REMOTE_ADDR="10.0.0.9")
-            client.post(reverse("reset-password"), {"token": "raw-reset-token", "new_password": "ValidPass1!"}, format="json", REMOTE_ADDR="10.0.0.10")
+            client.post(
+                reverse("forgot-password"),
+                {"email": "raw@example.com"},
+                format="json",
+                REMOTE_ADDR="10.0.0.9",
+            )
+            client.post(
+                reverse("reset-password"),
+                {"token": "raw-reset-token", "new_password": "ValidPass1!"},
+                format="json",
+                REMOTE_ADDR="10.0.0.10",
+            )
     finally:
         PasswordRecoveryThrottle.cache = original_cache
 
@@ -173,7 +242,10 @@ def test_rate_limiter_unavailable_fails_closed_and_logs(client, caplog):
 
 def test_scoped_rates_are_configurable_from_settings():
     with recovery_rates(forgot_password_email="7/hour", reset_password_token="9/hour"):
-        assert settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["forgot_password_email"] == "7/hour"
+        assert (
+            settings.REST_FRAMEWORK["DEFAULT_THROTTLE_RATES"]["forgot_password_email"]
+            == "7/hour"
+        )
         assert ForgotPasswordEmailThrottle().rate == "7/hour"
         assert ResetPasswordTokenThrottle().rate == "9/hour"
 

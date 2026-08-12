@@ -1,8 +1,22 @@
-from sqlalchemy import Boolean, Column, String, Float, Integer, DateTime, Text, ForeignKey, Index, Computed, Numeric
-from sqlalchemy.dialects.postgresql import UUID, TSVECTOR
-from ..database import Base
-from sqlalchemy.sql import func
 import uuid
+
+from sqlalchemy import (
+    Boolean,
+    Column,
+    Computed,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    String,
+    Text,
+)
+from sqlalchemy.dialects.postgresql import TSVECTOR, UUID
+from sqlalchemy.sql import func
+
+from ..database import Base
 
 
 class VendorListingModel(Base):
@@ -49,10 +63,16 @@ class VendorListingModel(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), onupdate=func.now())
 
+
 class ReviewModel(Base):
     __tablename__ = "marketplace_review"
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    vendor_id = Column(UUID(as_uuid=True), ForeignKey("marketplace_vendorlisting.vendor_id"), nullable=False, index=True)
+    vendor_id = Column(
+        UUID(as_uuid=True),
+        ForeignKey("marketplace_vendorlisting.vendor_id"),
+        nullable=False,
+        index=True,
+    )
     author_user_id = Column(UUID(as_uuid=True), nullable=False)
     rating = Column(Integer, nullable=False)
     comment = Column(Text)

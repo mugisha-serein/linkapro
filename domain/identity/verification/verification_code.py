@@ -1,13 +1,13 @@
 """Verification code value object."""
+
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 import hashlib
 import hmac
 import secrets
+from dataclasses import dataclass, field
 
 from .verification_errors import InvalidVerificationCode
-
 
 # Version prefix for keyed digests. Digests without this prefix predate the
 # keyed-HMAC hardening and were plain SHA-256.
@@ -25,14 +25,18 @@ class VerificationCode:
         if not normalized:
             raise InvalidVerificationCode("Verification code is required")
         if normalized != self.value:
-            raise InvalidVerificationCode("Verification code cannot have leading or trailing whitespace")
+            raise InvalidVerificationCode(
+                "Verification code cannot have leading or trailing whitespace"
+            )
         if any(ord(character) < 32 for character in normalized):
-            raise InvalidVerificationCode("Verification code cannot contain control characters")
+            raise InvalidVerificationCode(
+                "Verification code cannot contain control characters"
+            )
         if len(normalized) > 4096:
             raise InvalidVerificationCode("Verification code is too long")
 
     @classmethod
-    def generate_numeric(cls, digits: int = 6) -> "VerificationCode":
+    def generate_numeric(cls, digits: int = 6) -> VerificationCode:
         if digits <= 0:
             raise InvalidVerificationCode("Verification code length must be positive")
         upper_bound = 10**digits
@@ -47,7 +51,9 @@ class VerificationCode:
         defaulted, so no code path can silently fall back to plain SHA-256.
         """
         if not key:
-            raise InvalidVerificationCode("Verification code digest requires an HMAC key")
+            raise InvalidVerificationCode(
+                "Verification code digest requires an HMAC key"
+            )
         digest = hmac.new(key, self.value.encode("utf-8"), hashlib.sha256).hexdigest()
         return f"{_DIGEST_VERSION_PREFIX}{digest}"
 

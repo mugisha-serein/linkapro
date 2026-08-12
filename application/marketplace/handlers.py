@@ -1,13 +1,13 @@
 import uuid
-from typing import Optional, Tuple, List
 
-from domain.marketplace.entities import VendorListing, Review
-from domain.marketplace.interfaces import IVendorListingRepository, IReviewRepository
-from domain.marketplace.events import VendorListingUpdated, ReviewPosted
+from domain.marketplace.entities import Review, VendorListing
+from domain.marketplace.events import ReviewPosted, VendorListingUpdated
+from domain.marketplace.interfaces import IReviewRepository, IVendorListingRepository
 from domain.shared.utils import utc_now
-from .commands import UpdateVendorListingCommand, PostReviewCommand
-from .queries import SearchVendorsQuery, GetVendorListingQuery, GetVendorReviewsQuery
-from .dtos import VendorListingDTO, ReviewDTO, SearchResultDTO
+
+from .commands import PostReviewCommand, UpdateVendorListingCommand
+from .dtos import ReviewDTO, SearchResultDTO, VendorListingDTO
+from .queries import GetVendorListingQuery, GetVendorReviewsQuery, SearchVendorsQuery
 
 
 class MarketplaceCommandHandlers:
@@ -21,7 +21,9 @@ class MarketplaceCommandHandlers:
         self.review_repo = review_repo
         self.event_dispatcher = event_dispatcher
 
-    async def update_vendor_listing(self, cmd: UpdateVendorListingCommand) -> VendorListingDTO:
+    async def update_vendor_listing(
+        self, cmd: UpdateVendorListingCommand
+    ) -> VendorListingDTO:
         listing = await self.listing_repo.get_by_vendor_id(cmd.vendor_id)
         if not listing:
             # Create new listing projection
@@ -48,7 +50,9 @@ class MarketplaceCommandHandlers:
             listing.updated_at = utc_now()
 
         saved = await self.listing_repo.save(listing)
-        self.event_dispatcher.dispatch(VendorListingUpdated(vendor_id=saved.vendor_id, occurred_at=utc_now()))
+        self.event_dispatcher.dispatch(
+            VendorListingUpdated(vendor_id=saved.vendor_id, occurred_at=utc_now())
+        )
         return self._to_listing_dto(saved)
 
     async def post_review(self, cmd: PostReviewCommand) -> ReviewDTO:
@@ -63,9 +67,14 @@ class MarketplaceCommandHandlers:
             comment=cmd.comment,
         )
         saved = await self.review_repo.save(review)
-        self.event_dispatcher.dispatch(ReviewPosted(
-            review_id=saved.id, vendor_id=saved.vendor_id, rating=saved.rating, occurred_at=utc_now()
-        ))
+        self.event_dispatcher.dispatch(
+            ReviewPosted(
+                review_id=saved.id,
+                vendor_id=saved.vendor_id,
+                rating=saved.rating,
+                occurred_at=utc_now(),
+            )
+        )
         return self._to_review_dto(saved)
 
     @staticmethod
@@ -99,24 +108,32 @@ class MarketplaceCommandHandlers:
 
 
 class MarketplaceQueryHandlers:
-    def __init__(self, listing_repo: IVendorListingRepository, review_repo: IReviewRepository):
+    def __init__(
+        self, listing_repo: IVendorListingRepository, review_repo: IReviewRepository
+    ):
         self.listing_repo = listing_repo
         self.review_repo = review_repo
 
     async def search_vendors(self, query: SearchVendorsQuery) -> SearchResultDTO:
         raise RuntimeError("Legacy marketplace search handler is disabled.")
 
-    async def get_vendor_listing(self, query: GetVendorListingQuery) -> Optional[VendorListingDTO]:
+    async def get_vendor_listing(
+        self, query: GetVendorListingQuery
+    ) -> VendorListingDTO | None:
         vendor_id = uuid.UUID(query.vendor_id)
         listing = await self.listing_repo.get_by_vendor_id(vendor_id)
         if not listing:
             return None
         return MarketplaceCommandHandlers._to_listing_dto(listing)
 
-    async def get_vendor_reviews(self, query: GetVendorReviewsQuery) -> Tuple[List[ReviewDTO], int]:
+    async def get_vendor_reviews(
+        self, query: GetVendorReviewsQuery
+    ) -> tuple[list[ReviewDTO], int]:
         vendor_id = uuid.UUID(query.vendor_id)
         offset = (query.page - 1) * query.page_size
-        reviews = await self.review_repo.list_by_vendor(vendor_id, limit=query.page_size, offset=offset)
+        reviews = await self.review_repo.list_by_vendor(
+            vendor_id, limit=query.page_size, offset=offset
+        )
         dtos = [MarketplaceCommandHandlers._to_review_dto(r) for r in reviews]
         # For simplicity, total count not implemented in repo; would need separate count query
         total = len(dtos)

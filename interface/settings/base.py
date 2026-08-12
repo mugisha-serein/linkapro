@@ -27,16 +27,20 @@ defaults, so behavior is unchanged unless the environment is configured.
 """
 
 import os
-from pathlib import Path
 from datetime import timedelta
+from pathlib import Path
 from urllib.parse import urlparse
 
+import dj_database_url
+import structlog
 from celery.schedules import crontab
 from django.core.exceptions import ImproperlyConfigured
-import structlog
-import dj_database_url
 
-from interface.common.redis_config import get_redis_url, redis_ssl_options, redis_uses_tls
+from interface.common.redis_config import (
+    get_redis_url,
+    redis_ssl_options,
+    redis_uses_tls,
+)
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent.parent
 
@@ -100,11 +104,9 @@ INSTALLED_APPS = [
     "django.contrib.messages",
     "django.contrib.staticfiles",
     "corsheaders",
-
     # Rest Framework
     "rest_framework",
     "rest_framework_simplejwt",
-
     # Apps
     "interface.identity",
     "interface.events",
@@ -216,7 +218,9 @@ DATABASES = {"default": dj_database_url.parse(_django_database_url())}
 # Optional mutual-TLS for managed PostgreSQL (e.g. CockroachDB cloud).
 # Defaults mirror the original hardcoded deployment paths.
 if _env_bool("DATABASE_SSL", False):
-    DATABASES["default"]["OPTIONS"]["sslmode"] = os.environ.get("DATABASE_SSL_MODE", "verify-full")
+    DATABASES["default"]["OPTIONS"]["sslmode"] = os.environ.get(
+        "DATABASE_SSL_MODE", "verify-full"
+    )
     DATABASES["default"]["OPTIONS"]["sslcert"] = os.environ.get(
         "DATABASE_SSL_CERT", "/etc/ssl/certs/client-cert.pem"
     )
@@ -234,7 +238,9 @@ if _env_bool("DATABASE_SSL", False):
 AUTH_USER_MODEL = "identity.User"
 
 AUTH_PASSWORD_VALIDATORS = [
-    {"NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
     {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
     {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
     {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
@@ -254,10 +260,18 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ---------------------------------------------------------------------------
 # Document verification & media integrations
 # ---------------------------------------------------------------------------
-VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE = int(os.environ.get("VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE", 4 * 1024 * 1024))
-VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH = int(os.environ.get("VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH", 800))
-VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT = int(os.environ.get("VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT", 600))
-VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB = int(os.environ.get("VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB", 5))
+VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE = int(
+    os.environ.get("VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE", "4194304")
+)
+VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH = int(
+    os.environ.get("VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH", "800")
+)
+VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT = int(
+    os.environ.get("VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT", "600")
+)
+VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB = int(
+    os.environ.get("VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB", "5")
+)
 
 # Optional ODCR/OCR document verification preflight
 ODCR_ENABLED = _env_bool("ODCR_ENABLED", False)
@@ -269,7 +283,9 @@ ODCR_TIMEOUT_SECONDS = _positive_int_env("ODCR_TIMEOUT_SECONDS", "10")
 MEDIA_ANALYZER_ENABLED = _env_bool("MEDIA_ANALYZER_ENABLED", False)
 MEDIA_ANALYZER_API_URL = os.environ.get("MEDIA_ANALYZER_API_URL", "")
 MEDIA_ANALYZER_API_KEY = os.environ.get("MEDIA_ANALYZER_API_KEY", "")
-MEDIA_ANALYZER_TIMEOUT_SECONDS = _positive_int_env("MEDIA_ANALYZER_TIMEOUT_SECONDS", "10")
+MEDIA_ANALYZER_TIMEOUT_SECONDS = _positive_int_env(
+    "MEDIA_ANALYZER_TIMEOUT_SECONDS", "10"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -279,9 +295,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "payments.infrastructure.authentication.HardenedJWTAuthentication",
     ),
-    "DEFAULT_PERMISSION_CLASSES": (
-        "rest_framework.permissions.IsAuthenticated",
-    ),
+    "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "EXCEPTION_HANDLER": "interface.common.exception_handler.api_exception_handler",
     "DEFAULT_THROTTLE_RATES": {
         "forgot_password_ip": os.environ.get("FORGOT_PASSWORD_IP_RATE", "5/min"),
@@ -291,12 +305,16 @@ REST_FRAMEWORK = {
         "login_ip": os.environ.get("LOGIN_IP_RATE", "10/min"),
         "login_email": os.environ.get("LOGIN_EMAIL_RATE", "5/min"),
         "register_ip": os.environ.get("REGISTER_IP_RATE", "5/hour"),
-        "register_email_domain": os.environ.get("REGISTER_EMAIL_DOMAIN_RATE", "20/hour"),
+        "register_email_domain": os.environ.get(
+            "REGISTER_EMAIL_DOMAIN_RATE", "20/hour"
+        ),
         "two_factor_ip": os.environ.get("TWO_FACTOR_IP_RATE", "10/min"),
         "two_factor_temp_token": os.environ.get("TWO_FACTOR_TEMP_TOKEN_RATE", "5/min"),
         "two_factor_enrollment": os.environ.get("TWO_FACTOR_ENROLLMENT_RATE", "5/min"),
         "email_verification_ip": os.environ.get("EMAIL_VERIFICATION_IP_RATE", "5/min"),
-        "email_verification_email": os.environ.get("EMAIL_VERIFICATION_EMAIL_RATE", "3/hour"),
+        "email_verification_email": os.environ.get(
+            "EMAIL_VERIFICATION_EMAIL_RATE", "3/hour"
+        ),
         "google_oauth_ip": os.environ.get("GOOGLE_OAUTH_IP_RATE", "20/min"),
         "public_vendor_inquiry": os.environ.get("PUBLIC_VENDOR_INQUIRY_RATE", "5/hour"),
     },
@@ -309,24 +327,40 @@ REST_FRAMEWORK = {
 RATE_LIMIT_HASH_KEY = os.environ.get("RATE_LIMIT_HASH_KEY", "")
 MFA_REPLAY_HMAC_KEY = os.environ.get("MFA_REPLAY_HMAC_KEY", "").strip()
 
-LOGIN_FAILURE_LOCKOUT_THRESHOLD = _positive_int_env("LOGIN_FAILURE_LOCKOUT_THRESHOLD", "8")
-LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS = _positive_int_env("LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", "900")
-LOGIN_FAILURE_LOCKOUT_SECONDS = _positive_int_env("LOGIN_FAILURE_LOCKOUT_SECONDS", "900")
+LOGIN_FAILURE_LOCKOUT_THRESHOLD = _positive_int_env(
+    "LOGIN_FAILURE_LOCKOUT_THRESHOLD", "8"
+)
+LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS = _positive_int_env(
+    "LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", "900"
+)
+LOGIN_FAILURE_LOCKOUT_SECONDS = _positive_int_env(
+    "LOGIN_FAILURE_LOCKOUT_SECONDS", "900"
+)
 MFA_FAILURE_LOCKOUT_THRESHOLD = _positive_int_env("MFA_FAILURE_LOCKOUT_THRESHOLD", "5")
 MFA_FAILURE_LOCKOUT_SECONDS = _positive_int_env("MFA_FAILURE_LOCKOUT_SECONDS", "900")
-PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR = _env_bool("PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR", False)
+PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR = _env_bool(
+    "PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR", False
+)
 
 # HttpOnly challenge cookies (seconds). These must match the temp-token /
 # pending-link grant expiry so the client and server agree on the deadline.
-MFA_TEMP_TOKEN_COOKIE_MAX_AGE = _positive_int_env("MFA_TEMP_TOKEN_COOKIE_MAX_AGE", "180")
-PENDING_OAUTH_LINK_COOKIE_MAX_AGE = _positive_int_env("PENDING_OAUTH_LINK_COOKIE_MAX_AGE", "600")
+MFA_TEMP_TOKEN_COOKIE_MAX_AGE = _positive_int_env(
+    "MFA_TEMP_TOKEN_COOKIE_MAX_AGE", "180"
+)
+PENDING_OAUTH_LINK_COOKIE_MAX_AGE = _positive_int_env(
+    "PENDING_OAUTH_LINK_COOKIE_MAX_AGE", "600"
+)
 
 
 # ---------------------------------------------------------------------------
 # JSON web tokens & session security
 # ---------------------------------------------------------------------------
-JWT_ACCESS_TOKEN_LIFETIME_MINUTES = _positive_int_env("JWT_ACCESS_TOKEN_LIFETIME_MINUTES", "15")
-JWT_REFRESH_TOKEN_LIFETIME_DAYS = _positive_int_env("JWT_REFRESH_TOKEN_LIFETIME_DAYS", "7")
+JWT_ACCESS_TOKEN_LIFETIME_MINUTES = _positive_int_env(
+    "JWT_ACCESS_TOKEN_LIFETIME_MINUTES", "15"
+)
+JWT_REFRESH_TOKEN_LIFETIME_DAYS = _positive_int_env(
+    "JWT_REFRESH_TOKEN_LIFETIME_DAYS", "7"
+)
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=JWT_ACCESS_TOKEN_LIFETIME_MINUTES),
@@ -364,10 +398,16 @@ ACCEPT_LEGACY_PAYMENT_ENV_TOKENS = _env_bool("ACCEPT_LEGACY_PAYMENT_ENV_TOKENS",
 # ---------------------------------------------------------------------------
 # Password recovery & email verification
 # ---------------------------------------------------------------------------
-PASSWORD_RESET_TIMEOUT = timedelta(hours=_positive_int_env("PASSWORD_RESET_TIMEOUT_HOURS", "1"))
-EMAIL_VERIFICATION_TIMEOUT = timedelta(days=_positive_int_env("EMAIL_VERIFICATION_TIMEOUT_DAYS", "3"))
+PASSWORD_RESET_TIMEOUT = timedelta(
+    hours=_positive_int_env("PASSWORD_RESET_TIMEOUT_HOURS", "1")
+)
+EMAIL_VERIFICATION_TIMEOUT = timedelta(
+    days=_positive_int_env("EMAIL_VERIFICATION_TIMEOUT_DAYS", "3")
+)
 PASSWORD_RESET_HASH_KEY = os.environ.get("PASSWORD_RESET_HASH_KEY", "").strip()
-EMAIL_VERIFICATION_CODE_HASH_KEY = os.environ.get("EMAIL_VERIFICATION_CODE_HASH_KEY", "").strip()
+EMAIL_VERIFICATION_CODE_HASH_KEY = os.environ.get(
+    "EMAIL_VERIFICATION_CODE_HASH_KEY", ""
+).strip()
 
 
 # ---------------------------------------------------------------------------
@@ -418,8 +458,12 @@ CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES = _positive_int_env(
 # that the registration-time email may still be in flight, and
 # VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS bounds how often the reminder task
 # may email the same address again.
-VERIFICATION_EMAIL_GRACE_MINUTES = _positive_int_env("VERIFICATION_EMAIL_GRACE_MINUTES", "30")
-VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS = _positive_int_env("VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS", "24")
+VERIFICATION_EMAIL_GRACE_MINUTES = _positive_int_env(
+    "VERIFICATION_EMAIL_GRACE_MINUTES", "30"
+)
+VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS = _positive_int_env(
+    "VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS", "24"
+)
 
 CELERY_BEAT_SCHEDULE = {
     "expire-stale-payments": {
@@ -428,7 +472,9 @@ CELERY_BEAT_SCHEDULE = {
     },
     "retry-marketplace-projection-outbox": {
         "task": "tasks.marketplace_sync.retry_due_marketplace_projection_outbox_events_task",
-        "schedule": crontab(minute=f"*/{CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES}"),
+        "schedule": crontab(
+            minute=f"*/{CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES}"
+        ),
     },
     "reconcile-marketplace-projection": {
         "task": "tasks.marketplace_sync.reconcile_marketplace_projection_task",
@@ -436,7 +482,9 @@ CELERY_BEAT_SCHEDULE = {
     },
     "send-missed-verification-emails": {
         "task": "tasks.verification_tasks.send_missed_verification_emails_task",
-        "schedule": crontab(minute=f"*/{CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES}"),
+        "schedule": crontab(
+            minute=f"*/{CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES}"
+        ),
     },
 }
 
@@ -528,10 +576,14 @@ VAULT_ROLE_ID = os.environ.get("VAULT_ROLE_ID", "")
 VAULT_ROLE_ID_FILE = os.environ.get("VAULT_ROLE_ID_FILE", "")
 VAULT_SECRET_ID = os.environ.get("VAULT_SECRET_ID", "")
 VAULT_SECRET_ID_FILE = os.environ.get("VAULT_SECRET_ID_FILE", "")
-VAULT_TRANSIT_KEY_NAME = os.environ.get("VAULT_TRANSIT_KEY_NAME", "linkapro-payments-kek")
+VAULT_TRANSIT_KEY_NAME = os.environ.get(
+    "VAULT_TRANSIT_KEY_NAME", "linkapro-payments-kek"
+)
 VAULT_AUTH_TIMEOUT_SECONDS = _positive_int_env("VAULT_AUTH_TIMEOUT_SECONDS", "10")
 VAULT_REQUEST_TIMEOUT_SECONDS = _positive_int_env("VAULT_REQUEST_TIMEOUT_SECONDS", "15")
-VAULT_TOKEN_RENEWAL_MARGIN_SECONDS = _non_negative_int_env("VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60")
+VAULT_TOKEN_RENEWAL_MARGIN_SECONDS = _non_negative_int_env(
+    "VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60"
+)
 
 # Provider reference HMAC key
 PROVIDER_REFERENCE_HMAC_KEY = os.environ.get("PROVIDER_REFERENCE_HMAC_KEY")

@@ -7,10 +7,18 @@ from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
 from application.identity.credentials.setup_password_command import SetupPasswordCommand
-from domain.identity.credentials import InvalidEmailError, PasswordReuseNotAllowed, PlainPassword
-from domain.identity.recovery import InvalidPasswordResetToken, PasswordResetUserInactive
-from interface.common.api_responses import api_error, api_success
 from application.identity.recovery import NO_ACTIVE_ACCOUNT_REASON
+from domain.identity.credentials import (
+    InvalidEmailError,
+    PasswordReuseNotAllowed,
+    PlainPassword,
+)
+from domain.identity.recovery import (
+    InvalidPasswordResetToken,
+    PasswordResetUserInactive,
+)
+from infrastructure.identity.jwt_token_service import password_reset_value_hash
+from interface.common.api_responses import api_error, api_success
 from interface.identity.password_reset_email import GENERIC_FORGOT_PASSWORD_DETAIL
 from interface.identity.services import (
     get_request_password_reset_use_case,
@@ -36,7 +44,6 @@ from interface.identity.token_throttles import (
     PasswordChangeRateLimited,
     PasswordChangeUserThrottle,
 )
-from infrastructure.identity.jwt_token_service import password_reset_value_hash
 
 from .auth import _serialize_user_profile
 
@@ -96,7 +103,9 @@ class SetupPasswordView(APIView):
             return api_error(
                 code="password_setup_validation_failed",
                 message="Please fix the highlighted fields.",
-                field_errors={"password": ["Choose a password you have not used recently."]},
+                field_errors={
+                    "password": ["Choose a password you have not used recently."]
+                },
                 status=status.HTTP_400_BAD_REQUEST,
                 request=request,
             )
@@ -106,7 +115,9 @@ class SetupPasswordView(APIView):
             data={
                 "user": _serialize_user_profile(user_dto),
                 "role": user_dto.role,
-                "next_path": "/dashboard" if user_dto.role == "planner" else f"/{user_dto.role}/dashboard",
+                "next_path": "/dashboard"
+                if user_dto.role == "planner"
+                else f"/{user_dto.role}/dashboard",
                 "requires_password_setup": False,
                 "vendor_profile": None,
             },
@@ -146,10 +157,12 @@ class ForgotPasswordView(APIView):
                 },
             )
         except Exception as exc:
-            logger.error(
+            logger.exception(
                 "forgot_password_email_dispatch_deferred",
-                extra={"email_domain": email.rsplit("@", 1)[-1], "error_type": exc.__class__.__name__},
-                exc_info=True,
+                extra={
+                    "email_domain": email.rsplit("@", 1)[-1],
+                    "error_type": exc.__class__.__name__,
+                },
             )
         else:
             if result.reason == NO_ACTIVE_ACCOUNT_REASON:
@@ -208,7 +221,9 @@ class ResetPasswordView(APIView):
                 {"new_password": ["Choose a password you have not used recently."]}
             )
 
-        logger.info("password_reset_token_consumed", extra={"user_id": str(result.user_id)})
+        logger.info(
+            "password_reset_token_consumed", extra={"user_id": str(result.user_id)}
+        )
         response = api_success(
             code="password_reset_completed",
             message="Password updated successfully.",

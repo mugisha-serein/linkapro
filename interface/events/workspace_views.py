@@ -39,7 +39,9 @@ def planner_event(event_id, user):
 
 
 def stage_for_event(event, stage_id):
-    return EventStage.objects.filter(id=stage_id, event_id=event.id, event__planner_id=event.planner_id).first()
+    return EventStage.objects.filter(
+        id=stage_id, event_id=event.id, event__planner_id=event.planner_id
+    ).first()
 
 
 def paginated_response(request, queryset, serializer_class):
@@ -50,7 +52,16 @@ def paginated_response(request, queryset, serializer_class):
         page, page_size = 1, 50
     count = queryset.count()
     start = (page - 1) * page_size
-    return Response({"count": count, "page": page, "page_size": page_size, "results": serializer_class(queryset[start : start + page_size], many=True).data})
+    return Response(
+        {
+            "count": count,
+            "page": page,
+            "page_size": page_size,
+            "results": serializer_class(
+                queryset[start : start + page_size], many=True
+            ).data,
+        }
+    )
 
 
 class PlannerWorkspaceView(APIView):
@@ -68,7 +79,10 @@ class EventWorkspaceView(PlannerWorkspaceView):
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-        if event.event_type == Event.EventType.WEDDING and event.country.lower() == "rwanda":
+        if (
+            event.event_type == Event.EventType.WEDDING
+            and event.country.lower() == "rwanda"
+        ):
             try:
                 generate_event_workspace(event)
             except ImproperlyConfigured as exc:
@@ -82,13 +96,16 @@ class EventWorkspaceView(PlannerWorkspaceView):
 
         stages = event.workspace_stages.annotate(
             tasks_count=Count("tasks"),
-            completed_tasks_count=Count("tasks", filter=Q(tasks__status=EventTask.Status.COMPLETED)),
+            completed_tasks_count=Count(
+                "tasks", filter=Q(tasks__status=EventTask.Status.COMPLETED)
+            ),
         ).order_by("order", "id")
         budget = event.workspace_budget_items.aggregate(
             estimated=Sum("estimated_cost"), actual=Sum("actual_cost")
         )
         task_counts = event.workspace_tasks.aggregate(
-            total=Count("id"), completed=Count("id", filter=Q(status=EventTask.Status.COMPLETED))
+            total=Count("id"),
+            completed=Count("id", filter=Q(status=EventTask.Status.COMPLETED)),
         )
         total_tasks = task_counts["total"] or 0
         return Response(
@@ -103,19 +120,36 @@ class EventWorkspaceView(PlannerWorkspaceView):
                     "expected_guests": event.expected_guests,
                     "total_budget": str(event.total_budget),
                 },
-                "progress_percent": round(((task_counts["completed"] or 0) / total_tasks) * 100, 1) if total_tasks else 0,
-                "task_summary": {"total": total_tasks, "completed": task_counts["completed"] or 0},
+                "progress_percent": round(
+                    ((task_counts["completed"] or 0) / total_tasks) * 100, 1
+                )
+                if total_tasks
+                else 0,
+                "task_summary": {
+                    "total": total_tasks,
+                    "completed": task_counts["completed"] or 0,
+                },
                 "budget_summary": {
-                    "estimated": str(budget["estimated"] or Decimal("0")),
-                    "actual": str(budget["actual"] or Decimal("0")),
+                    "estimated": str(budget["estimated"] or Decimal(0)),
+                    "actual": str(budget["actual"] or Decimal(0)),
                 },
                 "vendor_summary": {
                     "total": event.workspace_vendor_requirements.count(),
-                    "booked": event.workspace_vendor_requirements.filter(status=EventVendorRequirement.Status.BOOKED).count(),
+                    "booked": event.workspace_vendor_requirements.filter(
+                        status=EventVendorRequirement.Status.BOOKED
+                    ).count(),
                 },
                 "stages": EventStageSerializer(stages, many=True).data,
-                "upcoming_tasks": EventTaskSerializer(event.workspace_tasks.exclude(status=EventTask.Status.COMPLETED).select_related("stage")[:8], many=True).data,
-                "recent_activity": [serialize_activity(item) for item in event.workspace_activity.select_related("actor")[:10]],
+                "upcoming_tasks": EventTaskSerializer(
+                    event.workspace_tasks.exclude(
+                        status=EventTask.Status.COMPLETED
+                    ).select_related("stage")[:8],
+                    many=True,
+                ).data,
+                "recent_activity": [
+                    serialize_activity(item)
+                    for item in event.workspace_activity.select_related("actor")[:10]
+                ],
             }
         )
 
@@ -129,7 +163,9 @@ class EventStageDetailView(PlannerWorkspaceView):
         serializer = EventStageSerializer(stage, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        log_workspace_activity(event, request.user, "stage_updated", stage, {"status": stage.status})
+        log_workspace_activity(
+            event, request.user, "stage_updated", stage, {"status": stage.status}
+        )
         return Response(serializer.data)
 
 
@@ -139,7 +175,9 @@ class WorkspaceCollectionView(PlannerWorkspaceView):
     related_name = None
 
     def queryset(self, event):
-        return self.model.objects.filter(event_id=event.id, event__planner_id=event.planner_id).select_related("stage")
+        return self.model.objects.filter(
+            event_id=event.id, event__planner_id=event.planner_id
+        ).select_related("stage")
 
     def get(self, request, event_id):
         event = self.get_event(request, event_id)
@@ -150,7 +188,9 @@ class WorkspaceCollectionView(PlannerWorkspaceView):
         status_value = request.query_params.get("status")
         if stage_id:
             queryset = queryset.filter(stage_id=stage_id)
-        if status_value and any(field.name == "status" for field in self.model._meta.fields):
+        if status_value and any(
+            field.name == "status" for field in self.model._meta.fields
+        ):
             queryset = queryset.filter(status=status_value)
         return paginated_response(request, queryset, self.serializer_class)
 
@@ -158,14 +198,22 @@ class WorkspaceCollectionView(PlannerWorkspaceView):
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-        stage = stage_for_event(event, request.data.get("stage")) if request.data.get("stage") else None
+        stage = (
+            stage_for_event(event, request.data.get("stage"))
+            if request.data.get("stage")
+            else None
+        )
         if request.data.get("stage") and not stage:
             return Response({"stage": ["Stage not found for this event."]}, status=400)
         serializer = self.serializer_class(data=request.data)
         serializer.is_valid(raise_exception=True)
         instance = serializer.save(event=event)
-        log_workspace_activity(event, request.user, f"{self.model._meta.model_name}_created", instance)
-        return Response(self.serializer_class(instance).data, status=status.HTTP_201_CREATED)
+        log_workspace_activity(
+            event, request.user, f"{self.model._meta.model_name}_created", instance
+        )
+        return Response(
+            self.serializer_class(instance).data, status=status.HTTP_201_CREATED
+        )
 
 
 class WorkspaceDetailView(PlannerWorkspaceView):
@@ -173,24 +221,39 @@ class WorkspaceDetailView(PlannerWorkspaceView):
     serializer_class = None
 
     def get_object(self, event, object_id):
-        return self.model.objects.filter(id=object_id, event_id=event.id, event__planner_id=event.planner_id).select_related("stage").first()
+        return (
+            self.model.objects.filter(
+                id=object_id, event_id=event.id, event__planner_id=event.planner_id
+            )
+            .select_related("stage")
+            .first()
+        )
 
     def patch(self, request, event_id, object_id):
         event = self.get_event(request, event_id)
         instance = self.get_object(event, object_id) if event else None
         if not instance:
             return self.not_found()
-        if "stage" in request.data and not stage_for_event(event, request.data["stage"]):
+        if "stage" in request.data and not stage_for_event(
+            event, request.data["stage"]
+        ):
             return Response({"stage": ["Stage not found for this event."]}, status=400)
-        if self.model is EventVendorRequirement and request.data.get("assigned_vendor"):
-            if not VendorProfile.objects.filter(
+        if (
+            self.model is EventVendorRequirement
+            and request.data.get("assigned_vendor")
+            and not VendorProfile.objects.filter(
                 id=request.data["assigned_vendor"], status=VendorProfile.Status.APPROVED
-            ).exists():
-                return Response({"assigned_vendor": ["Choose an approved vendor."]}, status=400)
+            ).exists()
+        ):
+            return Response(
+                {"assigned_vendor": ["Choose an approved vendor."]}, status=400
+            )
         serializer = self.serializer_class(instance, data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         serializer.save()
-        log_workspace_activity(event, request.user, f"{self.model._meta.model_name}_updated", instance)
+        log_workspace_activity(
+            event, request.user, f"{self.model._meta.model_name}_updated", instance
+        )
         return Response(serializer.data)
 
     def delete(self, request, event_id, object_id):
@@ -201,7 +264,13 @@ class WorkspaceDetailView(PlannerWorkspaceView):
         model_name = self.model._meta.model_name
         entity_id = instance.id
         instance.delete()
-        EventActivityLog.objects.create(event=event, actor=request.user, action=f"{model_name}_deleted", entity_type=model_name, entity_id=entity_id)
+        EventActivityLog.objects.create(
+            event=event,
+            actor=request.user,
+            action=f"{model_name}_deleted",
+            entity_type=model_name,
+            entity_id=entity_id,
+        )
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -243,7 +312,9 @@ class EventQuestionAnswerListView(PlannerWorkspaceView):
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-        queryset = EventQuestionAnswer.objects.filter(event_id=event.id, event__planner_id=request.user.id).select_related("stage")
+        queryset = EventQuestionAnswer.objects.filter(
+            event_id=event.id, event__planner_id=request.user.id
+        ).select_related("stage")
         if request.query_params.get("stage_id"):
             queryset = queryset.filter(stage_id=request.query_params["stage_id"])
         return paginated_response(request, queryset, EventQuestionAnswerSerializer)
@@ -279,8 +350,15 @@ class EventActivityView(PlannerWorkspaceView):
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-        items = EventActivityLog.objects.filter(event_id=event.id, event__planner_id=request.user.id).select_related("actor")
-        return Response({"count": items.count(), "results": [serialize_activity(item) for item in items[:100]]})
+        items = EventActivityLog.objects.filter(
+            event_id=event.id, event__planner_id=request.user.id
+        ).select_related("actor")
+        return Response(
+            {
+                "count": items.count(),
+                "results": [serialize_activity(item) for item in items[:100]],
+            }
+        )
 
 
 class EventVendorRecommendationView(PlannerWorkspaceView):
@@ -291,11 +369,15 @@ class EventVendorRecommendationView(PlannerWorkspaceView):
         requirement = None
         if request.query_params.get("requirement_id"):
             requirement = EventVendorRequirement.objects.filter(
-                id=request.query_params["requirement_id"], event_id=event.id, event__planner_id=request.user.id
+                id=request.query_params["requirement_id"],
+                event_id=event.id,
+                event__planner_id=request.user.id,
             ).first()
             if not requirement:
                 return self.not_found()
-        category = request.query_params.get("category") or (requirement.category if requirement else None)
+        category = request.query_params.get("category") or (
+            requirement.category if requirement else None
+        )
         vendors = VendorProfile.objects.filter(status=VendorProfile.Status.APPROVED)
         if category:
             vendors = vendors.filter(category=category)
@@ -310,7 +392,12 @@ class EventVendorRecommendationView(PlannerWorkspaceView):
                 packages__price__lte=requirement.maximum_budget,
             )
         vendors = vendors.distinct().order_by("business_name")[:30]
-        return Response({"count": len(vendors), "results": [serialize_vendor(vendor) for vendor in vendors]})
+        return Response(
+            {
+                "count": len(vendors),
+                "results": [serialize_vendor(vendor) for vendor in vendors],
+            }
+        )
 
 
 def serialize_activity(item):
@@ -320,17 +407,25 @@ def serialize_activity(item):
         "entity_type": item.entity_type,
         "entity_id": str(item.entity_id) if item.entity_id else None,
         "details": item.details,
-        "actor_name": " ".join(filter(None, (item.actor.first_name, item.actor.last_name))).strip() if item.actor else None,
+        "actor_name": " ".join(
+            filter(None, (item.actor.first_name, item.actor.last_name))
+        ).strip()
+        if item.actor
+        else None,
         "created_at": item.created_at.isoformat(),
     }
 
 
 def serialize_vendor(vendor):
-    package = vendor.packages.filter(
-        is_deleted=False,
-        is_active=True,
-        approval_status=ServicePackage.ApprovalStatus.APPROVED,
-    ).order_by("price").first()
+    package = (
+        vendor.packages.filter(
+            is_deleted=False,
+            is_active=True,
+            approval_status=ServicePackage.ApprovalStatus.APPROVED,
+        )
+        .order_by("price")
+        .first()
+    )
     return {
         "id": str(vendor.id),
         "business_name": vendor.business_name,

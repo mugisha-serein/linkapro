@@ -12,7 +12,9 @@ pytestmark = pytest.mark.django_db
 
 
 def create_approved_vendor():
-    user = User.objects.create_user(email=f"vendor-{uuid.uuid4()}@example.com", password="pass", role="vendor")
+    user = User.objects.create_user(
+        email=f"vendor-{uuid.uuid4()}@example.com", password="pass", role="vendor"
+    )
     return VendorProfile.objects.create(
         user=user,
         business_name="Projection Pricing Vendor",
@@ -78,7 +80,9 @@ def test_projection_pricing_uses_only_approved_active_packages(monkeypatch):
     assert event.payload["currency"] == "RWF"
 
 
-def test_projection_pricing_is_empty_when_vendor_has_no_approved_active_packages(monkeypatch):
+def test_projection_pricing_is_empty_when_vendor_has_no_approved_active_packages(
+    monkeypatch,
+):
     monkeypatch.setattr(
         "tasks.marketplace_sync.deliver_marketplace_projection_outbox_event_task.delay",
         lambda event_id: None,
@@ -114,7 +118,9 @@ def test_projection_payload_includes_safe_cover_image_url(monkeypatch):
     event = enqueue_vendor_projection(vendor, reason="cover_projection")
 
     assert event.event_type == MarketplaceProjectionOutbox.EventType.UPSERT_VENDOR
-    assert event.payload["cover_image_url"] == "https://cdn.example.com/vendor-cover.jpg"
+    assert (
+        event.payload["cover_image_url"] == "https://cdn.example.com/vendor-cover.jpg"
+    )
 
 
 def test_projection_payload_omits_private_cover_image_url(monkeypatch):
