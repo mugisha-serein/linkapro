@@ -1,17 +1,23 @@
 import uuid
-import pytest
 from unittest.mock import Mock
 
+import pytest
+
 from application.governance.commands import (
-    ApproveVendorCommand, RejectVendorCommand, SuspendVendorCommand,
-    BanUserCommand, SuspendUserCommand, ReinstateUserCommand,
-    FlagContentCommand, ResolveFlagCommand, GenerateMetricsCommand
+    ApproveVendorCommand,
+    BanUserCommand,
+    FlagContentCommand,
+    GenerateMetricsCommand,
+    RejectVendorCommand,
+    ResolveFlagCommand,
 )
-from application.governance.handlers import GovernanceCommandHandlers, GovernanceQueryHandlers
-from domain.governance.entities import ContentFlag, FlagStatus, ContentType
-from domain.vendors.profile.entity import VendorProfile, VendorStatus, ServiceCategory
+from application.governance.handlers import (
+    GovernanceCommandHandlers,
+)
+from domain.governance.entities import ContentFlag, ContentType
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email
+from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
 
 
 @pytest.fixture
@@ -76,7 +82,9 @@ class TestGovernanceCommandHandlers:
         mock_repos["vendor_repo"].get_by_id.return_value = vendor
         mock_repos["vendor_repo"].save.side_effect = lambda v: v
 
-        cmd = RejectVendorCommand(admin_id=uuid.uuid4(), vendor_id=vendor.id, reason="Incomplete")
+        cmd = RejectVendorCommand(
+            admin_id=uuid.uuid4(), vendor_id=vendor.id, reason="Incomplete"
+        )
         handlers.reject_vendor(cmd)
 
         assert vendor.status == VendorStatus.REJECTED
@@ -109,7 +117,7 @@ class TestGovernanceCommandHandlers:
             reported_by=uuid.uuid4(),
             content_type="vendor_profile",
             content_id=uuid.uuid4(),
-            reason="Misleading info"
+            reason="Misleading info",
         )
         result = handlers.flag_content(cmd)
 
@@ -128,7 +136,9 @@ class TestGovernanceCommandHandlers:
         mock_repos["flag_repo"].get_by_id.return_value = flag
         mock_repos["flag_repo"].save.side_effect = lambda f: f
 
-        cmd = ResolveFlagCommand(admin_id=uuid.uuid4(), flag_id=flag.id, notes="Removed", dismiss=False)
+        cmd = ResolveFlagCommand(
+            admin_id=uuid.uuid4(), flag_id=flag.id, notes="Removed", dismiss=False
+        )
         result = handlers.resolve_flag(cmd)
 
         assert result.status == "reviewed"

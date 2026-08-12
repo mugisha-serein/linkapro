@@ -1,14 +1,18 @@
 from __future__ import annotations
 
-from typing import Callable, Protocol, Sequence
 import uuid
+from collections.abc import Callable, Sequence
+from typing import Protocol
 
 from domain.vendors.portfolio.entity import PortfolioImage
+
 
 class PortfolioReorderUnitOfWork(Protocol):
     """Loads and atomically persists the complete active portfolio set for one vendor."""
 
-    def load_active_vendor_images(self, vendor_id: uuid.UUID) -> Sequence[PortfolioImage]: ...
+    def load_active_vendor_images(
+        self, vendor_id: uuid.UUID
+    ) -> Sequence[PortfolioImage]: ...
 
     def persist_reorder(
         self,
@@ -17,6 +21,7 @@ class PortfolioReorderUnitOfWork(Protocol):
         *,
         expected_versions: dict[uuid.UUID, int],
     ) -> Sequence[PortfolioImage]: ...
+
 
 class PortfolioImageCreationPort(Protocol):
     """Atomically assigns the next vendor order and persists one portfolio image with pending events."""

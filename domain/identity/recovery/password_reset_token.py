@@ -1,10 +1,11 @@
 """Password reset token domain model."""
+
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
-import uuid
 
 
 class PasswordResetTokenStatus(str, Enum):
@@ -33,7 +34,9 @@ class PasswordResetToken:
             raise ValueError("Password reset token hash cannot be empty")
         if self.expires_at.tzinfo is None or self.expires_at.utcoffset() is None:
             raise ValueError("Password reset token expiry must be timezone-aware")
-        if self.used_at and (self.used_at.tzinfo is None or self.used_at.utcoffset() is None):
+        if self.used_at and (
+            self.used_at.tzinfo is None or self.used_at.utcoffset() is None
+        ):
             raise ValueError("Password reset token used time must be timezone-aware")
 
     def is_expired(self, *, now: datetime) -> bool:
@@ -46,7 +49,7 @@ class PasswordResetToken:
         now: datetime,
         used_ip_hash: str | None,
         used_user_agent_hash: str | None,
-    ) -> "PasswordResetToken":
+    ) -> PasswordResetToken:
         self._validate_now(now)
         return PasswordResetToken(
             id=self.id,
@@ -60,7 +63,7 @@ class PasswordResetToken:
             used_user_agent_hash=used_user_agent_hash,
         )
 
-    def mark_expired(self) -> "PasswordResetToken":
+    def mark_expired(self) -> PasswordResetToken:
         return PasswordResetToken(
             id=self.id,
             user_id=self.user_id,
@@ -73,7 +76,7 @@ class PasswordResetToken:
             used_user_agent_hash=self.used_user_agent_hash,
         )
 
-    def mark_revoked(self) -> "PasswordResetToken":
+    def mark_revoked(self) -> PasswordResetToken:
         return PasswordResetToken(
             id=self.id,
             user_id=self.user_id,

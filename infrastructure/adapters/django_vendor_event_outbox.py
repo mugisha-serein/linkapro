@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
 import json
 import uuid
+from dataclasses import asdict, is_dataclass
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
@@ -43,7 +43,9 @@ class DjangoVendorEventOutboxDispatcher:
         missing = [name for name in required if getattr(event, name, None) is None]
         if missing:
             raise VendorApplicationConfigurationError(
-                field_errors={"event": [f"Pending event is missing: {', '.join(missing)}."]}
+                field_errors={
+                    "event": [f"Pending event is missing: {', '.join(missing)}."]
+                }
             )
 
     @staticmethod
@@ -57,6 +59,6 @@ class DjangoVendorEventOutboxDispatcher:
             from tasks.vendor_domain_events import publish_vendor_domain_event_task
 
             publish_vendor_domain_event_task.delay(str(event_id))
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             # The durable row remains pending; the retry worker is the recovery path.
             return

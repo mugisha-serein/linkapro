@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
-from domain.vendors.shared.pagination import PageRequest
 from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.shared.queries import _coerce_actor, _coerce_uuid
+from domain.vendors.shared.pagination import PageRequest
+
 
 @dataclass(frozen=True)
 class GetVendorDashboardSummaryQuery:
@@ -16,6 +17,7 @@ class GetVendorDashboardSummaryQuery:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
 
+
 @dataclass(frozen=True)
 class GetVendorAnalyticsQuery:
     actor: AuthenticatedActor
@@ -24,6 +26,7 @@ class GetVendorAnalyticsQuery:
     def __post_init__(self) -> None:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
+
 
 @dataclass(frozen=True)
 class ListRecentVendorActivityQuery:
@@ -46,7 +49,7 @@ class GetVendorViewsTrendQuery:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
         if isinstance(self.months, bool):
-            raise ValueError("months must be an integer from 1 to 24.")
+            raise ValueError("months must be an integer from 1 to 24.")  # noqa: TRY004 - ValueError is this module's validation contract
         months = int(self.months)
         if months < 1 or months > 24:
             raise ValueError("months must be an integer from 1 to 24.")
@@ -63,7 +66,7 @@ class GetVendorVisibilityTrendQuery:
         object.__setattr__(self, "actor", _coerce_actor(self.actor))
         object.__setattr__(self, "vendor_id", _coerce_uuid(self.vendor_id, "vendor_id"))
         if isinstance(self.months, bool):
-            raise ValueError("months must be an integer from 1 to 24.")
+            raise ValueError("months must be an integer from 1 to 24.")  # noqa: TRY004 - ValueError is this module's validation contract
         months = int(self.months)
         if months < 1 or months > 24:
             raise ValueError("months must be an integer from 1 to 24.")

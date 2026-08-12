@@ -4,30 +4,60 @@ import uuid
 
 import pytest
 
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.errors import VendorVersionConflict
-from application.vendors.shared.handlers import VendorCommandHandlers
 from application.vendors.portfolio.commands import UpdatePortfolioCaptionCommand
-from domain.vendors.portfolio.entity import PortfolioImage, PortfolioQualityStatus, PortfolioUploadStatus, PortfolioVisibilityStatus
+from application.vendors.shared.commands import AuthenticatedActor
+from application.vendors.shared.handlers import VendorCommandHandlers
+from domain.vendors.portfolio.entity import (
+    PortfolioImage,
+    PortfolioQualityStatus,
+    PortfolioUploadStatus,
+    PortfolioVisibilityStatus,
+)
 
 
 class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class AllowOwner:
@@ -155,7 +185,9 @@ def test_update_portfolio_caption_persists_event_and_state():
     saved, expected_version = aggregate_uow.save_calls[0]
     assert saved is media
     assert expected_version == 3
-    assert [event.__class__.__name__ for event in aggregate_uow.events] == ["PortfolioCaptionUpdated"]
+    assert [event.__class__.__name__ for event in aggregate_uow.events] == [
+        "PortfolioCaptionUpdated"
+    ]
     assert result.id == media.id
     assert result.caption == "New caption"
     assert result.visibility_status == PortfolioVisibilityStatus.WAITING_APPROVAL.value

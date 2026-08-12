@@ -1,11 +1,12 @@
 import json
 import secrets
-import uuid
 
 from django.db import transaction
+
+from interface.payments.models import AuditLog
+from interface.payments.models import Payment as DjangoPayment
 from payments.application.ports import IAuditLogger, IKeyProvider
 from payments.domain.entities import AuditEvent
-from interface.payments.models import AuditLog, Payment as DjangoPayment
 from payments.domain.value_objects import EncryptedField
 from payments.helpers.encryption import encrypted_field_to_json
 from payments.infrastructure.crypto import encrypt_field
@@ -26,7 +27,7 @@ class DjangoAuditLogger(IAuditLogger):
 
             dek = secrets.token_bytes(32)
             wrapped_dek = self.key_provider.wrap_dek(dek)
-            plain_bytes = json.dumps(audit_event.details).encode('utf-8')
+            plain_bytes = json.dumps(audit_event.details).encode("utf-8")
             ef = encrypt_field(plain_bytes, dek)
             ef_with_dek = EncryptedField(
                 ciphertext=ef.ciphertext,

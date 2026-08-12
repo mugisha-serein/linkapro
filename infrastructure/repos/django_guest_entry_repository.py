@@ -1,21 +1,23 @@
 import uuid
-from typing import Optional, List
+
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import GuestEntry as DomainGuest, RSVPStatus, DietaryRestriction
+from domain.events.entities import DietaryRestriction, RSVPStatus
+from domain.events.entities import GuestEntry as DomainGuest
 from domain.events.interfaces import IGuestEntryRepository
-from interface.events.models import GuestEntry as DjangoGuest, Event as DjangoEvent
+from interface.events.models import Event as DjangoEvent
+from interface.events.models import GuestEntry as DjangoGuest
 
 
 class DjangoGuestEntryRepository(IGuestEntryRepository):
-    def get_by_id(self, guest_id: uuid.UUID) -> Optional[DomainGuest]:
+    def get_by_id(self, guest_id: uuid.UUID) -> DomainGuest | None:
         try:
             obj = DjangoGuest.objects.select_related("event").get(id=guest_id)
             return self._to_domain(obj)
         except ObjectDoesNotExist:
             return None
 
-    def list_by_event(self, event_id: uuid.UUID) -> List[DomainGuest]:
+    def list_by_event(self, event_id: uuid.UUID) -> list[DomainGuest]:
         objs = DjangoGuest.objects.filter(event_id=event_id)
         return [self._to_domain(o) for o in objs]
 

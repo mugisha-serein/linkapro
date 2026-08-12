@@ -1,7 +1,9 @@
 import logging
+
 import pytest
 from django.urls import reverse
 from rest_framework.test import APIClient
+
 from interface.identity.models import User as DjangoUser
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -50,7 +52,10 @@ class TestDjangoAppIdentityLogin:
         assert response.status_code == 401
         assert response.data["code"] == "invalid_credentials"
         assert any(record.message == "user_not_found" for record in caplog.records)
-        assert not any(record.message == "identity_authentication_failed" for record in caplog.records)
+        assert not any(
+            record.message == "identity_authentication_failed"
+            for record in caplog.records
+        )
 
     def test_login_endpoint_logs_password_mismatch_event(self, caplog):
         DjangoUser.objects.create_user(
@@ -73,7 +78,10 @@ class TestDjangoAppIdentityLogin:
         assert response.status_code == 401
         assert response.data["code"] == "invalid_credentials"
         assert any(record.message == "password_mismatch" for record in caplog.records)
-        assert not any(record.message == "identity_authentication_failed" for record in caplog.records)
+        assert not any(
+            record.message == "identity_authentication_failed"
+            for record in caplog.records
+        )
 
     def test_login_endpoint_logs_login_rate_limit_checked_event(self, caplog):
         DjangoUser.objects.create_user(
@@ -94,6 +102,13 @@ class TestDjangoAppIdentityLogin:
             )
 
         assert response.status_code == 200
-        checked_events = [record for record in caplog.records if record.message == "login_rate_limit_checked"]
+        checked_events = [
+            record
+            for record in caplog.records
+            if record.message == "login_rate_limit_checked"
+        ]
         assert len(checked_events) >= 1
-        assert not any(record.message == "password_recovery_rate_limit_checked" for record in caplog.records)
+        assert not any(
+            record.message == "password_recovery_rate_limit_checked"
+            for record in caplog.records
+        )

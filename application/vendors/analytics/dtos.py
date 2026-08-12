@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+
 @dataclass(frozen=True)
 class VendorDashboardSummaryDTO:
     profile_completion: int
@@ -18,6 +19,7 @@ class VendorDashboardSummaryDTO:
     portfolio_count: int
     account_status: str
     service_area: str
+
 
 @dataclass(frozen=True)
 class VendorAnalyticsDTO:
@@ -38,6 +40,7 @@ class VendorAnalyticsDTO:
     avg_response_time_hours: float | None
     conversion_rate: float | None
     unavailable_metrics: tuple[str, ...]
+
 
 @dataclass(frozen=True)
 class VendorActivityDTO:

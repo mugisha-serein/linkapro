@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime
-from typing import ClassVar, Optional
+from typing import ClassVar
 
 from domain.shared.utils import utc_now
 from domain.vendors.inquiries.errors import InquiryValidationError
@@ -26,6 +26,7 @@ from domain.vendors.shared.validation import (
     validate_new_event_date_bounds,
 )
 
+
 @dataclass
 class Inquiry(DomainAggregate):
     """Vendor inquiry aggregate.
@@ -42,12 +43,12 @@ class Inquiry(DomainAggregate):
     client_name: str
     client_email: str
     message: str
-    client_phone: Optional[str] = None
-    event_date: Optional[date] = None
+    client_phone: str | None = None
+    event_date: date | None = None
     is_read: bool = False
     version: int = 0
     created_at: datetime = field(default_factory=utc_now)
-    requester_user_id: Optional[uuid.UUID] = None
+    requester_user_id: uuid.UUID | None = None
     _events: list = field(default_factory=list, init=False, repr=False, compare=False)
 
     def __post_init__(self) -> None:
@@ -63,14 +64,18 @@ class Inquiry(DomainAggregate):
         client_name: str,
         client_email: str,
         message: str,
-        requester_user_id: Optional[uuid.UUID] = None,
-        client_phone: Optional[str] = None,
-        event_date: Optional[date] = None,
-    ) -> "Inquiry":
+        requester_user_id: uuid.UUID | None = None,
+        client_phone: str | None = None,
+        event_date: date | None = None,
+    ) -> Inquiry:
         try:
-            checked_event_date = validate_new_event_date_bounds(normalize_event_date(event_date))
+            checked_event_date = validate_new_event_date_bounds(
+                normalize_event_date(event_date)
+            )
         except ValueError as exc:
-            raise InquiryValidationError(field_errors={"event_date": [str(exc)]}) from exc
+            raise InquiryValidationError(
+                field_errors={"event_date": [str(exc)]}
+            ) from exc
         inquiry = cls(
             id=uuid.uuid4(),
             vendor_id=vendor_id,
@@ -97,7 +102,9 @@ class Inquiry(DomainAggregate):
         self.id = _normalize_uuid(self.id, "id", errors)
         self.vendor_id = _normalize_uuid(self.vendor_id, "vendor_id", errors)
         if self.requester_user_id is not None:
-            self.requester_user_id = _normalize_uuid(self.requester_user_id, "requester_user_id", errors)
+            self.requester_user_id = _normalize_uuid(
+                self.requester_user_id, "requester_user_id", errors
+            )
             if self.requester_user_id == uuid.UUID(int=0):
                 errors.setdefault("requester_user_id", []).append("Enter a valid UUID.")
         self.client_name = _normalize_text(
@@ -107,7 +114,9 @@ class Inquiry(DomainAggregate):
             errors,
         )
         self.client_email = _normalize_email(self.client_email, "client_email", errors)
-        self.client_phone = _normalize_optional_phone(self.client_phone, "client_phone", errors)
+        self.client_phone = _normalize_optional_phone(
+            self.client_phone, "client_phone", errors
+        )
         self.message = _normalize_text(
             self.message,
             "message",
@@ -118,7 +127,9 @@ class Inquiry(DomainAggregate):
         self.event_date = _normalize_event_date(self.event_date, "event_date", errors)
         self.is_read = _normalize_bool(self.is_read, "is_read", errors)
         self.version = _normalize_version(self.version, errors)
-        self.created_at = _normalize_datetime(self.created_at, "created_at", errors, required=True)
+        self.created_at = _normalize_datetime(
+            self.created_at, "created_at", errors, required=True
+        )
         if errors:
             raise InquiryValidationError(field_errors=errors)
 

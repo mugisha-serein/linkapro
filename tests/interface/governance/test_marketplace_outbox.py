@@ -18,7 +18,9 @@ pytestmark = pytest.mark.django_db
 
 
 def create_vendor(*, status=VendorProfile.Status.APPROVED):
-    user = User.objects.create_user(email=f"vendor-{uuid.uuid4()}@example.com", password="pass", role="vendor")
+    user = User.objects.create_user(
+        email=f"vendor-{uuid.uuid4()}@example.com", password="pass", role="vendor"
+    )
     return VendorProfile.objects.create(
         user=user,
         business_name="Outbox Vendor",
@@ -32,7 +34,9 @@ def create_vendor(*, status=VendorProfile.Status.APPROVED):
     )
 
 
-def test_enqueue_approved_vendor_creates_upsert_outbox_event(monkeypatch, django_capture_on_commit_callbacks):
+def test_enqueue_approved_vendor_creates_upsert_outbox_event(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     scheduled = []
     monkeypatch.setattr(
         "tasks.marketplace_sync.deliver_marketplace_projection_outbox_event_task.delay",
@@ -51,7 +55,9 @@ def test_enqueue_approved_vendor_creates_upsert_outbox_event(monkeypatch, django
     assert scheduled == [str(event.id)]
 
 
-def test_enqueue_non_listable_vendor_creates_delete_outbox_event(monkeypatch, django_capture_on_commit_callbacks):
+def test_enqueue_non_listable_vendor_creates_delete_outbox_event(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     scheduled = []
     monkeypatch.setattr(
         "tasks.marketplace_sync.deliver_marketplace_projection_outbox_event_task.delay",
@@ -67,7 +73,9 @@ def test_enqueue_non_listable_vendor_creates_delete_outbox_event(monkeypatch, dj
     assert scheduled == [str(event.id)]
 
 
-def test_enqueue_delete_projection_does_not_require_existing_vendor(monkeypatch, django_capture_on_commit_callbacks):
+def test_enqueue_delete_projection_does_not_require_existing_vendor(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     scheduled = []
     vendor_id = uuid.uuid4()
     monkeypatch.setattr(
@@ -84,11 +92,16 @@ def test_enqueue_delete_projection_does_not_require_existing_vendor(monkeypatch,
     assert scheduled == [str(event.id)]
 
 
-def test_enqueue_schedule_failure_leaves_event_pending(monkeypatch, django_capture_on_commit_callbacks):
+def test_enqueue_schedule_failure_leaves_event_pending(
+    monkeypatch, django_capture_on_commit_callbacks
+):
     def fail_schedule(event_id):
         raise RuntimeError("broker unavailable")
 
-    monkeypatch.setattr("tasks.marketplace_sync.deliver_marketplace_projection_outbox_event_task.delay", fail_schedule)
+    monkeypatch.setattr(
+        "tasks.marketplace_sync.deliver_marketplace_projection_outbox_event_task.delay",
+        fail_schedule,
+    )
     vendor = create_vendor()
 
     with django_capture_on_commit_callbacks(execute=True):
@@ -139,7 +152,9 @@ def test_failed_delivery_returns_event_to_pending(monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("fastapi unavailable")
 
-    monkeypatch.setattr("interface.governance.marketplace_outbox.delete_vendor_from_marketplace", fail)
+    monkeypatch.setattr(
+        "interface.governance.marketplace_outbox.delete_vendor_from_marketplace", fail
+    )
 
     with pytest.raises(RuntimeError):
         deliver_marketplace_projection_outbox_event(event.id)
@@ -164,7 +179,9 @@ def test_failed_delivery_at_max_attempts_marks_failed(monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("fastapi unavailable")
 
-    monkeypatch.setattr("interface.governance.marketplace_outbox.delete_vendor_from_marketplace", fail)
+    monkeypatch.setattr(
+        "interface.governance.marketplace_outbox.delete_vendor_from_marketplace", fail
+    )
 
     with pytest.raises(RuntimeError):
         deliver_marketplace_projection_outbox_event(event.id)

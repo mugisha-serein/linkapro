@@ -1,4 +1,5 @@
 """Tests pinning the AuthenticatedSessionIssuer facade composition (T1 split)."""
+
 import uuid
 from unittest.mock import Mock
 

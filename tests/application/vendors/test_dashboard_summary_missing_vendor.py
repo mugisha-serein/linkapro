@@ -4,11 +4,11 @@ import uuid
 
 import pytest
 
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.analytics.dtos import VendorDashboardSummaryDTO
-from application.vendors.errors import VendorResourceNotFound
-from application.vendors.shared.query_handlers import VendorQueryHandlers
 from application.vendors.analytics.queries import GetVendorDashboardSummaryQuery
+from application.vendors.errors import VendorResourceNotFound
+from application.vendors.shared.commands import AuthenticatedActor
+from application.vendors.shared.query_handlers import VendorQueryHandlers
 
 
 class VendorRepo:

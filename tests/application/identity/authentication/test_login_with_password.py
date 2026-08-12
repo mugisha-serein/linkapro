@@ -1,16 +1,23 @@
 import uuid
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
 
-from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
-from application.identity.authentication import AuthenticationStatus, AuthenticatedSessionIssuer
-from application.identity.authentication import LoginWithPasswordUseCase
-from application.identity.authentication.login_with_password_command import LoginUserCommand
+from application.identity.account_lockout import (
+    AccountLockoutConfig,
+    AccountLockoutService,
+)
+from application.identity.authentication import (
+    AuthenticatedSessionIssuer,
+    AuthenticationStatus,
+    LoginWithPasswordUseCase,
+)
+from application.identity.authentication.login_with_password_command import (
+    LoginUserCommand,
+)
 from domain.identity.account import AccountStatus, User, UserRole
-from domain.identity.authentication import FailedAttemptCounter
-from domain.identity.authentication import UserLoggedIn
+from domain.identity.authentication import FailedAttemptCounter, UserLoggedIn
 from domain.identity.credentials import Email, PasswordHash, PlainPassword
 
 
@@ -57,7 +64,7 @@ def _lockout_service(repository=None, *, max_failures=2):
             observation_window_seconds=900,
             lock_duration_seconds=600,
         ),
-        now=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc),
+        now=lambda: datetime(2026, 1, 1, tzinfo=UTC),
     )
 
 
@@ -412,4 +419,6 @@ def test_login_with_password_clears_failed_attempts_after_password_success():
     )
 
     assert decision.status is AuthenticationStatus.AUTHENTICATED
-    assert attempts.load_failed_attempt_counter(str(user.email)) == FailedAttemptCounter()
+    assert (
+        attempts.load_failed_attempt_counter(str(user.email)) == FailedAttemptCounter()
+    )

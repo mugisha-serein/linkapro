@@ -1,9 +1,11 @@
 import uuid
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 from freezegun import freeze_time
 
+from domain.events.budget.errors import NegativeBudgetAmount
+from domain.events.checklists.errors import InvalidChecklistItem
 from domain.events.entities import (
     BudgetCategory,
     BudgetLine,
@@ -16,8 +18,6 @@ from domain.events.entities import (
     RSVPStatus,
     TimelineBlock,
 )
-from domain.events.budget.errors import NegativeBudgetAmount
-from domain.events.checklists.errors import InvalidChecklistItem
 from domain.events.event.errors import InvalidEventDetails
 from domain.events.event.events import EventCreated
 from domain.events.guests.errors import InvalidGuestEntry
@@ -74,14 +74,16 @@ class TestEvent:
             event_type=EventType.CORPORATE,
             event_date=date(2025, 1, 1),
         )
-        frozen_time = datetime(2025, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC)
         with freeze_time(frozen_time):
             event.update_details(name="New Name", expected_guests=100)
         assert event.name == "New Name"
         assert event.expected_guests == 100
         assert event.updated_at == frozen_time
 
-    def test_update_details_updates_all_non_none_fields_and_preserves_omitted_fields(self):
+    def test_update_details_updates_all_non_none_fields_and_preserves_omitted_fields(
+        self,
+    ):
         original_date = date(2025, 1, 1)
         event = Event(
             id=uuid.uuid4(),
@@ -93,7 +95,7 @@ class TestEvent:
             expected_guests=20,
             total_budget=1000.0,
         )
-        frozen_time = datetime(2025, 2, 1, 12, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 2, 1, 12, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             event.update_details(
@@ -122,7 +124,10 @@ class TestEvent:
             )
 
     def test_constructor_rejects_negative_expected_guests(self):
-        with pytest.raises(InvalidEventDetails, match="Expected guests must be greater than or equal to 0"):
+        with pytest.raises(
+            InvalidEventDetails,
+            match="Expected guests must be greater than or equal to 0",
+        ):
             Event(
                 id=uuid.uuid4(),
                 planner_id=uuid.uuid4(),
@@ -149,7 +154,9 @@ class TestEvent:
         assert event.name == "Original"
         assert event.expected_guests == 10
 
-    def test_update_details_rejects_negative_expected_guests_without_changing_event(self):
+    def test_update_details_rejects_negative_expected_guests_without_changing_event(
+        self,
+    ):
         event = Event(
             id=uuid.uuid4(),
             planner_id=uuid.uuid4(),
@@ -160,7 +167,10 @@ class TestEvent:
             total_budget=500.0,
         )
 
-        with pytest.raises(InvalidEventDetails, match="Expected guests must be greater than or equal to 0"):
+        with pytest.raises(
+            InvalidEventDetails,
+            match="Expected guests must be greater than or equal to 0",
+        ):
             event.update_details(expected_guests=-5)
 
         assert event.name == "Original"
@@ -174,7 +184,7 @@ class TestChecklist:
             event_id=uuid.uuid4(),
             name="Before",
         )
-        frozen_time = datetime(2025, 4, 1, 10, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 4, 1, 10, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             checklist.rename("After")
@@ -202,7 +212,7 @@ class TestChecklistItem:
             description="Do something",
             status=ChecklistItemStatus.PENDING,
         )
-        frozen_time = datetime(2025, 1, 1, 0, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 1, 1, 0, 0, 0, tzinfo=UTC)
         with freeze_time(frozen_time):
             item.mark_completed()
         assert item.status == ChecklistItemStatus.COMPLETED
@@ -215,7 +225,7 @@ class TestChecklistItem:
             description="Do something",
             status=ChecklistItemStatus.PENDING,
         )
-        frozen_time = datetime(2025, 5, 1, 0, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 5, 1, 0, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             item.mark_in_progress()
@@ -236,7 +246,9 @@ class TestChecklistItem:
         assert item.status == ChecklistItemStatus.IN_PROGRESS
 
     def test_constructor_rejects_blank_description(self):
-        with pytest.raises(InvalidChecklistItem, match="Checklist item description must not be blank"):
+        with pytest.raises(
+            InvalidChecklistItem, match="Checklist item description must not be blank"
+        ):
             ChecklistItem(
                 id=uuid.uuid4(),
                 checklist_id=uuid.uuid4(),
@@ -250,7 +262,7 @@ class TestChecklistItem:
             description="Before",
             due_date=date(2025, 5, 1),
         )
-        frozen_time = datetime(2025, 5, 2, 9, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 5, 2, 9, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             item.update(description="After", due_date=date(2025, 5, 10))
@@ -280,7 +292,9 @@ class TestChecklistItem:
             description="Before",
         )
 
-        with pytest.raises(InvalidChecklistItem, match="Checklist item description must not be blank"):
+        with pytest.raises(
+            InvalidChecklistItem, match="Checklist item description must not be blank"
+        ):
             item.update(description="")
 
         assert item.description == "Before"
@@ -293,7 +307,7 @@ class TestChecklistItem:
         )
 
         with pytest.raises(ValueError, match="Due date must be a date"):
-            item.update(due_date=datetime(2025, 5, 1, tzinfo=timezone.utc))
+            item.update(due_date=datetime(2025, 5, 1, tzinfo=UTC))
 
 
 class TestBudgetLine:
@@ -305,7 +319,7 @@ class TestBudgetLine:
             description="Venue",
             estimated_cost=1000.0,
         )
-        frozen_time = datetime(2025, 6, 1, 8, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 6, 1, 8, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             line.update_estimate(1250.5)
@@ -314,7 +328,10 @@ class TestBudgetLine:
         assert line.updated_at == frozen_time
 
     def test_constructor_rejects_negative_estimated_cost(self):
-        with pytest.raises(NegativeBudgetAmount, match="Estimated cost must be greater than or equal to 0"):
+        with pytest.raises(
+            NegativeBudgetAmount,
+            match="Estimated cost must be greater than or equal to 0",
+        ):
             BudgetLine(
                 id=uuid.uuid4(),
                 event_id=uuid.uuid4(),
@@ -324,7 +341,9 @@ class TestBudgetLine:
             )
 
     def test_constructor_rejects_negative_actual_cost(self):
-        with pytest.raises(NegativeBudgetAmount, match="Actual cost must be greater than or equal to 0"):
+        with pytest.raises(
+            NegativeBudgetAmount, match="Actual cost must be greater than or equal to 0"
+        ):
             BudgetLine(
                 id=uuid.uuid4(),
                 event_id=uuid.uuid4(),
@@ -343,7 +362,10 @@ class TestBudgetLine:
             estimated_cost=100.0,
         )
 
-        with pytest.raises(NegativeBudgetAmount, match="Estimated cost must be greater than or equal to 0"):
+        with pytest.raises(
+            NegativeBudgetAmount,
+            match="Estimated cost must be greater than or equal to 0",
+        ):
             line.update_estimate(-10.0)
 
         assert line.estimated_cost == Money("100.0")
@@ -356,7 +378,7 @@ class TestBudgetLine:
             description="Venue",
             estimated_cost=1000.0,
         )
-        frozen_time = datetime(2025, 6, 1, 9, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 6, 1, 9, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             line.set_actual_cost(1200.5)
@@ -374,7 +396,9 @@ class TestBudgetLine:
             actual_cost=5.0,
         )
 
-        with pytest.raises(NegativeBudgetAmount, match="Actual cost must be greater than or equal to 0"):
+        with pytest.raises(
+            NegativeBudgetAmount, match="Actual cost must be greater than or equal to 0"
+        ):
             line.set_actual_cost(-25.75)
 
         assert line.estimated_cost == Money("10.0")
@@ -383,7 +407,9 @@ class TestBudgetLine:
 
 class TestGuestEntry:
     def test_constructor_rejects_blank_full_name(self):
-        with pytest.raises(InvalidGuestEntry, match="Guest full name must not be blank"):
+        with pytest.raises(
+            InvalidGuestEntry, match="Guest full name must not be blank"
+        ):
             GuestEntry(
                 id=uuid.uuid4(),
                 event_id=uuid.uuid4(),
@@ -396,7 +422,7 @@ class TestGuestEntry:
             event_id=uuid.uuid4(),
             full_name="Guest One",
         )
-        frozen_time = datetime(2025, 7, 1, 11, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 7, 1, 11, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             guest.update_rsvp(RSVPStatus.ACCEPTED)
@@ -421,7 +447,7 @@ class TestGuestEntry:
             event_id=uuid.uuid4(),
             full_name="Guest One",
         )
-        frozen_time = datetime(2025, 7, 1, 12, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 7, 1, 12, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             guest.assign_table("Table 4")
@@ -449,7 +475,7 @@ class TestGuestEntry:
             email="old@example.com",
             phone="+250788000000",
         )
-        frozen_time = datetime(2025, 7, 2, 9, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 7, 2, 9, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             guest.update_contact(
@@ -487,7 +513,9 @@ class TestGuestEntry:
             phone="+250788000000",
         )
 
-        with pytest.raises(InvalidGuestEntry, match="Guest full name must not be blank"):
+        with pytest.raises(
+            InvalidGuestEntry, match="Guest full name must not be blank"
+        ):
             guest.update_contact(full_name="", email="", phone="")
 
         assert guest.full_name == "Guest One"
@@ -515,17 +543,19 @@ class TestTimelineBlock:
         ("start", "end"),
         [
             (
-                datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc),
-                datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc),
+                datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC),
+                datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC),
             ),
             (
-                datetime(2025, 8, 1, 11, 0, 0, tzinfo=timezone.utc),
-                datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc),
+                datetime(2025, 8, 1, 11, 0, 0, tzinfo=UTC),
+                datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC),
             ),
         ],
     )
     def test_constructor_rejects_equal_or_reversed_times(self, start, end):
-        with pytest.raises(InvalidTimelineRange, match="End time must be after start time"):
+        with pytest.raises(
+            InvalidTimelineRange, match="End time must be after start time"
+        ):
             TimelineBlock(
                 id=uuid.uuid4(),
                 event_id=uuid.uuid4(),
@@ -535,7 +565,7 @@ class TestTimelineBlock:
             )
 
     def test_reschedule_sets_start_end_and_updated_at(self):
-        start = datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc)
+        start = datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC)
         end = start + timedelta(hours=1)
         block = TimelineBlock(
             id=uuid.uuid4(),
@@ -544,9 +574,9 @@ class TestTimelineBlock:
             start_time=start,
             end_time=end,
         )
-        new_start = datetime(2025, 8, 1, 12, 0, 0, tzinfo=timezone.utc)
+        new_start = datetime(2025, 8, 1, 12, 0, 0, tzinfo=UTC)
         new_end = new_start + timedelta(minutes=45)
-        frozen_time = datetime(2025, 8, 1, 9, 0, 0, tzinfo=timezone.utc)
+        frozen_time = datetime(2025, 8, 1, 9, 0, 0, tzinfo=UTC)
 
         with freeze_time(frozen_time):
             block.reschedule(new_start, new_end)
@@ -559,19 +589,21 @@ class TestTimelineBlock:
         ("start", "end"),
         [
             (
-                datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc),
-                datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc),
+                datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC),
+                datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC),
             ),
             (
-                datetime(2025, 8, 1, 11, 0, 0, tzinfo=timezone.utc),
-                datetime(2025, 8, 1, 10, 0, 0, tzinfo=timezone.utc),
+                datetime(2025, 8, 1, 11, 0, 0, tzinfo=UTC),
+                datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC),
             ),
         ],
     )
-    def test_reschedule_rejects_equal_or_reversed_times_without_changing_block(self, start, end):
-        original_start = datetime(2025, 8, 1, 8, 0, 0, tzinfo=timezone.utc)
-        original_end = datetime(2025, 8, 1, 9, 0, 0, tzinfo=timezone.utc)
-        original_updated_at = datetime(2025, 8, 1, 7, 30, 0, tzinfo=timezone.utc)
+    def test_reschedule_rejects_equal_or_reversed_times_without_changing_block(
+        self, start, end
+    ):
+        original_start = datetime(2025, 8, 1, 8, 0, 0, tzinfo=UTC)
+        original_end = datetime(2025, 8, 1, 9, 0, 0, tzinfo=UTC)
+        original_updated_at = datetime(2025, 8, 1, 7, 30, 0, tzinfo=UTC)
         block = TimelineBlock(
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
@@ -581,7 +613,9 @@ class TestTimelineBlock:
             updated_at=original_updated_at,
         )
 
-        with pytest.raises(InvalidTimelineRange, match="End time must be after start time"):
+        with pytest.raises(
+            InvalidTimelineRange, match="End time must be after start time"
+        ):
             block.reschedule(start, end)
 
         assert block.start_time == original_start

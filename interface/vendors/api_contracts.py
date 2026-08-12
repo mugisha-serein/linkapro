@@ -12,11 +12,12 @@ from application.vendors.errors import (
 )
 from domain.vendors.shared.aggregate import ConcurrentVendorUpdate, VendorDomainError
 
-
 EXPECTED_VERSION_CODE = "vendor_expected_version_invalid"
 
 
-def _parse_version_value(value, field_name: str) -> tuple[int | None, dict[str, list[str]]]:
+def _parse_version_value(
+    value, field_name: str
+) -> tuple[int | None, dict[str, list[str]]]:
     if isinstance(value, bool) or value is None:
         return None, {field_name: ["Must be a nonnegative integer."]}
     if isinstance(value, int):
@@ -38,7 +39,9 @@ def _parse_version_value(value, field_name: str) -> tuple[int | None, dict[str, 
 
 def resolve_expected_version(request) -> tuple[int | None, Response | None]:
     header = request.headers.get("If-Match")
-    body_supplied = isinstance(request.data, dict) and "expected_version" in request.data
+    body_supplied = (
+        isinstance(request.data, dict) and "expected_version" in request.data
+    )
 
     header_version = None
     body_version = None
@@ -48,7 +51,9 @@ def resolve_expected_version(request) -> tuple[int | None, Response | None]:
         header_version, errors = _parse_version_value(header, "If-Match")
         field_errors.update(errors)
     if body_supplied:
-        body_version, errors = _parse_version_value(request.data.get("expected_version"), "expected_version")
+        body_version, errors = _parse_version_value(
+            request.data.get("expected_version"), "expected_version"
+        )
         field_errors.update(errors)
 
     if field_errors:
@@ -65,11 +70,17 @@ def resolve_expected_version(request) -> tuple[int | None, Response | None]:
             field_errors={"expected_version": ["Send If-Match or expected_version."]},
             status_code=status.HTTP_400_BAD_REQUEST,
         )
-    if header_version is not None and body_version is not None and header_version != body_version:
+    if (
+        header_version is not None
+        and body_version is not None
+        and header_version != body_version
+    ):
         return None, vendor_error_response(
             code="vendor_expected_version_conflict",
             message="Expected version values do not match.",
-            field_errors={"expected_version": ["If-Match and expected_version must match."]},
+            field_errors={
+                "expected_version": ["If-Match and expected_version must match."]
+            },
             status_code=status.HTTP_400_BAD_REQUEST,
         )
     return (header_version if header_version is not None else body_version), None

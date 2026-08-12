@@ -5,16 +5,29 @@ from unittest.mock import Mock
 import pytest
 
 from application.identity.errors import (
+    EmailVerificationRequiredError,
     OAuthAccountLinkRequiresConfirmation,
     OAuthRelinkRequiresStepUp,
 )
-from application.identity.oauth import GoogleLoginCommand, GoogleLoginUseCase, ProviderIdentity
+from application.identity.oauth import (
+    GoogleLoginCommand,
+    GoogleLoginUseCase,
+    ProviderIdentity,
+)
 from application.identity.shared.ports import NullIdentityUnitOfWork
-from domain.identity.account import AccountRole, AccountStatus, User, UserRole, UserRegistered
-from domain.identity.authentication import UserLoggedIn
-from domain.identity.oauth import OAuthAccessToken, OAuthRefreshToken, OAuthToken, UserOAuthLinked
+from domain.identity.account import (
+    AccountRole,
+    AccountStatus,
+    User,
+    UserRole,
+)
 from domain.identity.credentials import Email, PasswordHash
-from domain.identity.oauth import OAuthProvider
+from domain.identity.oauth import (
+    OAuthAccessToken,
+    OAuthProvider,
+    OAuthRefreshToken,
+    OAuthToken,
+)
 from domain.shared.utils import utc_now
 
 
@@ -31,7 +44,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True
@@ -77,8 +89,14 @@ def _google_command(
 ):
     if first_name is None or last_name is None:
         parts = name.split(maxsplit=1)
-        first_name = first_name if first_name is not None else (parts[0] if parts else "Google")
-        last_name = last_name if last_name is not None else (parts[1] if len(parts) > 1 else "User")
+        first_name = (
+            first_name if first_name is not None else (parts[0] if parts else "Google")
+        )
+        last_name = (
+            last_name
+            if last_name is not None
+            else (parts[1] if len(parts) > 1 else "User")
+        )
     return GoogleLoginCommand(
         identity=ProviderIdentity(
             provider=OAuthProvider.GOOGLE,
@@ -253,7 +271,9 @@ class TestGoogleLoginUseCase:
             )
         )
 
-        dispatched = [call.args[0] for call in mock_event_dispatcher.dispatch.call_args_list]
+        dispatched = [
+            call.args[0] for call in mock_event_dispatcher.dispatch.call_args_list
+        ]
         # One event per lifecycle stage, published once, in flow order
         # (register -> link -> login) through the single dispatch site.
         assert [type(event).__name__ for event in dispatched] == [
@@ -405,9 +425,13 @@ class TestGoogleLoginUseCase:
 
         assert result.requires_2fa is True
         assert result.temp_token == "temp_token"
-        saved_challenge = use_case.session_issuer.mfa_challenge_repository.save.call_args.args[0]
+        saved_challenge = (
+            use_case.session_issuer.mfa_challenge_repository.save.call_args.args[0]
+        )
         assert saved_challenge.user_id == user.id
-        mock_token_service.create_temp_token.assert_called_once_with(str(user.id), str(saved_challenge.id))
+        mock_token_service.create_temp_token.assert_called_once_with(
+            str(user.id), str(saved_challenge.id)
+        )
         mock_token_service.create_access_token.assert_not_called()
         mock_token_service.create_refresh_token.assert_not_called()
         mock_token_service.create_session_tokens.assert_not_called()
@@ -512,7 +536,9 @@ class TestGoogleLoginUseCase:
         mock_oauth_repo.get_by_provider_and_user.return_value = None
         mock_oauth_repo.get_by_user_and_provider.return_value = None
 
-        with pytest.raises(OAuthAccountLinkRequiresConfirmation, match="password confirmation"):
+        with pytest.raises(
+            OAuthAccountLinkRequiresConfirmation, match="password confirmation"
+        ):
             use_case.execute(
                 _google_command(
                     email="password@example.com",
@@ -608,3 +634,251 @@ class TestGoogleLoginUseCase:
 
         mock_oauth_repo.save.assert_not_called()
         mock_user_repo.save.assert_not_called()
+
+    @pytest.mark.parametrize("email_verified", [False, None])
+    def test_unverified_google_email_creates_pending_account_and_denies_login(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+        email_verified,
+    ):
+        """A Google signup with a missing/false email-verified claim must fail
+        closed: the account is created pending verification and no tokens are
+        issued (vuln #1 regression — previously the account was created
+        fully verified regardless of the trust signal). The registration
+        events fire so the pending account is visible downstream."""
+        mock_user_repo.get_by_email.return_value = None
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+
+        with pytest.raises(EmailVerificationRequiredError):
+            use_case.execute(
+                _google_command(
+                    email="unverified.oauth@example.com",
+                    name="Unverified OAuth",
+                    google_id="google-unverified",
+                    signup_role=AccountRole.PLANNER,
+                    email_verified=email_verified,
+                    refresh_token=None,
+                )
+            )
+
+        created_user = mock_user_repo.save.call_args_list[0].args[0]
+        assert created_user.is_verified is False
+        assert created_user.status is AccountStatus.PENDING_VERIFICATION
+        mock_token_service.create_access_token.assert_not_called()
+        mock_token_service.create_refresh_token.assert_not_called()
+        # Registration + OAuth link events are published once each (previously
+        # they were silently dropped on the deferred-login raise).
+        dispatched = [
+            call.args[0] for call in use_case.event_dispatcher.dispatch.call_args_list
+        ]
+        assert [type(event).__name__ for event in dispatched] == [
+            "UserRegistered",
+            "UserOAuthLinked",
+        ]
+
+    def test_unverified_signup_commits_registration_before_verification_denial(
+        self,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+        mock_session_store,
+        mock_event_dispatcher,
+        mock_mfa_challenge_repository,
+    ):
+        """The unverified signup's registration must COMMIT even though the
+        login is deferred to email verification — otherwise the transactional
+        unit of work rolls the account back and the verify/resend flow finds
+        no account to verify."""
+        unit_of_work = RecordingUnitOfWork()
+        use_case = GoogleLoginUseCase(
+            user_repo=mock_user_repo,
+            oauth_repo=mock_oauth_repo,
+            token_service=mock_token_service,
+            session_store=mock_session_store,
+            clock=FixedClock(),
+            id_generator=SequentialIdGenerator(),
+            unit_of_work=unit_of_work,
+            mfa_challenge_repository=mock_mfa_challenge_repository,
+            event_dispatcher=mock_event_dispatcher,
+        )
+        mock_user_repo.get_by_email.return_value = None
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+
+        with pytest.raises(EmailVerificationRequiredError):
+            use_case.execute(
+                _google_command(
+                    email="pending.oauth@example.com",
+                    name="Pending OAuth",
+                    google_id="google-pending",
+                    signup_role=AccountRole.PLANNER,
+                    email_verified=False,
+                    refresh_token=None,
+                )
+            )
+
+        assert unit_of_work.committed is True
+        assert unit_of_work.rolled_back is False
+
+    def test_verified_google_email_creates_verified_account(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+    ):
+        """The explicit ``email_verified=True`` claim keeps the fast path:
+        the new account is created verified and login completes (locks the
+        contract both ways so the trust flag cannot silently flip)."""
+        mock_user_repo.get_by_email.return_value = None
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+
+        result = use_case.execute(
+            _google_command(
+                email="verified.oauth@example.com",
+                name="Verified OAuth",
+                google_id="google-verified",
+                signup_role=AccountRole.PLANNER,
+                email_verified=True,
+                refresh_token=None,
+            )
+        )
+
+        created_user = mock_user_repo.save.call_args_list[0].args[0]
+        assert created_user.is_verified is True
+        assert created_user.status is AccountStatus.ACTIVE
+        assert result.requires_2fa is False
+        assert result.access == "access_token"
+        mock_token_service.create_access_token.assert_called()
+        mock_token_service.create_refresh_token.assert_called()
+
+    @pytest.mark.parametrize("email_verified", [False, None])
+    def test_untrusted_email_cannot_auto_link_passwordless_account(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+        email_verified,
+    ):
+        """Vuln #1 sibling regression: a Google identity claiming an existing
+        verified password-less account's email without an explicit email-
+        verified claim must NOT be auto-linked — that would grant the identity
+        a login path to the account (account takeover)."""
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("social@example.com"),
+            password_hash=None,
+            first_name="Social",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+        mock_oauth_repo.get_by_user_and_provider.return_value = None
+
+        with pytest.raises(EmailVerificationRequiredError):
+            use_case.execute(
+                _google_command(
+                    email="social@example.com",
+                    name="Social User",
+                    google_id="google-attacker",
+                    email_verified=email_verified,
+                    refresh_token=None,
+                )
+            )
+
+        # The attacker's identity must not be linked or persisted, and no
+        # session/token pair or event may be published (the denial happens
+        # before any mutation).
+        mock_oauth_repo.save.assert_not_called()
+        mock_user_repo.save.assert_not_called()
+        mock_token_service.create_access_token.assert_not_called()
+        mock_token_service.create_refresh_token.assert_not_called()
+        use_case.event_dispatcher.dispatch.assert_not_called()
+
+    def test_verified_email_auto_links_passwordless_account(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+    ):
+        """The explicit ``email_verified=True`` claim keeps the auto-link fast
+        path for password-less accounts (locks the contract both ways)."""
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("social@example.com"),
+            password_hash=None,
+            first_name="Social",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+        mock_oauth_repo.get_by_user_and_provider.return_value = None
+
+        result = use_case.execute(
+            _google_command(
+                email="social@example.com",
+                name="Social User",
+                google_id="google-owner",
+                email_verified=True,
+                refresh_token=None,
+            )
+        )
+
+        assert result.requires_2fa is False
+        assert result.access == "access_token"
+        saved_token = mock_oauth_repo.save.call_args.args[0]
+        assert saved_token.user_id == user.id
+        assert saved_token.provider_user_id == "google-owner"
+
+    def test_password_confirmed_link_allowed_with_untrusted_email(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+    ):
+        """Password-confirmed linking is authorized by password knowledge, so it
+        must keep working even when the provider email claim is untrusted
+        (the ConfirmOAuthLinkUseCase flow must not regress)."""
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("password@example.com"),
+            password_hash=PasswordHash("pbkdf2_sha256$fake-hash"),
+            first_name="Pass",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = None
+        mock_oauth_repo.get_by_user_and_provider.return_value = None
+
+        result = use_case.execute(
+            _google_command(
+                email="password@example.com",
+                name="Pass User",
+                google_id="google-new",
+                email_verified=False,
+                refresh_token="r",
+                step_up_password_verified=True,
+            )
+        )
+
+        assert result.requires_2fa is False
+        assert result.access == "access_token"
+        saved_token = mock_oauth_repo.save.call_args.args[0]
+        assert saved_token.user_id == user.id
+        assert saved_token.provider_user_id == "google-new"

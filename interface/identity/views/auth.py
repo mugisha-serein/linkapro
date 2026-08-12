@@ -9,8 +9,8 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
-from application.identity.authentication import AuthenticationStatus
 from application.identity.account.update_profile_command import UpdateProfileCommand
+from application.identity.authentication import AuthenticationStatus
 from application.identity.errors import DuplicateUserError, UserNotFoundError
 from application.identity.queries import GetUserByIdQuery
 from application.identity.shared.mappers import account_derived_fields
@@ -26,7 +26,11 @@ from interface.identity.shared.cookies import (
     set_mfa_temp_cookie,
     set_refresh_cookie,
 )
-from interface.identity.shared.serializers import LoginSerializer, RegisterSerializer, UpdateProfileSerializer
+from interface.identity.shared.serializers import (
+    LoginSerializer,
+    RegisterSerializer,
+    UpdateProfileSerializer,
+)
 from interface.identity.throttles import (
     AuthRateLimited,
     LoginEmailThrottle,
@@ -110,7 +114,11 @@ def _auth_error_response(auth_status, request=None):
         _auth_failure_event(auth_status),
         extra={"auth_status": getattr(auth_status, "value", str(auth_status))},
     )
-    response_status = status.HTTP_423_LOCKED if auth_status is AuthenticationStatus.LOCKED else status.HTTP_401_UNAUTHORIZED
+    response_status = (
+        status.HTTP_423_LOCKED
+        if auth_status is AuthenticationStatus.LOCKED
+        else status.HTTP_401_UNAUTHORIZED
+    )
     return api_error(
         code=code,
         message=message,
@@ -150,7 +158,9 @@ def _safe_auth_log_metadata(request, *, email=None, temp_token=None, user_id=Non
     }
     if normalized_email:
         metadata["email_hash"] = rate_limit_hash(normalized_email)
-        metadata["email_domain"] = normalized_email.rsplit("@", 1)[1] if "@" in normalized_email else ""
+        metadata["email_domain"] = (
+            normalized_email.rsplit("@", 1)[1] if "@" in normalized_email else ""
+        )
     if temp_token:
         metadata["temp_token_hash"] = rate_limit_hash(str(temp_token).strip())
     if user_id:
@@ -158,7 +168,9 @@ def _safe_auth_log_metadata(request, *, email=None, temp_token=None, user_id=Non
     return metadata
 
 
-def _log_mfa_required_without_temp_token(request, *, email=None, signup_role=None, user_id=None) -> None:
+def _log_mfa_required_without_temp_token(
+    request, *, email=None, signup_role=None, user_id=None
+) -> None:
     """Log the MFA challenge invariant violation with consistent, hashed metadata.
 
     Every view that would emit an ``mfa_required`` response without a usable
@@ -220,7 +232,8 @@ def _bootstrap_user_payload(source) -> dict:
         "role": role,
         "first_name": source.first_name,
         "last_name": source.last_name,
-        "display_name": getattr(source, "display_name", None) or derived["display_name"],
+        "display_name": getattr(source, "display_name", None)
+        or derived["display_name"],
         "avatar": getattr(source, "avatar", None),
         "is_active": source.is_active,
         "is_verified": source.is_verified,
@@ -232,13 +245,17 @@ def _bootstrap_user_payload(source) -> dict:
         ),
         "two_factor_enabled": getattr(source, "two_factor_enabled", False),
         "is_authenticated": True,
-        "onboarding_complete": getattr(source, "onboarding_complete", derived["onboarding_complete"]),
+        "onboarding_complete": getattr(
+            source, "onboarding_complete", derived["onboarding_complete"]
+        ),
     }
 
 
 def _serialize_user_profile(user_dto) -> dict:
     return _bootstrap_user_payload(user_dto) | {
-        "created_at": user_dto.created_at.isoformat() if hasattr(user_dto.created_at, "isoformat") else user_dto.created_at,
+        "created_at": user_dto.created_at.isoformat()
+        if hasattr(user_dto.created_at, "isoformat")
+        else user_dto.created_at,
         "last_login": (
             user_dto.last_login.isoformat()
             if user_dto.last_login and hasattr(user_dto.last_login, "isoformat")
@@ -273,7 +290,9 @@ class RegisterView(APIView):
             return api_error(
                 code="registration_validation_failed",
                 message="Please fix the highlighted fields.",
-                field_errors={"email": ["Unable to create an account with these details."]},
+                field_errors={
+                    "email": ["Unable to create an account with these details."]
+                },
                 status=status.HTTP_400_BAD_REQUEST,
                 request=request,
             )
@@ -292,11 +311,17 @@ class RegisterView(APIView):
             verification_sent = False
             logger.exception(
                 "registration_verification_email_failed",
-                extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
+                extra=_safe_auth_log_metadata(
+                    request,
+                    email=serializer.validated_data["email"],
+                    user_id=user_dto.id,
+                ),
             )
         logger.info(
             "registration_completed",
-            extra=_safe_auth_log_metadata(request, email=serializer.validated_data["email"], user_id=user_dto.id),
+            extra=_safe_auth_log_metadata(
+                request, email=serializer.validated_data["email"], user_id=user_dto.id
+            ),
         )
         return api_success(
             code="registration_completed",
@@ -351,7 +376,9 @@ class LoginView(APIView):
                     status=status.HTTP_500_INTERNAL_SERVER_ERROR,
                     request=request,
                 )
-            clear_login_failures(request, email, user_id=getattr(auth_result.user, "id", None))
+            clear_login_failures(
+                request, email, user_id=getattr(auth_result.user, "id", None)
+            )
             response = api_success(
                 code="mfa_required",
                 message="Two-factor authentication is required.",

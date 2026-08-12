@@ -1,8 +1,9 @@
 """Data Transfer Objects for identity module."""
+
+import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import TYPE_CHECKING, Optional
-import uuid
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:  # pragma: no cover - type-only import, avoids cycles
     from application.identity.authentication import AuthenticationStatus
@@ -18,18 +19,18 @@ class AccountDTO:
     is_active: bool
     is_verified: bool
     created_at: datetime
-    last_login: Optional[datetime]
-    display_name: Optional[str] = None
-    avatar: Optional[str] = None
-    has_password: Optional[bool] = None
-    requires_password_setup: Optional[bool] = None
-    two_factor_enabled: Optional[bool] = None
+    last_login: datetime | None
+    display_name: str | None = None
+    avatar: str | None = None
+    has_password: bool | None = None
+    requires_password_setup: bool | None = None
+    two_factor_enabled: bool | None = None
     auth_token_version: int = 0
-    is_authenticated: Optional[bool] = None
-    onboarding_complete: Optional[bool] = None
+    is_authenticated: bool | None = None
+    onboarding_complete: bool | None = None
     # Full domain account status value (e.g. "suspended", "locked"), letting
     # callers distinguish restricted states that collapse into is_active=False.
-    status: Optional[str] = None
+    status: str | None = None
 
 
 @dataclass(frozen=True)
@@ -38,11 +39,11 @@ class AuthenticationResult:
     # AuthenticationStatus member and every consumer compares against one, so
     # the annotation records the contract instead of allowing arbitrary values.
     status: "AuthenticationStatus"
-    user: Optional[object] = None
-    access_token: Optional[str] = field(default=None, repr=False)
-    refresh_token: Optional[str] = field(default=None, repr=False)
-    temp_token: Optional[str] = field(default=None, repr=False)
-    bootstrap_user: Optional[dict] = None
+    user: object | None = None
+    access_token: str | None = field(default=None, repr=False)
+    refresh_token: str | None = field(default=None, repr=False)
+    temp_token: str | None = field(default=None, repr=False)
+    bootstrap_user: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -53,18 +54,18 @@ class SessionBootstrap:
     first_name: str
     last_name: str
     display_name: str
-    avatar: Optional[str]
+    avatar: str | None
     is_active: bool
     is_verified: bool
     has_password: bool
     requires_password_setup: bool
     two_factor_enabled: bool
     auth_token_version: int = 0
-    created_at: Optional[str] = None
-    last_login: Optional[str] = None
+    created_at: str | None = None
+    last_login: str | None = None
     is_authenticated: bool = True
     onboarding_complete: bool = True
-    status: Optional[str] = None
+    status: str | None = None
 
     def to_dict(self) -> dict:
         return {

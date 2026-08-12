@@ -4,7 +4,6 @@ from rest_framework.test import APIClient
 
 from interface.identity.models import User
 
-
 pytestmark = pytest.mark.django_db
 
 

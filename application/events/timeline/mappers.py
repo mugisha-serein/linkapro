@@ -1,6 +1,5 @@
-from domain.events.timeline.entity import TimelineBlock
-
 from application.events.timeline.dtos import TimelineBlockDTO
+from domain.events.timeline.entity import TimelineBlock
 
 
 def to_timeline_dto(t: TimelineBlock) -> TimelineBlockDTO:
@@ -14,4 +13,3 @@ def to_timeline_dto(t: TimelineBlock) -> TimelineBlockDTO:
         location=t.location,
         order=t.order,
     )
-

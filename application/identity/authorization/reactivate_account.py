@@ -1,7 +1,14 @@
 """Reactivate a deactivated identity account."""
 
-from application.identity.authorization.reactivate_account_command import ReactivateAccountCommand
-from application.identity.shared.ports import Clock, EventOutbox, AccountRepository, IdentityUnitOfWork
+from application.identity.authorization.reactivate_account_command import (
+    ReactivateAccountCommand,
+)
+from application.identity.shared.ports import (
+    AccountRepository,
+    Clock,
+    EventOutbox,
+    IdentityUnitOfWork,
+)
 from domain.identity.authorization import AccountAdministrationPolicy
 
 from ._account_administration import (

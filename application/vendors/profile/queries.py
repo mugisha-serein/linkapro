@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.shared.queries import _coerce_actor, _coerce_uuid
+
 
 @dataclass(frozen=True)
 class GetVendorQuery:

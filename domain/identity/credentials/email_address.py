@@ -1,4 +1,5 @@
 """Email address value object."""
+
 import re
 from dataclasses import dataclass
 
@@ -18,6 +19,7 @@ _DOMAIN_LABEL_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")
 @dataclass(frozen=True)
 class Email:
     """Validated email address value object."""
+
     value: str
 
     def __post_init__(self) -> None:
@@ -46,9 +48,9 @@ class Email:
             # Require a dot-separated domain; single-label addresses such as
             # "a@localhost" are intentionally rejected.
             return False
-        if any(not _DOMAIN_LABEL_RE.fullmatch(label) or len(label) > 63 for label in labels):
-            return False
-        return True
+        return not any(
+            not _DOMAIN_LABEL_RE.fullmatch(label) or len(label) > 63 for label in labels
+        )
 
     def __str__(self) -> str:
         return self.value

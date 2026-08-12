@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
 from decimal import Decimal
-from typing import Optional
-import uuid
+
 
 @dataclass(frozen=True)
 class ServicePackageDTO:
@@ -16,11 +16,11 @@ class ServicePackageDTO:
     currency: str
     package_tier: str
     approval_status: str
-    rejection_reason: Optional[str]
+    rejection_reason: str | None
     is_active: bool
     is_deleted: bool
-    deleted_at: Optional[datetime]
-    last_approved_at: Optional[datetime]
-    last_vendor_public_edit_at: Optional[datetime]
-    next_vendor_edit_allowed_at: Optional[datetime]
+    deleted_at: datetime | None
+    last_approved_at: datetime | None
+    last_vendor_public_edit_at: datetime | None
+    next_vendor_edit_allowed_at: datetime | None
     version: int

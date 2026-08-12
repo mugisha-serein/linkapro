@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -10,8 +10,12 @@ pytestmark = pytest.mark.django_db
 
 
 def test_inquiry_repository_search_filters_text_status_and_date_range():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
-    other_vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
+    other_vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     matching = create_inquiry(
         vendor=vendor,
         client_name="Aline Planner",
@@ -19,7 +23,7 @@ def test_inquiry_repository_search_filters_text_status_and_date_range():
         message="We need decor for a lakeside reception.",
         is_read=False,
         event_date=date(2026, 8, 10),
-        created_at=datetime(2026, 8, 10, tzinfo=timezone.utc),
+        created_at=datetime(2026, 8, 10, tzinfo=UTC),
     )
     create_inquiry(
         vendor=vendor,
@@ -28,7 +32,7 @@ def test_inquiry_repository_search_filters_text_status_and_date_range():
         message="We need decor too.",
         is_read=True,
         event_date=date(2026, 8, 12),
-        created_at=datetime(2026, 8, 12, tzinfo=timezone.utc),
+        created_at=datetime(2026, 8, 12, tzinfo=UTC),
     )
     create_inquiry(
         vendor=vendor,
@@ -37,7 +41,7 @@ def test_inquiry_repository_search_filters_text_status_and_date_range():
         message="We need decor.",
         is_read=False,
         event_date=date(2026, 9, 1),
-        created_at=datetime(2026, 9, 1, tzinfo=timezone.utc),
+        created_at=datetime(2026, 9, 1, tzinfo=UTC),
     )
     create_inquiry(
         vendor=other_vendor,
@@ -46,7 +50,7 @@ def test_inquiry_repository_search_filters_text_status_and_date_range():
         message="We need decor.",
         is_read=False,
         event_date=date(2026, 8, 10),
-        created_at=datetime(2026, 8, 10, tzinfo=timezone.utc),
+        created_at=datetime(2026, 8, 10, tzinfo=UTC),
     )
 
     page = DjangoInquiryRepository().search(
@@ -62,7 +66,9 @@ def test_inquiry_repository_search_filters_text_status_and_date_range():
 
 
 def test_inquiry_repository_search_answered_returns_empty_until_answer_signal_exists():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     create_inquiry(vendor=vendor, is_read=True)
 
     page = DjangoInquiryRepository().search(vendor.id, None, "answered", None)

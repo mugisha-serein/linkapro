@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-from typing import Protocol
 import uuid
+from typing import Protocol
+
 
 class InquiryAbuseProtectionPort(Protocol):
     def assert_inquiry_allowed(

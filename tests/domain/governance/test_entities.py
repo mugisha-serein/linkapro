@@ -1,11 +1,15 @@
 import uuid
-import pytest
-from datetime import datetime, date
+from datetime import date, datetime
+
 from freezegun import freeze_time
 
 from domain.governance.entities import (
-    AuditLog, ContentFlag, PlatformMetric,
-    AdminActionType, FlagStatus, ContentType
+    AdminActionType,
+    AuditLog,
+    ContentFlag,
+    ContentType,
+    FlagStatus,
+    PlatformMetric,
 )
 from domain.shared.utils import utc_now
 
@@ -18,7 +22,7 @@ class TestAuditLog:
             action_type=AdminActionType.APPROVE_VENDOR,
             target_type="vendor",
             target_id=uuid.uuid4(),
-            details={"reason": "Approved after review"}
+            details={"reason": "Approved after review"},
         )
         assert log.action_type == AdminActionType.APPROVE_VENDOR
         assert log.details["reason"] == "Approved after review"
@@ -31,7 +35,7 @@ class TestContentFlag:
             reported_by=uuid.uuid4(),
             content_type=ContentType.VENDOR_PROFILE,
             content_id=uuid.uuid4(),
-            reason="Inappropriate content"
+            reason="Inappropriate content",
         )
         assert flag.status == FlagStatus.PENDING
         assert flag.admin_notes is None
@@ -42,7 +46,7 @@ class TestContentFlag:
             reported_by=uuid.uuid4(),
             content_type=ContentType.REVIEW,
             content_id=uuid.uuid4(),
-            reason="Spam"
+            reason="Spam",
         )
         frozen = datetime(2025, 1, 1, 12, 0, 0, tzinfo=utc_now().tzinfo)
         with freeze_time(frozen):
@@ -57,7 +61,7 @@ class TestContentFlag:
             reported_by=uuid.uuid4(),
             content_type=ContentType.PORTFOLIO_IMAGE,
             content_id=uuid.uuid4(),
-            reason="Not inappropriate"
+            reason="Not inappropriate",
         )
         frozen = datetime(2025, 1, 1, tzinfo=utc_now().tzinfo)
         with freeze_time(frozen):
@@ -78,7 +82,7 @@ class TestPlatformMetric:
             pending_vendor_approvals=5,
             total_events=20,
             total_inquiries=150,
-            total_reviews=45
+            total_reviews=45,
         )
         assert metric.total_users == 100
         assert metric.pending_vendor_approvals == 5

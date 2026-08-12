@@ -1,37 +1,16 @@
-from infrastructure.identity.django_user_repository import DjangoUserRepository
-from infrastructure.identity.django_oauth_token_repository import DjangoOAuthTokenRepository
-from infrastructure.identity.shared.security_primitives import DjangoPasswordHasher
-from infrastructure.identity.jwt_token_service import JWTTokenService
-from infrastructure.identity.google_oauth_adapter import GoogleOAuthAdapter
-from infrastructure.identity.django_identity_event_outbox import DjangoIdentityEventOutboxDispatcher
-from infrastructure.identity.django_identity_session_store import DjangoIdentitySessionStore
-from infrastructure.identity.django_pending_oauth_link_store import DjangoPendingOAuthLinkStore
-from infrastructure.identity.django_mfa_challenge_store import (
-    DjangoMfaChallengeRepository,
-    DjangoMfaEnrollmentStore,
-    DjangoMfaReplayStore,
-)
-from infrastructure.identity.django_mfa_recovery_codes import (
-    DjangoMfaRecoveryCodeRepository,
-    HmacRecoveryCodeHasher,
-    SecureRecoveryCodeGenerator,
-)
-from infrastructure.identity.django_authentication_attempt_repository import DjangoAuthenticationAttemptRepository
-from infrastructure.identity.django_verification_challenge_repository import (
-    DjangoVerificationChallengeRepository,
-    verification_code_hmac_key,
-)
-from infrastructure.identity.email_verification_sender import DjangoEmailVerificationSender
-from infrastructure.identity.pyotp_totp_service import PyotpTotpService
-from infrastructure.identity.clock import SystemClock
-from infrastructure.identity.id_generator import UuidGenerator
-from infrastructure.identity.django_unit_of_work import DjangoIdentityUnitOfWork
+from django.conf import settings
+
 from application.identity.account import (
     DeactivateAccountUseCase,
     RegisterAccountUseCase,
     UpdateAccountProfileUseCase,
 )
+from application.identity.account_lockout import (
+    AccountLockoutConfig,
+    AccountLockoutService,
+)
 from application.identity.authentication import (
+    AuthenticatedSessionIssuer,
     CompleteMfaLoginUseCase,
     LoginWithPasswordUseCase,
 )
@@ -42,6 +21,7 @@ from application.identity.authorization import (
     SuspendAccountUseCase,
     UnlockAccountUseCase,
 )
+from application.identity.credentials import ChangePasswordUseCase, SetupPasswordUseCase
 from application.identity.mfa import (
     BeginMfaEnrollmentUseCase,
     ConfirmMfaEnrollmentUseCase,
@@ -50,17 +30,10 @@ from application.identity.mfa import (
     GenerateRecoveryCodesUseCase,
     RegenerateRecoveryCodesUseCase,
 )
-from application.identity.credentials import ChangePasswordUseCase, SetupPasswordUseCase
-from application.identity.verification import (
-    RequestEmailVerificationUseCase,
-    RequestEmailVerificationByEmailUseCase,
-    ResendEmailVerificationUseCase,
-    VerifyEmailUseCase,
-)
-from application.identity.authentication import AuthenticatedSessionIssuer
-from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
-from application.identity.queries import GetAccountQueryUseCase
 from application.identity.oauth import ConfirmOAuthLinkUseCase, GoogleLoginUseCase
+from application.identity.queries import GetAccountQueryUseCase
+from application.identity.recovery import RequestPasswordResetUseCase
+from application.identity.recovery.reset_password import ResetPasswordCommandHandler
 from application.identity.sessions import (
     ListActiveSessionsUseCase,
     RefreshSessionUseCase,
@@ -70,12 +43,61 @@ from application.identity.sessions import (
     RevokeSessionUseCase,
     StepUpAccessUseCase,
 )
-from application.identity.recovery import RequestPasswordResetUseCase
-from application.identity.recovery.reset_password import ResetPasswordCommandHandler
-from infrastructure.identity.shared.security_primitives import RedisTokenBlacklist
-from infrastructure.identity.django_password_reset_gateway import DjangoPasswordResetGateway
-from interface.identity.password_reset_request_gateway import DjangoPasswordResetRequestGateway
-from django.conf import settings
+from application.identity.verification import (
+    RequestEmailVerificationByEmailUseCase,
+    RequestEmailVerificationUseCase,
+    ResendEmailVerificationUseCase,
+    VerifyEmailUseCase,
+)
+from infrastructure.identity.clock import SystemClock
+from infrastructure.identity.django_authentication_attempt_repository import (
+    DjangoAuthenticationAttemptRepository,
+)
+from infrastructure.identity.django_identity_event_outbox import (
+    DjangoIdentityEventOutboxDispatcher,
+)
+from infrastructure.identity.django_identity_session_store import (
+    DjangoIdentitySessionStore,
+)
+from infrastructure.identity.django_mfa_challenge_store import (
+    DjangoMfaChallengeRepository,
+    DjangoMfaEnrollmentStore,
+    DjangoMfaReplayStore,
+)
+from infrastructure.identity.django_mfa_recovery_codes import (
+    DjangoMfaRecoveryCodeRepository,
+    HmacRecoveryCodeHasher,
+    SecureRecoveryCodeGenerator,
+)
+from infrastructure.identity.django_oauth_token_repository import (
+    DjangoOAuthTokenRepository,
+)
+from infrastructure.identity.django_password_reset_gateway import (
+    DjangoPasswordResetGateway,
+)
+from infrastructure.identity.django_pending_oauth_link_store import (
+    DjangoPendingOAuthLinkStore,
+)
+from infrastructure.identity.django_unit_of_work import DjangoIdentityUnitOfWork
+from infrastructure.identity.django_user_repository import DjangoUserRepository
+from infrastructure.identity.django_verification_challenge_repository import (
+    DjangoVerificationChallengeRepository,
+    verification_code_hmac_key,
+)
+from infrastructure.identity.email_verification_sender import (
+    DjangoEmailVerificationSender,
+)
+from infrastructure.identity.google_oauth_adapter import GoogleOAuthAdapter
+from infrastructure.identity.id_generator import UuidGenerator
+from infrastructure.identity.jwt_token_service import JWTTokenService
+from infrastructure.identity.pyotp_totp_service import PyotpTotpService
+from infrastructure.identity.shared.security_primitives import (
+    DjangoPasswordHasher,
+    RedisTokenBlacklist,
+)
+from interface.identity.password_reset_request_gateway import (
+    DjangoPasswordResetRequestGateway,
+)
 
 
 class IdentityCommandFacade:
@@ -182,7 +204,9 @@ def _login_lockout_config() -> AccountLockoutConfig:
     return AccountLockoutConfig(
         max_failures=int(getattr(settings, "LOGIN_FAILURE_LOCKOUT_THRESHOLD", 8)),
         observation_window_seconds=int(
-            getattr(settings, "LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", lockout_seconds)
+            getattr(
+                settings, "LOGIN_FAILURE_OBSERVATION_WINDOW_SECONDS", lockout_seconds
+            )
         ),
         lock_duration_seconds=lockout_seconds,
     )
@@ -391,7 +415,9 @@ def get_request_email_verification_use_case() -> RequestEmailVerificationUseCase
     )
 
 
-def get_request_email_verification_by_email_use_case() -> RequestEmailVerificationByEmailUseCase:
+def get_request_email_verification_by_email_use_case() -> (
+    RequestEmailVerificationByEmailUseCase
+):
     return RequestEmailVerificationByEmailUseCase(
         account_repository=DjangoUserRepository(),
         request_verification=get_request_email_verification_use_case(),

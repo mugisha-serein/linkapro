@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
-from domain.vendors.shared.pagination import PageRequest
 from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.shared.queries import _coerce_actor, _coerce_uuid
+from domain.vendors.shared.pagination import PageRequest
+
 
 @dataclass(frozen=True)
 class ListInquiriesQuery:

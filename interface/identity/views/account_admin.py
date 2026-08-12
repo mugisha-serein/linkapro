@@ -70,7 +70,7 @@ class AssignRoleView(APIView):
                     target_user_id=uuid.UUID(str(user_id)),
                 )
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
             return _admin_error(exc, request)
         return api_success(
             code="role_assigned",
@@ -94,7 +94,7 @@ class SuspendAccountView(APIView):
                     target_user_id=uuid.UUID(str(user_id)),
                 )
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
             return _admin_error(exc, request)
         return api_success(
             code="account_suspended",
@@ -118,7 +118,7 @@ class ReactivateAccountView(APIView):
                     target_user_id=uuid.UUID(str(user_id)),
                 )
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
             return _admin_error(exc, request)
         return api_success(
             code="account_reactivated",
@@ -142,7 +142,7 @@ class UnlockAccountView(APIView):
                     target_user_id=uuid.UUID(str(user_id)),
                 )
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
             return _admin_error(exc, request)
         return api_success(
             code="account_unlocked",
@@ -166,7 +166,7 @@ class RestoreAccountView(APIView):
                     target_user_id=uuid.UUID(str(user_id)),
                 )
             )
-        except Exception as exc:
+        except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
             return _admin_error(exc, request)
         return api_success(
             code="account_restored",

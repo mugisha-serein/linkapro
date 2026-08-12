@@ -9,9 +9,10 @@ deliberately skipped here.
 
 import os
 
-from .base import *
-from .base import _csv_env, _configure_celery_redis
 from interface.common.redis_config import redis_ssl_options, redis_uses_tls
+
+from .base import *
+from .base import _configure_celery_redis, _csv_env
 
 # ---------------------------------------------------------------------------
 # Core
@@ -51,7 +52,11 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": REDIS_URL,
-        **( {"OPTIONS": redis_ssl_options(REDIS_URL)} if redis_uses_tls(REDIS_URL) else {}),
+        **(
+            {"OPTIONS": redis_ssl_options(REDIS_URL)}
+            if redis_uses_tls(REDIS_URL)
+            else {}
+        ),
     }
 }
 

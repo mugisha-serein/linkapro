@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import re
-import uuid
 import unicodedata
-from datetime import date, datetime, timedelta, timezone
+import uuid
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from urllib.parse import urlparse
 
@@ -45,12 +45,19 @@ _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
 _PHONE_ALLOWED_RE = re.compile(r"^[+]?[0-9]{3,20}$")
 _BIDI_OR_INVISIBLE_CATEGORIES = {"Cf"}
-_SAFE_MIME_TYPES = {"image/jpeg", "image/png", "image/webp", "video/mp4", "video/webm", "video/quicktime"}
+_SAFE_MIME_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "video/mp4",
+    "video/webm",
+    "video/quicktime",
+}
 
 
 def require_string(value, *, field_name: str) -> str:
     if not isinstance(value, str):
-        raise ValueError("Value must be a string.")
+        raise ValueError("Value must be a string.")  # noqa: TRY004 - ValueError is this module's validation contract
     return unicodedata.normalize("NFC", value)
 
 
@@ -59,7 +66,10 @@ def has_control_characters(value: str) -> bool:
 
 
 def has_dangerous_formatting(value: str) -> bool:
-    return any(unicodedata.category(char) in _BIDI_OR_INVISIBLE_CATEGORIES for char in value or "")
+    return any(
+        unicodedata.category(char) in _BIDI_OR_INVISIBLE_CATEGORIES
+        for char in value or ""
+    )
 
 
 def bounded_text(
@@ -131,20 +141,24 @@ def validate_safe_url(value, *, field_name: str, required: bool = False) -> str 
     if parsed.username or parsed.password:
         raise ValueError("URL credentials are not allowed.")
     try:
-        port = parsed.port
+        pass
     except ValueError:
         raise ValueError("URL port is invalid.") from None
     hostname = (parsed.hostname or "").lower().strip("[]")
     if hostname in PRIVATE_HOSTS:
         raise ValueError("Local or private URLs are not allowed.")
-    if hostname.startswith(("10.", "192.168.", "169.254.")) or re.match(r"^172\.(1[6-9]|2\d|3[0-1])\.", hostname):
+    if hostname.startswith(("10.", "192.168.", "169.254.")) or re.match(
+        r"^172\.(1[6-9]|2\d|3[0-1])\.", hostname
+    ):
         raise ValueError("Local or private URLs are not allowed.")
     if not hostname or "." not in hostname:
         raise ValueError("URL host must be public.")
     return url
 
 
-def validate_public_media_url(value, *, field_name: str, required: bool = False) -> str | None:
+def validate_public_media_url(
+    value, *, field_name: str, required: bool = False
+) -> str | None:
     url = validate_safe_url(value, field_name=field_name, required=required)
     if url and urlparse(url).scheme != "https":
         raise ValueError("Public media URLs must use HTTPS.")
@@ -160,32 +174,38 @@ def validate_uuid(value, *, field_name: str) -> uuid.UUID:
         raise ValueError("Enter a valid UUID.") from None
 
 
-def aware_utc_datetime(value, *, field_name: str, required: bool = False) -> datetime | None:
+def aware_utc_datetime(
+    value, *, field_name: str, required: bool = False
+) -> datetime | None:
     if value is None:
         if required:
             raise ValueError("This timestamp is required.")
         return None
     if not isinstance(value, datetime):
-        raise ValueError("Enter a valid datetime.")
+        raise ValueError("Enter a valid datetime.")  # noqa: TRY004 - ValueError is this module's validation contract
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError("Datetime must be timezone-aware.")
-    return value.astimezone(timezone.utc)
+    return value.astimezone(UTC)
 
 
-def normalize_event_date(value, *, field_name: str = "event_date", today: date | None = None) -> date | None:
+def normalize_event_date(
+    value, *, field_name: str = "event_date", today: date | None = None
+) -> date | None:
     if value is None:
         return None
     if isinstance(value, datetime):
-        raise ValueError("Event date must be a date, not a datetime.")
+        raise ValueError("Event date must be a date, not a datetime.")  # noqa: TRY004 - ValueError is this module's validation contract
     if not isinstance(value, date):
-        raise ValueError("Enter a valid event date.")
+        raise ValueError("Enter a valid event date.")  # noqa: TRY004 - ValueError is this module's validation contract
     return value
 
 
-def validate_new_event_date_bounds(value: date | None, *, today: date | None = None) -> date | None:
+def validate_new_event_date_bounds(
+    value: date | None, *, today: date | None = None
+) -> date | None:
     if value is None:
         return None
-    today = today or datetime.now(timezone.utc).date()
+    today = today or datetime.now(UTC).date()
     if value < today - timedelta(days=EVENT_DATE_MAX_PAST_DAYS):
         raise ValueError("Event date is too far in the past.")
     if value > today + timedelta(days=EVENT_DATE_MAX_FUTURE_DAYS):
@@ -219,7 +239,7 @@ def normalize_currency(value) -> str:
 
 def validate_bool(value, *, field_name: str) -> bool:
     if not isinstance(value, bool):
-        raise ValueError("Value must be a boolean.")
+        raise ValueError("Value must be a boolean.")  # noqa: TRY004 - ValueError is this module's validation contract
     return value
 
 
@@ -231,7 +251,7 @@ def validate_int(
     maximum: int | None = None,
 ) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
-        raise ValueError("Value must be an integer.")
+        raise ValueError("Value must be an integer.")  # noqa: TRY004 - ValueError is this module's validation contract
     if minimum is not None and value < minimum:
         raise ValueError(f"Value must be at least {minimum}.")
     if maximum is not None and value > maximum:
@@ -249,6 +269,7 @@ def validate_optional_int(
     if value is None:
         return None
     return validate_int(value, field_name=field_name, minimum=minimum, maximum=maximum)
+
 
 def add_error(errors: dict[str, list[str]], field: str, message: str) -> None:
     messages = errors.setdefault(field, [])

@@ -1,18 +1,18 @@
 """Immutable value objects for the payment domain."""
+
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_DOWN
-from typing import Dict, Tuple
+from decimal import ROUND_DOWN, Decimal
+from typing import ClassVar
 
 
 class DomainValidationError(ValueError):
     """Raised when a value object fails validation."""
-    pass
 
 
 class Currency:
     """ISO 4217 currency with decimal places and validation ranges."""
-    
-    _SUPPORTED: Dict[str, Dict] = {
+
+    _SUPPORTED: ClassVar[dict[str, dict]] = {
         "RWF": {"decimals": 0, "min_minor": 100, "max_minor": 10_000_000},
         "USD": {"decimals": 2, "min_minor": 100, "max_minor": 1_000_000},
         "EUR": {"decimals": 2, "min_minor": 100, "max_minor": 1_000_000},
@@ -44,7 +44,7 @@ class Currency:
 @dataclass(frozen=True)
 class Money:
     """Amount in minor units (integer). No floating point operations."""
-    
+
     minor_units: int
     currency: Currency
 
@@ -62,28 +62,34 @@ class Money:
 
     def to_decimal(self) -> Decimal:
         """Convert to decimal representation (for display only)."""
-        return Decimal(self.minor_units) / Decimal(10 ** self.currency.decimals)
+        return Decimal(self.minor_units) / Decimal(10**self.currency.decimals)
 
     @classmethod
     def from_decimal(cls, amount: Decimal, currency: Currency) -> "Money":
         """Create Money from decimal, rounding down to minor units."""
-        factor = Decimal(10 ** currency.decimals)
+        factor = Decimal(10**currency.decimals)
         minor = int((amount * factor).to_integral_value(rounding=ROUND_DOWN))
         return cls(minor_units=minor, currency=currency)
 
     def __add__(self, other: "Money") -> "Money":
         if self.currency != other.currency:
             raise DomainValidationError("Cannot add different currencies")
-        return Money(minor_units=self.minor_units + other.minor_units, currency=self.currency)
+        return Money(
+            minor_units=self.minor_units + other.minor_units, currency=self.currency
+        )
 
     def __sub__(self, other: "Money") -> "Money":
         if self.currency != other.currency:
             raise DomainValidationError("Cannot subtract different currencies")
-        return Money(minor_units=self.minor_units - other.minor_units, currency=self.currency)
-    
+        return Money(
+            minor_units=self.minor_units - other.minor_units, currency=self.currency
+        )
+
+
 @dataclass(frozen=True)
 class EncryptedField:
     """Carrier for encrypted field components. Pure domain value object."""
+
     ciphertext: bytes
     iv: bytes
     tag: bytes
@@ -94,7 +100,7 @@ class EncryptedField:
         for field_name in ["ciphertext", "iv", "tag", "dek_encrypted"]:
             value = getattr(self, field_name)
             if not isinstance(value, bytes):
-                raise ValueError(f"{field_name} must be bytes")
+                raise ValueError(f"{field_name} must be bytes")  # noqa: TRY004 - ValueError is this module's validation contract
         # GCM IV is typically 12 bytes
         if len(self.iv) != 12:
             raise ValueError("IV must be 12 bytes for GCM")

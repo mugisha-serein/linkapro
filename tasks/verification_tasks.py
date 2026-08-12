@@ -8,8 +8,8 @@ respecting a per-address cooldown (shared with every other verification-email
 send path) so a user who is simply slow to click the link is not spammed.
 """
 
-from datetime import timedelta
 import logging
+from datetime import timedelta
 
 from celery import shared_task
 from django.conf import settings
@@ -88,7 +88,7 @@ def send_missed_verification_emails(
             continue
         except Exception as exc:
             failed += 1
-            logger.error(
+            logger.exception(
                 "verification_reminder_email_failed",
                 extra={
                     "user_id": str(user_id),
@@ -96,7 +96,6 @@ def send_missed_verification_emails(
                     "masked_email": masked_email,
                     "error_type": exc.__class__.__name__,
                 },
-                exc_info=True,
             )
             continue
         sent += 1
@@ -138,7 +137,7 @@ def send_missed_verification_emails(
 def send_missed_verification_emails_task(self, batch_size: int = 100) -> dict:
     try:
         return send_missed_verification_emails(batch_size=batch_size)
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
         # The per-user loop never raises, so reaching here means the batch
         # itself broke (e.g. a database outage) — retry the whole batch.
         raise self.retry(exc=exc)

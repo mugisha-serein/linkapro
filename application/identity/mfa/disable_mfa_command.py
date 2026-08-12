@@ -1,7 +1,7 @@
 """Command for disabling MFA."""
 
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
 
 
 @dataclass(frozen=True)

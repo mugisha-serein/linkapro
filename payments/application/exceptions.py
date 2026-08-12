@@ -1,6 +1,5 @@
 class ApplicationError(Exception):
     """Base exception for application layer errors."""
-    pass
 
 
 class PaymentNotFoundError(ApplicationError):
@@ -25,22 +24,26 @@ class ProviderGatewayError(ApplicationError):
 class WebhookProcessingError(ApplicationError):
     pass
 
+
 class InfrastructureUnavailableError(ApplicationError):
     """Raised when a critical infrastructure service is unavailable."""
-    pass
+
 
 class KeyProviderError(ApplicationError):
     """Raised when key wrapping/unwrapping fails."""
-    pass
+
 
 class DecryptionError(ApplicationError):
     """Raised when field decryption fails."""
-    pass
+
 
 class VelocityLimitExceededError(ApplicationError):
     """Raised when velocity limits are exceeded (generic message returned to user)."""
-    pass
+
 
 class FraudFlaggedError(ApplicationError):
     """Payment flagged for manual review."""
-    pass
+
+
+class PaymentGatewayError(ApplicationError):
+    """A payment provider gateway call failed."""

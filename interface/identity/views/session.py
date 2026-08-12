@@ -4,8 +4,13 @@ from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.views import APIView
 
-from application.identity.sessions import RevokeOtherSessionsCommand, RevokeSessionCommand
+from application.identity.sessions import (
+    RevokeOtherSessionsCommand,
+    RevokeSessionCommand,
+)
 from application.identity.shared.ports import SESSION_ID_CLAIM
+from domain.identity.authentication import AuthenticationError
+from domain.identity.sessions import SessionError
 from interface.common.api_responses import api_error, api_success
 from interface.identity.services import (
     get_list_active_sessions_use_case,
@@ -14,15 +19,17 @@ from interface.identity.services import (
     get_revoke_other_sessions_use_case,
     get_revoke_session_use_case,
 )
-from interface.identity.shared.cookies import clear_auth_cookies, extract_refresh_token, set_refresh_cookie
+from interface.identity.shared.cookies import (
+    clear_auth_cookies,
+    extract_refresh_token,
+    set_refresh_cookie,
+)
 from interface.identity.shared.csrf_protection import cookie_session_request_is_allowed
 from interface.identity.token_throttles import (
     SessionManagementIPThrottle,
     SessionManagementRateLimited,
     SessionManagementUserThrottle,
 )
-from domain.identity.authentication import AuthenticationError
-from domain.identity.sessions import SessionError
 
 
 def _cookie_session_forbidden(request):
@@ -62,7 +69,9 @@ class TokenRefreshView(APIView):
             return response
 
         try:
-            access_token, refresh_token, bootstrap_user = get_refresh_session_use_case().execute(session_token)
+            access_token, refresh_token, bootstrap_user = (
+                get_refresh_session_use_case().execute(session_token)
+            )
         except (AuthenticationError, SessionError):
             response = api_error(
                 code="refresh_token_invalid",

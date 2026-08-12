@@ -1,7 +1,14 @@
 """Restore a suspended identity account."""
 
-from application.identity.authorization.restore_account_command import RestoreAccountCommand
-from application.identity.shared.ports import Clock, EventOutbox, AccountRepository, IdentityUnitOfWork
+from application.identity.authorization.restore_account_command import (
+    RestoreAccountCommand,
+)
+from application.identity.shared.ports import (
+    AccountRepository,
+    Clock,
+    EventOutbox,
+    IdentityUnitOfWork,
+)
 from domain.identity.authorization import AccountAdministrationPolicy
 
 from ._account_administration import (

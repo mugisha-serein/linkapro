@@ -1,6 +1,8 @@
 import uuid
+
 from django.db import models
 from django.utils import timezone
+
 from interface.identity.models import User
 
 
@@ -35,16 +37,26 @@ class EventVendorAssignment(models.Model):
         REJECTED = "rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="vendor_assignments")
-    vendor = models.ForeignKey("vendors.VendorProfile", on_delete=models.CASCADE, related_name="event_assignments")
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.SHORTLISTED)
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="vendor_assignments"
+    )
+    vendor = models.ForeignKey(
+        "vendors.VendorProfile",
+        on_delete=models.CASCADE,
+        related_name="event_assignments",
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.SHORTLISTED
+    )
     notes = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(fields=["event", "vendor"], name="unique_event_vendor_assignment"),
+            models.UniqueConstraint(
+                fields=["event", "vendor"], name="unique_event_vendor_assignment"
+            ),
         ]
         indexes = [
             models.Index(fields=["event", "status"]),
@@ -57,7 +69,9 @@ class EventVendorAssignment(models.Model):
 
 class Checklist(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="checklists")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="checklists"
+    )
     name = models.CharField(max_length=200)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -74,9 +88,13 @@ class ChecklistItem(models.Model):
         BLOCKED = "blocked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    checklist = models.ForeignKey(Checklist, on_delete=models.CASCADE, related_name="items")
+    checklist = models.ForeignKey(
+        Checklist, on_delete=models.CASCADE, related_name="items"
+    )
     description = models.TextField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     due_date = models.DateField(blank=True, null=True)
     assigned_to = models.CharField(max_length=200, blank=True, null=True)
     order = models.PositiveIntegerField(default=0)
@@ -102,11 +120,15 @@ class BudgetLine(models.Model):
         OTHER = "other"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="budget_lines")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="budget_lines"
+    )
     category = models.CharField(max_length=20, choices=Category.choices)
     description = models.CharField(max_length=300)
     estimated_cost = models.DecimalField(max_digits=12, decimal_places=2)
-    actual_cost = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    actual_cost = models.DecimalField(
+        max_digits=12, decimal_places=2, blank=True, null=True
+    )
     notes = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -136,7 +158,9 @@ class GuestEntry(models.Model):
     full_name = models.CharField(max_length=200)
     email = models.EmailField(blank=True, null=True)
     phone = models.CharField(max_length=30, blank=True, null=True)
-    rsvp_status = models.CharField(max_length=20, choices=RSVPStatus.choices, default=RSVPStatus.PENDING)
+    rsvp_status = models.CharField(
+        max_length=20, choices=RSVPStatus.choices, default=RSVPStatus.PENDING
+    )
     dietary_restrictions = models.JSONField(default=list)  # store list of strings
     plus_one = models.BooleanField(default=False)
     table_assignment = models.CharField(max_length=50, blank=True, null=True)
@@ -150,7 +174,9 @@ class GuestEntry(models.Model):
 
 class TimelineBlock(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="timeline_blocks")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="timeline_blocks"
+    )
     title = models.CharField(max_length=200)
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()
@@ -185,7 +211,9 @@ class EventTemplate(models.Model):
 
 class EventStageTemplate(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    template = models.ForeignKey(EventTemplate, on_delete=models.CASCADE, related_name="stages")
+    template = models.ForeignKey(
+        EventTemplate, on_delete=models.CASCADE, related_name="stages"
+    )
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=120)
     description = models.TextField(blank=True)
@@ -193,13 +221,19 @@ class EventStageTemplate(models.Model):
 
     class Meta:
         ordering = ["order", "id"]
-        constraints = [models.UniqueConstraint(fields=["template", "slug"], name="unique_template_stage_slug")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["template", "slug"], name="unique_template_stage_slug"
+            )
+        ]
         indexes = [models.Index(fields=["template", "order"])]
 
 
 class EventTaskTemplate(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    stage = models.ForeignKey(EventStageTemplate, on_delete=models.CASCADE, related_name="tasks")
+    stage = models.ForeignKey(
+        EventStageTemplate, on_delete=models.CASCADE, related_name="tasks"
+    )
     title = models.CharField(max_length=300)
     description = models.TextField(blank=True)
     days_before_event = models.IntegerField(blank=True, null=True)
@@ -212,7 +246,9 @@ class EventTaskTemplate(models.Model):
 
 class EventBudgetItemTemplate(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    stage = models.ForeignKey(EventStageTemplate, on_delete=models.CASCADE, related_name="budget_items")
+    stage = models.ForeignKey(
+        EventStageTemplate, on_delete=models.CASCADE, related_name="budget_items"
+    )
     category = models.CharField(max_length=120)
     item = models.CharField(max_length=300)
     estimated_cost = models.DecimalField(max_digits=14, decimal_places=2, default=0)
@@ -226,12 +262,18 @@ class EventBudgetItemTemplate(models.Model):
 
 class EventVendorRequirementTemplate(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    stage = models.ForeignKey(EventStageTemplate, on_delete=models.CASCADE, related_name="vendor_requirements")
+    stage = models.ForeignKey(
+        EventStageTemplate, on_delete=models.CASCADE, related_name="vendor_requirements"
+    )
     category = models.CharField(max_length=120)
     title = models.CharField(max_length=300)
     description = models.TextField(blank=True)
-    minimum_budget = models.DecimalField(max_digits=14, decimal_places=2, blank=True, null=True)
-    maximum_budget = models.DecimalField(max_digits=14, decimal_places=2, blank=True, null=True)
+    minimum_budget = models.DecimalField(
+        max_digits=14, decimal_places=2, blank=True, null=True
+    )
+    maximum_budget = models.DecimalField(
+        max_digits=14, decimal_places=2, blank=True, null=True
+    )
     order = models.PositiveIntegerField(default=0)
 
     class Meta:
@@ -247,10 +289,14 @@ class EventQuestionTemplate(models.Model):
         DATE = "date", "Date"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    stage = models.ForeignKey(EventStageTemplate, on_delete=models.CASCADE, related_name="questions")
+    stage = models.ForeignKey(
+        EventStageTemplate, on_delete=models.CASCADE, related_name="questions"
+    )
     prompt = models.CharField(max_length=500)
     help_text = models.TextField(blank=True)
-    answer_type = models.CharField(max_length=20, choices=AnswerType.choices, default=AnswerType.TEXT)
+    answer_type = models.CharField(
+        max_length=20, choices=AnswerType.choices, default=AnswerType.TEXT
+    )
     is_required = models.BooleanField(default=False)
     order = models.PositiveIntegerField(default=0)
 
@@ -266,20 +312,33 @@ class EventStage(models.Model):
         COMPLETED = "completed", "Completed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_stages")
-    template_stage = models.ForeignKey(EventStageTemplate, on_delete=models.SET_NULL, blank=True, null=True)
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_stages"
+    )
+    template_stage = models.ForeignKey(
+        EventStageTemplate, on_delete=models.SET_NULL, blank=True, null=True
+    )
     name = models.CharField(max_length=200)
     slug = models.SlugField(max_length=120)
     description = models.TextField(blank=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.NOT_STARTED)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.NOT_STARTED
+    )
     order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["order", "id"]
-        constraints = [models.UniqueConstraint(fields=["event", "slug"], name="unique_event_stage_slug")]
-        indexes = [models.Index(fields=["event", "order"]), models.Index(fields=["event", "status"])]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["event", "slug"], name="unique_event_stage_slug"
+            )
+        ]
+        indexes = [
+            models.Index(fields=["event", "order"]),
+            models.Index(fields=["event", "status"]),
+        ]
 
 
 class EventTask(models.Model):
@@ -290,11 +349,17 @@ class EventTask(models.Model):
         BLOCKED = "blocked", "Blocked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_tasks")
-    stage = models.ForeignKey(EventStage, on_delete=models.CASCADE, related_name="tasks")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_tasks"
+    )
+    stage = models.ForeignKey(
+        EventStage, on_delete=models.CASCADE, related_name="tasks"
+    )
     title = models.CharField(max_length=300)
     description = models.TextField(blank=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     due_date = models.DateField(blank=True, null=True)
     assigned_to = models.CharField(max_length=200, blank=True)
     notes = models.TextField(blank=True)
@@ -304,7 +369,11 @@ class EventTask(models.Model):
 
     class Meta:
         ordering = ["stage__order", "order", "id"]
-        indexes = [models.Index(fields=["event", "status"]), models.Index(fields=["event", "due_date"]), models.Index(fields=["stage", "order"])]
+        indexes = [
+            models.Index(fields=["event", "status"]),
+            models.Index(fields=["event", "due_date"]),
+            models.Index(fields=["stage", "order"]),
+        ]
 
 
 class EventBudgetItem(models.Model):
@@ -314,13 +383,21 @@ class EventBudgetItem(models.Model):
         PAID = "paid", "Paid"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_budget_items")
-    stage = models.ForeignKey(EventStage, on_delete=models.CASCADE, related_name="budget_items")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_budget_items"
+    )
+    stage = models.ForeignKey(
+        EventStage, on_delete=models.CASCADE, related_name="budget_items"
+    )
     category = models.CharField(max_length=120)
     item = models.CharField(max_length=300)
     estimated_cost = models.DecimalField(max_digits=14, decimal_places=2, default=0)
-    actual_cost = models.DecimalField(max_digits=14, decimal_places=2, blank=True, null=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNED)
+    actual_cost = models.DecimalField(
+        max_digits=14, decimal_places=2, blank=True, null=True
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PLANNED
+    )
     notes = models.TextField(blank=True)
     order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
@@ -328,7 +405,11 @@ class EventBudgetItem(models.Model):
 
     class Meta:
         ordering = ["stage__order", "order", "id"]
-        indexes = [models.Index(fields=["event", "category"]), models.Index(fields=["event", "status"]), models.Index(fields=["stage", "order"])]
+        indexes = [
+            models.Index(fields=["event", "category"]),
+            models.Index(fields=["event", "status"]),
+            models.Index(fields=["stage", "order"]),
+        ]
 
 
 class EventVendorRequirement(models.Model):
@@ -338,15 +419,27 @@ class EventVendorRequirement(models.Model):
         BOOKED = "booked", "Booked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_vendor_requirements")
-    stage = models.ForeignKey(EventStage, on_delete=models.CASCADE, related_name="vendor_requirements")
-    assigned_vendor = models.ForeignKey("vendors.VendorProfile", on_delete=models.SET_NULL, blank=True, null=True)
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_vendor_requirements"
+    )
+    stage = models.ForeignKey(
+        EventStage, on_delete=models.CASCADE, related_name="vendor_requirements"
+    )
+    assigned_vendor = models.ForeignKey(
+        "vendors.VendorProfile", on_delete=models.SET_NULL, blank=True, null=True
+    )
     category = models.CharField(max_length=120)
     title = models.CharField(max_length=300)
     description = models.TextField(blank=True)
-    minimum_budget = models.DecimalField(max_digits=14, decimal_places=2, blank=True, null=True)
-    maximum_budget = models.DecimalField(max_digits=14, decimal_places=2, blank=True, null=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.OPEN)
+    minimum_budget = models.DecimalField(
+        max_digits=14, decimal_places=2, blank=True, null=True
+    )
+    maximum_budget = models.DecimalField(
+        max_digits=14, decimal_places=2, blank=True, null=True
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.OPEN
+    )
     notes = models.TextField(blank=True)
     order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
@@ -354,14 +447,24 @@ class EventVendorRequirement(models.Model):
 
     class Meta:
         ordering = ["stage__order", "order", "id"]
-        indexes = [models.Index(fields=["event", "status"]), models.Index(fields=["event", "category"]), models.Index(fields=["stage", "order"])]
+        indexes = [
+            models.Index(fields=["event", "status"]),
+            models.Index(fields=["event", "category"]),
+            models.Index(fields=["stage", "order"]),
+        ]
 
 
 class EventQuestionAnswer(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_answers")
-    stage = models.ForeignKey(EventStage, on_delete=models.CASCADE, related_name="answers")
-    question_template = models.ForeignKey(EventQuestionTemplate, on_delete=models.SET_NULL, blank=True, null=True)
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_answers"
+    )
+    stage = models.ForeignKey(
+        EventStage, on_delete=models.CASCADE, related_name="answers"
+    )
+    question_template = models.ForeignKey(
+        EventQuestionTemplate, on_delete=models.SET_NULL, blank=True, null=True
+    )
     question = models.CharField(max_length=500)
     answer = models.JSONField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -378,26 +481,47 @@ class EventTimelineItem(models.Model):
         COMPLETED = "completed", "Completed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_timeline_items")
-    stage = models.ForeignKey(EventStage, on_delete=models.CASCADE, related_name="timeline_items", blank=True, null=True)
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_timeline_items"
+    )
+    stage = models.ForeignKey(
+        EventStage,
+        on_delete=models.CASCADE,
+        related_name="timeline_items",
+        blank=True,
+        null=True,
+    )
     title = models.CharField(max_length=300)
     scheduled_at = models.DateTimeField(blank=True, null=True)
     location = models.CharField(max_length=300, blank=True)
     description = models.TextField(blank=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PLANNED)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PLANNED
+    )
     order = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["scheduled_at", "order", "id"]
-        indexes = [models.Index(fields=["event", "scheduled_at"]), models.Index(fields=["event", "status"])]
+        indexes = [
+            models.Index(fields=["event", "scheduled_at"]),
+            models.Index(fields=["event", "status"]),
+        ]
 
 
 class EventDocument(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_documents")
-    stage = models.ForeignKey(EventStage, on_delete=models.CASCADE, related_name="documents", blank=True, null=True)
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_documents"
+    )
+    stage = models.ForeignKey(
+        EventStage,
+        on_delete=models.CASCADE,
+        related_name="documents",
+        blank=True,
+        null=True,
+    )
     title = models.CharField(max_length=300)
     document_type = models.CharField(max_length=100, blank=True)
     file_url = models.URLField()
@@ -412,7 +536,9 @@ class EventDocument(models.Model):
 
 class EventActivityLog(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="workspace_activity")
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="workspace_activity"
+    )
     actor = models.ForeignKey(User, on_delete=models.SET_NULL, blank=True, null=True)
     action = models.CharField(max_length=100)
     entity_type = models.CharField(max_length=100, blank=True)
@@ -422,4 +548,7 @@ class EventActivityLog(models.Model):
 
     class Meta:
         ordering = ["-created_at"]
-        indexes = [models.Index(fields=["event", "-created_at"]), models.Index(fields=["event", "action"])]
+        indexes = [
+            models.Index(fields=["event", "-created_at"]),
+            models.Index(fields=["event", "action"]),
+        ]

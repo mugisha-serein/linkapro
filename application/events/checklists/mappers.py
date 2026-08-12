@@ -1,7 +1,6 @@
+from application.events.checklists.dtos import ChecklistDTO, ChecklistItemDTO
 from domain.events.checklists.entity import Checklist
 from domain.events.checklists.item import ChecklistItem
-
-from application.events.checklists.dtos import ChecklistDTO, ChecklistItemDTO
 
 
 def to_checklist_dto(c: Checklist) -> ChecklistDTO:
@@ -18,4 +17,3 @@ def to_checklist_item_dto(i: ChecklistItem) -> ChecklistItemDTO:
         assigned_to=i.assigned_to,
         order=i.order,
     )
-

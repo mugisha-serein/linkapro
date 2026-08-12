@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -10,4 +10,3 @@ class GetChecklistQuery:
 @dataclass(frozen=True)
 class ListChecklistsByEventQuery:
     event_id: uuid.UUID
-

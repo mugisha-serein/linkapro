@@ -1,19 +1,21 @@
-import logging
 import hashlib
 import hmac
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.utils import timezone
 
 from application.identity.recovery import NO_ACTIVE_ACCOUNT_REASON
-from interface.identity.models import PasswordResetEmailDelivery, User
-from infrastructure.identity.jwt_token_service import JWTTokenService
 from infrastructure.adapters.notifications.resend_email_sender import ResendEmailSender
+from infrastructure.identity.jwt_token_service import JWTTokenService
+from interface.identity.models import PasswordResetEmailDelivery, User
 
 logger = logging.getLogger(__name__)
 
-GENERIC_FORGOT_PASSWORD_DETAIL = "If an account exists for that email, password reset instructions have been sent."
+GENERIC_FORGOT_PASSWORD_DETAIL = (
+    "If an account exists for that email, password reset instructions have been sent."
+)
 
 
 def request_password_reset_email(user_id) -> bool:
@@ -41,7 +43,11 @@ def request_password_reset_email(user_id) -> bool:
     provider = _email_provider()
     logger.info(
         "forgot_password_requested",
-        extra={"email_domain": email_domain, "masked_email": masked_email, "provider": provider},
+        extra={
+            "email_domain": email_domain,
+            "masked_email": masked_email,
+            "provider": provider,
+        },
     )
 
     delivery = PasswordResetEmailDelivery.objects.create(
@@ -69,7 +75,7 @@ def request_password_reset_email(user_id) -> bool:
         send_password_reset_email_task.delay(str(user.id), token, str(delivery.id))
     except Exception as exc:
         _mark_delivery_deferred(delivery, exc)
-        logger.error(
+        logger.exception(
             "password_reset_email_dispatch_failed",
             extra={
                 "delivery_id": str(delivery.id),
@@ -79,9 +85,8 @@ def request_password_reset_email(user_id) -> bool:
                 "provider": provider,
                 "error_type": exc.__class__.__name__,
             },
-            exc_info=True,
         )
-        logger.error(
+        logger.exception(
             "forgot_password_email_dispatch_deferred",
             extra={
                 "delivery_id": str(delivery.id),
@@ -91,7 +96,6 @@ def request_password_reset_email(user_id) -> bool:
                 "provider": provider,
                 "error_type": exc.__class__.__name__,
             },
-            exc_info=True,
         )
         return False
 
@@ -161,7 +165,7 @@ def send_password_reset_email(
     except Exception as exc:
         if delivery:
             _mark_delivery_failed(delivery, exc.__class__.__name__, attempt)
-        logger.error(
+        logger.exception(
             "password_reset_email_failed",
             extra={
                 "delivery_id": str(delivery.id) if delivery else None,
@@ -173,7 +177,6 @@ def send_password_reset_email(
                 "attempt": attempt,
                 "error_type": exc.__class__.__name__,
             },
-            exc_info=True,
         )
         raise
 
@@ -203,13 +206,13 @@ def build_password_reset_url(token: str) -> str:
 def _frontend_url() -> str:
     frontend_url = (getattr(settings, "FRONTEND_URL", "") or "").strip().rstrip("/")
     if not frontend_url:
-        logger.error(
+        logger.exception(
             "email_backend_misconfigured",
             extra={"reason": "frontend_url_missing", "provider": _email_provider()},
         )
         raise ValueError("FRONTEND_URL is not configured")
     if not settings.DEBUG and not frontend_url.lower().startswith("https://"):
-        logger.error(
+        logger.exception(
             "email_backend_misconfigured",
             extra={"reason": "frontend_url_not_https", "provider": _email_provider()},
         )
@@ -259,19 +262,31 @@ def _get_delivery(delivery_id: str | None) -> PasswordResetEmailDelivery | None:
     return PasswordResetEmailDelivery.objects.filter(id=delivery_id).first()
 
 
-def _mark_delivery_deferred(delivery: PasswordResetEmailDelivery, exc: Exception) -> None:
+def _mark_delivery_deferred(
+    delivery: PasswordResetEmailDelivery, exc: Exception
+) -> None:
     delivery.status = PasswordResetEmailDelivery.Status.DEFERRED
     delivery.failure_reason = exc.__class__.__name__[:255]
     delivery.failed_at = timezone.now()
     delivery.save(update_fields=["status", "failure_reason", "failed_at", "updated_at"])
 
 
-def _mark_delivery_failed(delivery: PasswordResetEmailDelivery, reason: str, attempt: int) -> None:
+def _mark_delivery_failed(
+    delivery: PasswordResetEmailDelivery, reason: str, attempt: int
+) -> None:
     delivery.status = PasswordResetEmailDelivery.Status.FAILED
     delivery.failure_reason = reason[:255]
     delivery.attempts = max(delivery.attempts + 1, attempt)
     delivery.failed_at = timezone.now()
-    delivery.save(update_fields=["status", "failure_reason", "attempts", "failed_at", "updated_at"])
+    delivery.save(
+        update_fields=[
+            "status",
+            "failure_reason",
+            "attempts",
+            "failed_at",
+            "updated_at",
+        ]
+    )
 
 
 def _mark_delivery_sent(delivery: PasswordResetEmailDelivery, attempt: int) -> None:
@@ -279,4 +294,6 @@ def _mark_delivery_sent(delivery: PasswordResetEmailDelivery, attempt: int) -> N
     delivery.failure_reason = ""
     delivery.attempts = max(delivery.attempts + 1, attempt)
     delivery.sent_at = timezone.now()
-    delivery.save(update_fields=["status", "failure_reason", "attempts", "sent_at", "updated_at"])
+    delivery.save(
+        update_fields=["status", "failure_reason", "attempts", "sent_at", "updated_at"]
+    )

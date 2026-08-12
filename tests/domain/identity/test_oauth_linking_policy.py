@@ -105,6 +105,8 @@ def test_existing_link_mismatch_is_rejected_by_policy():
             provider_user_id="google-new",
             account=account,
             provider_identity_link=None,
-            existing_account_link=_link(user_id=account.id, provider_user_id="google-old"),
+            existing_account_link=_link(
+                user_id=account.id, provider_user_id="google-old"
+            ),
             provider_email_verified=True,
         )

@@ -1,12 +1,12 @@
 import uuid
 from decimal import Decimal
-from typing import Optional, List, Tuple
-from sqlalchemy import select, func, and_, or_, case
+
+from sqlalchemy import and_, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from domain.marketplace.entities import VendorListing, Review
-from domain.marketplace.interfaces import IVendorListingRepository, IReviewRepository
-from fastapi_app.marketplace.models import VendorListingModel, ReviewModel
+from domain.marketplace.entities import Review, VendorListing
+from domain.marketplace.interfaces import IReviewRepository, IVendorListingRepository
+from fastapi_app.marketplace.models import ReviewModel, VendorListingModel
 
 MAX_PAGE_SIZE = 50
 
@@ -15,8 +15,10 @@ class AsyncVendorListingRepository(IVendorListingRepository):
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_vendor_id(self, vendor_id: uuid.UUID) -> Optional[VendorListing]:
-        stmt = select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+    async def get_by_vendor_id(self, vendor_id: uuid.UUID) -> VendorListing | None:
+        stmt = select(VendorListingModel).where(
+            VendorListingModel.vendor_id == vendor_id
+        )
         stmt = stmt.where(VendorListingModel.approval_status == "approved")
         result = await self.session.execute(stmt)
         model = result.scalar_one_or_none()
@@ -24,15 +26,15 @@ class AsyncVendorListingRepository(IVendorListingRepository):
 
     async def search(
         self,
-        query: Optional[str] = None,
-        category: Optional[str] = None,
-        location: Optional[str] = None,
-        min_rating: Optional[float] = None,
-        min_price: Optional[Decimal] = None,
-        max_price: Optional[Decimal] = None,
+        query: str | None = None,
+        category: str | None = None,
+        location: str | None = None,
+        min_rating: float | None = None,
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         limit: int = 20,
         offset: int = 0,
-    ) -> Tuple[List[VendorListing], int]:
+    ) -> tuple[list[VendorListing], int]:
         normalized_query = self._sanitize_query(query)
         normalized_category = self._sanitize_filter(category)
         normalized_location = self._sanitize_filter(location)
@@ -59,9 +61,15 @@ class AsyncVendorListingRepository(IVendorListingRepository):
                     )
                 )
         if normalized_category:
-            conditions.append(func.lower(VendorListingModel.category) == normalized_category)
+            conditions.append(
+                func.lower(VendorListingModel.category) == normalized_category
+            )
         if normalized_location:
-            conditions.append(func.lower(VendorListingModel.service_area).like(f"%{normalized_location}%"))
+            conditions.append(
+                func.lower(VendorListingModel.service_area).like(
+                    f"%{normalized_location}%"
+                )
+            )
         if min_rating is not None:
             conditions.append(VendorListingModel.average_rating >= min_rating)
         if min_price is not None:
@@ -77,7 +85,9 @@ class AsyncVendorListingRepository(IVendorListingRepository):
             ts_query=ts_query,
         ).label("search_rank")
 
-        count_stmt = select(func.count()).select_from(VendorListingModel).where(where_clause)
+        count_stmt = (
+            select(func.count()).select_from(VendorListingModel).where(where_clause)
+        )
         total_result = await self.session.execute(count_stmt)
         total = int(total_result.scalar_one())
 
@@ -93,7 +103,9 @@ class AsyncVendorListingRepository(IVendorListingRepository):
 
     async def save(self, listing: VendorListing) -> VendorListing:
         result = await self.session.execute(
-            select(VendorListingModel).where(VendorListingModel.vendor_id == listing.vendor_id)
+            select(VendorListingModel).where(
+                VendorListingModel.vendor_id == listing.vendor_id
+            )
         )
         model = result.scalar_one_or_none()
         if model is None:
@@ -122,7 +134,9 @@ class AsyncVendorListingRepository(IVendorListingRepository):
         return self._to_domain(model)
 
     async def delete(self, vendor_id: uuid.UUID) -> None:
-        stmt = select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+        stmt = select(VendorListingModel).where(
+            VendorListingModel.vendor_id == vendor_id
+        )
         result = await self.session.execute(stmt)
         model = result.scalar_one_or_none()
         if model:
@@ -152,13 +166,15 @@ class AsyncVendorListingRepository(IVendorListingRepository):
     def _rank_expression(
         self,
         *,
-        query_text: Optional[str],
-        normalized_category: Optional[str],
-        normalized_location: Optional[str],
+        query_text: str | None,
+        normalized_category: str | None,
+        normalized_location: str | None,
         ts_query,
     ):
         if ts_query is not None:
-            text_rank = func.coalesce(func.ts_rank_cd(VendorListingModel.search_vector, ts_query), 0.0)
+            text_rank = func.coalesce(
+                func.ts_rank_cd(VendorListingModel.search_vector, ts_query), 0.0
+            )
         elif query_text:
             pattern = f"%{query_text}%"
             text_rank = case(
@@ -194,14 +210,14 @@ class AsyncVendorListingRepository(IVendorListingRepository):
         return bool(bind and bind.dialect.name == "postgresql")
 
     @staticmethod
-    def _sanitize_query(query: Optional[str]) -> Optional[str]:
+    def _sanitize_query(query: str | None) -> str | None:
         if not query:
             return None
         normalized = " ".join(query.strip().split()).lower()
         return normalized[:128] or None
 
     @staticmethod
-    def _sanitize_filter(value: Optional[str]) -> Optional[str]:
+    def _sanitize_filter(value: str | None) -> str | None:
         if not value:
             return None
         normalized = " ".join(value.strip().split()).lower()
@@ -212,14 +228,22 @@ class AsyncReviewRepository(IReviewRepository):
     def __init__(self, session: AsyncSession):
         self.session = session
 
-    async def get_by_id(self, review_id: uuid.UUID) -> Optional[Review]:
+    async def get_by_id(self, review_id: uuid.UUID) -> Review | None:
         stmt = select(ReviewModel).where(ReviewModel.id == review_id)
         result = await self.session.execute(stmt)
         model = result.scalar_one_or_none()
         return self._to_domain(model) if model else None
 
-    async def list_by_vendor(self, vendor_id: uuid.UUID, limit: int = 20, offset: int = 0) -> List[Review]:
-        stmt = select(ReviewModel).where(ReviewModel.vendor_id == vendor_id).order_by(ReviewModel.created_at.desc()).limit(limit).offset(offset)
+    async def list_by_vendor(
+        self, vendor_id: uuid.UUID, limit: int = 20, offset: int = 0
+    ) -> list[Review]:
+        stmt = (
+            select(ReviewModel)
+            .where(ReviewModel.vendor_id == vendor_id)
+            .order_by(ReviewModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
         result = await self.session.execute(stmt)
         models = result.scalars().all()
         return [self._to_domain(m) for m in models]
@@ -259,7 +283,9 @@ class AsyncReviewRepository(IReviewRepository):
                 raise
 
     async def get_average_rating(self, vendor_id: uuid.UUID) -> float:
-        stmt = select(func.avg(ReviewModel.rating)).where(ReviewModel.vendor_id == vendor_id)
+        stmt = select(func.avg(ReviewModel.rating)).where(
+            ReviewModel.vendor_id == vendor_id
+        )
         result = await self.session.execute(stmt)
         avg = result.scalar()
         return float(avg) if avg else 0.0
@@ -269,7 +295,9 @@ class AsyncReviewRepository(IReviewRepository):
         count_stmt = select(func.count()).where(ReviewModel.vendor_id == vendor_id)
         result = await self.session.execute(count_stmt)
         total_reviews = result.scalar_one()
-        stmt = select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+        stmt = select(VendorListingModel).where(
+            VendorListingModel.vendor_id == vendor_id
+        )
         result = await self.session.execute(stmt)
         listing = result.scalar_one_or_none()
         if listing:

@@ -4,9 +4,8 @@ from unittest.mock import Mock
 import pytest
 
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
-from interface.identity.models import User
 from infrastructure.repos.profile.django_repository import DjangoVendorProfileRepository
-
+from interface.identity.models import User
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -22,7 +21,9 @@ def _create_vendor_user() -> User:
     )
 
 
-def _profile_for(user: User, *, status: VendorStatus = VendorStatus.APPROVED) -> VendorProfile:
+def _profile_for(
+    user: User, *, status: VendorStatus = VendorStatus.APPROVED
+) -> VendorProfile:
     return VendorProfile(
         id=uuid.uuid4(),
         user_id=user.id,

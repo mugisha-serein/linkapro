@@ -3,8 +3,8 @@ from __future__ import annotations
 import uuid
 
 from domain.vendors.profile.rules import get_profile_completion_errors
-from interface.vendors.models import VendorProfile as DjangoVendorProfile
 from infrastructure.repos.analytics import metrics
+from interface.vendors.models import VendorProfile as DjangoVendorProfile
 
 PROFILE_STRENGTH_LOW = "profile_strength_low"
 NO_ACTIVE_PACKAGES = "no_active_packages"

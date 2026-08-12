@@ -1,6 +1,6 @@
-from payments.application.ports import IPaymentRepository
 from payments.application.dtos import PaymentStatusDTO
 from payments.application.exceptions import PaymentNotFoundError
+from payments.application.ports import IPaymentRepository
 
 
 class PaymentQueryHandlers:

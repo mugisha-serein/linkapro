@@ -1,8 +1,7 @@
 """User account persistence port."""
 
-from abc import ABC, abstractmethod
-from typing import Optional
 import uuid
+from abc import ABC, abstractmethod
 
 from domain.identity.account import User
 from domain.identity.credentials import Email, PasswordHistory
@@ -10,11 +9,11 @@ from domain.identity.credentials import Email, PasswordHistory
 
 class AccountRepository(ABC):
     @abstractmethod
-    def get_by_id(self, user_id: uuid.UUID) -> Optional[User]:
+    def get_by_id(self, user_id: uuid.UUID) -> User | None:
         """Retrieve user by ID."""
 
     @abstractmethod
-    def get_by_email(self, email: Email) -> Optional[User]:
+    def get_by_email(self, email: Email) -> User | None:
         """Retrieve user by email."""
 
     @abstractmethod

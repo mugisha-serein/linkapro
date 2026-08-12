@@ -1,15 +1,15 @@
 import threading
 import uuid
-import pytest
-from datetime import datetime
-from unittest.mock import Mock, patch
+from unittest.mock import Mock
 
+import pytest
+
+from domain.shared.utils import utc_now
 from payments.application.commands import ProcessWebhookCommand
 from payments.application.handlers import PaymentCommandHandlers
 from payments.domain.entities import Payment
-from payments.domain.value_objects import Money, Currency
-from payments.domain.enums import PaymentMethod, PaymentEnv, PaymentStatus
-from domain.shared.utils import utc_now
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.value_objects import Currency, Money
 
 
 def create_webhook_cmd():

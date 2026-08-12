@@ -23,7 +23,10 @@ def generate_event_workspace(event: Event) -> list[EventStage]:
     if existing:
         return existing
 
-    if event.event_type == Event.EventType.WEDDING and event.country.lower() == "rwanda":
+    if (
+        event.event_type == Event.EventType.WEDDING
+        and event.country.lower() == "rwanda"
+    ):
         template = ensure_rwanda_wedding_template()
         template_filter = {"id": template.id}
     else:

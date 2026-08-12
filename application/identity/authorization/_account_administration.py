@@ -96,7 +96,9 @@ def load_authorized_role_assignment_context(
     return AccountAdministrationContext(actor=actor, target=target)
 
 
-def save_and_dispatch(*, account_repository: AccountRepository, event_outbox, target: User) -> None:
+def save_and_dispatch(
+    *, account_repository: AccountRepository, event_outbox, target: User
+) -> None:
     account_repository.save(target)
     for event in target.pull_events():
         event_outbox.dispatch(event)

@@ -1,18 +1,20 @@
 from __future__ import annotations
 
-from datetime import timedelta
-from decimal import Decimal
 import logging
 import uuid
+from datetime import timedelta
+from decimal import Decimal
 
 from celery import shared_task
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from application.notifications.event_map import PAYMENT_EVENT_TO_TEMPLATE, payment_notification_context
+from application.notifications.event_map import (
+    PAYMENT_EVENT_TO_TEMPLATE,
+    payment_notification_context,
+)
 from interface.payments.models import Payment, PaymentDomainEventOutbox
-
 
 logger = logging.getLogger(__name__)
 MAX_PAYMENT_EVENT_ATTEMPTS = 5
@@ -22,7 +24,11 @@ PAYMENT_DECIMALS = {
 }
 
 
-@shared_task(bind=True, name="tasks.payment_domain_events.publish_payment_domain_event_task", max_retries=0)
+@shared_task(
+    bind=True,
+    name="tasks.payment_domain_events.publish_payment_domain_event_task",
+    max_retries=0,
+)
 def publish_payment_domain_event_task(self, event_id: str) -> bool:
     return publish_payment_domain_event(event_id)
 
@@ -52,15 +58,21 @@ def retry_due_payment_domain_events_task(batch_size: int = 50) -> dict:
         try:
             if publish_payment_domain_event(event_id):
                 published += 1
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             failed += 1
-    return {"attempted": len(ids) + len(due_ids), "published": published, "failed": failed}
+    return {
+        "attempted": len(ids) + len(due_ids),
+        "published": published,
+        "failed": failed,
+    }
 
 
 def publish_payment_domain_event(event_id: str | uuid.UUID) -> bool:
     with transaction.atomic():
         try:
-            event = PaymentDomainEventOutbox.objects.select_for_update().get(id=event_id)
+            event = PaymentDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
         except PaymentDomainEventOutbox.DoesNotExist:
             return False
         if event.status == PaymentDomainEventOutbox.Status.PUBLISHED:
@@ -74,12 +86,22 @@ def publish_payment_domain_event(event_id: str | uuid.UUID) -> bool:
     try:
         # Payment domain events are durably recorded for downstream consumers.
         with transaction.atomic():
-            event = PaymentDomainEventOutbox.objects.select_for_update().get(id=event_id)
+            event = PaymentDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
             event.status = PaymentDomainEventOutbox.Status.PUBLISHED
             event.published_at = timezone.now()
             event.last_error = None
             event.next_attempt_at = None
-            event.save(update_fields=["status", "published_at", "last_error", "next_attempt_at", "updated_at"])
+            event.save(
+                update_fields=[
+                    "status",
+                    "published_at",
+                    "last_error",
+                    "next_attempt_at",
+                    "updated_at",
+                ]
+            )
         try:
             _enqueue_email_notification(event)
         except Exception:
@@ -107,7 +129,9 @@ def _enqueue_email_notification(event: PaymentDomainEventOutbox) -> None:
     send_email_task.delay(**notification)
 
 
-def _notification_for_event(event: PaymentDomainEventOutbox, template: str) -> dict | None:
+def _notification_for_event(
+    event: PaymentDomainEventOutbox, template: str
+) -> dict | None:
     payment = (
         Payment.objects.select_related("user")
         .filter(id=(event.payload or {}).get("payment_id") or event.aggregate_id)
@@ -154,6 +178,8 @@ def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
             event.next_attempt_at = None
         else:
             event.status = PaymentDomainEventOutbox.Status.PENDING
-            delay = min(2 ** event.attempts, 300)
+            delay = min(2**event.attempts, 300)
             event.next_attempt_at = timezone.now() + timedelta(seconds=delay)
-        event.save(update_fields=["status", "last_error", "next_attempt_at", "updated_at"])
+        event.save(
+            update_fields=["status", "last_error", "next_attempt_at", "updated_at"]
+        )

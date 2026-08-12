@@ -1,8 +1,12 @@
 """Complete a password login that requires MFA."""
 
-from .authenticated_session_issuer import AuthenticationDecision, AuthenticationStatus, AuthenticatedSessionIssuer
-from application.identity.authentication.complete_mfa_login_command import LoginTwoFactorCommand
-from application.identity.mfa.consume_recovery_code import ConsumeRecoveryCodeCommand, ConsumeRecoveryCodeUseCase
+from application.identity.authentication.complete_mfa_login_command import (
+    LoginTwoFactorCommand,
+)
+from application.identity.mfa.consume_recovery_code import (
+    ConsumeRecoveryCodeCommand,
+    ConsumeRecoveryCodeUseCase,
+)
 from application.identity.shared.ports import (
     AccountRepository,
     EventOutbox,
@@ -15,6 +19,12 @@ from application.identity.shared.ports import (
 from domain.identity.authentication import evaluate_authentication_eligibility
 from domain.identity.mfa import MfaChallengeExpired, MfaChallengePolicy
 from domain.shared.utils import utc_now
+
+from .authenticated_session_issuer import (
+    AuthenticatedSessionIssuer,
+    AuthenticationDecision,
+    AuthenticationStatus,
+)
 
 
 class CompleteMfaLoginUseCase:
@@ -48,14 +58,20 @@ class CompleteMfaLoginUseCase:
     def execute(self, cmd: LoginTwoFactorCommand) -> AuthenticationDecision:
         grant = self.token_service.inspect_mfa_login_grant(cmd.temp_token)
         if not grant:
-            return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
+            return AuthenticationDecision(
+                status=AuthenticationStatus.INVALID_TEMP_TOKEN
+            )
 
         if self.token_blacklist.is_mfa_grant_blacklisted(grant):
-            return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
+            return AuthenticationDecision(
+                status=AuthenticationStatus.INVALID_TEMP_TOKEN
+            )
 
         user = self.account_repository.get_by_id(grant.account_id)
         if not user:
-            return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
+            return AuthenticationDecision(
+                status=AuthenticationStatus.INVALID_TEMP_TOKEN
+            )
         # The account may have been restricted between the MFA challenge being
         # issued and this code submission; re-check eligibility through the
         # same policy as the login step (single source of truth).
@@ -68,11 +84,15 @@ class CompleteMfaLoginUseCase:
 
         secret = self.totp_secret_repository.get_totp_secret(user.id)
         if not secret:
-            return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
+            return AuthenticationDecision(
+                status=AuthenticationStatus.INVALID_TEMP_TOKEN
+            )
 
         challenge = self.mfa_challenge_repository.get(grant.challenge_id)
         if challenge is None or challenge.user_id != user.id:
-            return AuthenticationDecision(status=AuthenticationStatus.INVALID_TEMP_TOKEN)
+            return AuthenticationDecision(
+                status=AuthenticationStatus.INVALID_TEMP_TOKEN
+            )
 
         now = utc_now()
         totp_accepted = self.totp_service.verify(secret, cmd.token, now=now)
@@ -89,7 +109,9 @@ class CompleteMfaLoginUseCase:
         if not result.accepted:
             self.mfa_challenge_repository.save(result.challenge)
             return AuthenticationDecision(status=AuthenticationStatus.INVALID_MFA_CODE)
-        if totp_accepted and self.mfa_replay_store.has_been_used(challenge.id, cmd.token):
+        if totp_accepted and self.mfa_replay_store.has_been_used(
+            challenge.id, cmd.token
+        ):
             return AuthenticationDecision(status=AuthenticationStatus.INVALID_MFA_CODE)
         if totp_accepted:
             self.mfa_replay_store.mark_used(

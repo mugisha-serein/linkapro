@@ -23,7 +23,11 @@ def send_email_task(self, *, to: str, template: str, context: dict) -> bool:
     except Exception as exc:
         logger.warning(
             "notification_email_retry_scheduled",
-            extra={"template": template, "to": to, "attempt": int(getattr(self.request, "retries", 0) or 0) + 1},
+            extra={
+                "template": template,
+                "to": to,
+                "attempt": int(getattr(self.request, "retries", 0) or 0) + 1,
+            },
             exc_info=True,
         )
         raise self.retry(exc=exc)

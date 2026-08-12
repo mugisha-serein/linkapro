@@ -1,10 +1,12 @@
 """Person name value object."""
+
 from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class PersonName:
     """Person name used by the identity domain."""
+
     first_name: str
     last_name: str
 

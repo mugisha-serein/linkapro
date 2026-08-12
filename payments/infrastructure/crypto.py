@@ -1,5 +1,7 @@
 import secrets
+
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+
 from payments.domain.value_objects import EncryptedField
 
 

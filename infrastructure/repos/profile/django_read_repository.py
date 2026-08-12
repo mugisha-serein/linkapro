@@ -2,15 +2,19 @@ from __future__ import annotations
 
 import uuid
 
+from application.vendors.analytics.ports import VendorReadPort
 from application.vendors.packages.dtos import ServicePackageDTO
 from application.vendors.shared.dtos import PageDTO
-from application.vendors.analytics.ports import VendorReadPort
 from domain.vendors.shared.pagination import PageRequest
+from infrastructure.repos.analytics.django_read_repository import (
+    DjangoVendorAnalyticsReadRepositoryMixin,
+)
 from interface.vendors.models import ServicePackage
-from infrastructure.repos.analytics.django_read_repository import DjangoVendorAnalyticsReadRepositoryMixin
 
 
-class DjangoVendorReadRepository(DjangoVendorAnalyticsReadRepositoryMixin, VendorReadPort):
+class DjangoVendorReadRepository(
+    DjangoVendorAnalyticsReadRepositoryMixin, VendorReadPort
+):
     def list_service_packages(
         self,
         vendor_id: uuid.UUID,

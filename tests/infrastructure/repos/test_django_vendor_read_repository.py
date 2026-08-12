@@ -1,7 +1,9 @@
 import uuid
 from types import SimpleNamespace
 
-from infrastructure.repos.profile.django_read_repository import DjangoVendorReadRepository
+from infrastructure.repos.profile.django_read_repository import (
+    DjangoVendorReadRepository,
+)
 
 
 def _profile(**overrides):
@@ -22,21 +24,34 @@ def test_dashboard_completion_percentage_keeps_domain_completeness_meaning_with_
     complete_profile = _profile()
     incomplete_other_profile = _profile(category="other", custom_category="")
 
-    assert DjangoVendorReadRepository.strict_profile_completion_errors(complete_profile) == {}
-    assert DjangoVendorReadRepository.dashboard_completion_percentage(
-        complete_profile,
-        portfolio_count=0,
-        package_count=0,
-    ) == 75
+    assert (
+        DjangoVendorReadRepository.strict_profile_completion_errors(complete_profile)
+        == {}
+    )
+    assert (
+        DjangoVendorReadRepository.dashboard_completion_percentage(
+            complete_profile,
+            portfolio_count=0,
+            package_count=0,
+        )
+        == 75
+    )
 
-    strict_errors = DjangoVendorReadRepository.strict_profile_completion_errors(incomplete_other_profile)
+    strict_errors = DjangoVendorReadRepository.strict_profile_completion_errors(
+        incomplete_other_profile
+    )
 
-    assert strict_errors == {"custom_category": ["Tell us what service you provide when choosing Other."]}
-    assert DjangoVendorReadRepository.dashboard_completion_percentage(
-        incomplete_other_profile,
-        portfolio_count=1,
-        package_count=1,
-    ) < 100
+    assert strict_errors == {
+        "custom_category": ["Tell us what service you provide when choosing Other."]
+    }
+    assert (
+        DjangoVendorReadRepository.dashboard_completion_percentage(
+            incomplete_other_profile,
+            portfolio_count=1,
+            package_count=1,
+        )
+        < 100
+    )
 
 
 def test_analytics_builds_dto_from_normalized_metrics_mapping():
@@ -64,7 +79,10 @@ def test_analytics_builds_dto_from_normalized_metrics_mapping():
     assert analytics.response_rate == 66.67
     assert analytics.avg_response_time_hours is None
     assert analytics.conversion_rate is None
-    assert analytics.unavailable_metrics == ("avg_response_time_hours", "conversion_rate")
+    assert analytics.unavailable_metrics == (
+        "avg_response_time_hours",
+        "conversion_rate",
+    )
 
 
 def test_visibility_trend_builds_dto_from_metric_payload(monkeypatch):
@@ -79,7 +97,11 @@ def test_visibility_trend_builds_dto_from_metric_payload(monkeypatch):
         "infrastructure.repos.analytics.django_read_repository.load_visibility_trend",
         lambda vendor_id, months=6: {
             "points": (
-                {"month": "2026-07", "profile_views": 2, "marketplace_impressions": None},
+                {
+                    "month": "2026-07",
+                    "profile_views": 2,
+                    "marketplace_impressions": None,
+                },
             ),
             "unavailable_metrics": ("marketplace_search_impressions",),
         },

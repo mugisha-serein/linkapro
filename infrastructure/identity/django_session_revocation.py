@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from django.conf import settings
 from django.core.cache import cache
@@ -12,7 +12,6 @@ from django.db.models import F
 
 from application.identity.shared.ports import AUTH_TOKEN_VERSION_CLAIM
 from infrastructure.identity.django_models import user_model
-
 
 logger = logging.getLogger(__name__)
 
@@ -24,11 +23,13 @@ class UserTokenState:
     is_active: bool
 
 
-def revoke_user_sessions(user_id, *, reason: str, bump_auth_token_version: bool = True) -> None:
+def revoke_user_sessions(
+    user_id, *, reason: str, bump_auth_token_version: bool = True
+) -> None:
     """Invalidate tokens issued before this moment for a single identity user."""
     if not user_id:
         return
-    revoked_at = int(datetime.now(timezone.utc).timestamp())
+    revoked_at = int(datetime.now(UTC).timestamp())
     ttl = _session_revocation_ttl_seconds()
     new_version = (
         bump_user_auth_token_version(user_id)
@@ -52,9 +53,15 @@ def bump_user_auth_token_version(user_id) -> int | None:
     if not user_id:
         return None
 
-    updated = user_model().objects.filter(id=user_id).update(auth_token_version=F("auth_token_version") + 1)
+    updated = (
+        user_model()
+        .objects.filter(id=user_id)
+        .update(auth_token_version=F("auth_token_version") + 1)
+    )
     if not updated:
-        logger.warning("identity_auth_token_version_bump_skipped", extra={"user_id": str(user_id)})
+        logger.warning(
+            "identity_auth_token_version_bump_skipped", extra={"user_id": str(user_id)}
+        )
         return None
     return get_user_auth_token_version(user_id)
 
@@ -69,7 +76,8 @@ def get_user_token_state(user_id) -> UserTokenState | None:
         return None
 
     row = (
-        user_model().objects.filter(id=user_id)
+        user_model()
+        .objects.filter(id=user_id)
         .values("id", "auth_token_version", "is_active")
         .first()
     )
@@ -124,7 +132,7 @@ def _session_revocation_ttl_seconds() -> int:
 def _coerce_timestamp(value) -> int | None:
     if isinstance(value, datetime):
         if value.tzinfo is None:
-            value = value.replace(tzinfo=timezone.utc)
+            value = value.replace(tzinfo=UTC)
         return int(value.timestamp())
     try:
         return int(value)

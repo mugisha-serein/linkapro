@@ -5,15 +5,23 @@ import pytest
 from django.core.management import call_command
 from django.utils import timezone
 
-from interface.governance.marketplace_reconciliation import reconcile_marketplace_projection
+from interface.governance.marketplace_reconciliation import (
+    reconcile_marketplace_projection,
+)
 from interface.identity.models import User
 from interface.vendors.models import VendorProfile
 
 pytestmark = pytest.mark.django_db
 
 
-def create_vendor(*, status=VendorProfile.Status.APPROVED, description="A complete public vendor profile."):
-    user = User.objects.create_user(email=f"vendor-{uuid.uuid4()}@example.com", password="pass", role="vendor")
+def create_vendor(
+    *,
+    status=VendorProfile.Status.APPROVED,
+    description="A complete public vendor profile.",
+):
+    user = User.objects.create_user(
+        email=f"vendor-{uuid.uuid4()}@example.com", password="pass", role="vendor"
+    )
     return VendorProfile.objects.create(
         user=user,
         business_name="Reconciliation Vendor",
@@ -27,7 +35,9 @@ def create_vendor(*, status=VendorProfile.Status.APPROVED, description="A comple
     )
 
 
-def test_reconciliation_enqueues_approved_complete_and_deletes_stale_fastapi_rows(monkeypatch):
+def test_reconciliation_enqueues_approved_complete_and_deletes_stale_fastapi_rows(
+    monkeypatch,
+):
     approved = create_vendor()
     rejected = create_vendor(status=VendorProfile.Status.REJECTED)
     incomplete = create_vendor(description="Too short")
@@ -37,7 +47,12 @@ def test_reconciliation_enqueues_approved_complete_and_deletes_stale_fastapi_row
 
     monkeypatch.setattr(
         "interface.governance.marketplace_reconciliation.list_marketplace_projection_vendor_ids",
-        lambda: {str(approved.id), str(rejected.id), str(incomplete.id), missing_vendor_id},
+        lambda: {
+            str(approved.id),
+            str(rejected.id),
+            str(incomplete.id),
+            missing_vendor_id,
+        },
     )
     monkeypatch.setattr(
         "interface.governance.marketplace_reconciliation.enqueue_vendor_projection",
@@ -45,7 +60,9 @@ def test_reconciliation_enqueues_approved_complete_and_deletes_stale_fastapi_row
     )
     monkeypatch.setattr(
         "interface.governance.marketplace_reconciliation.delete_vendor_from_marketplace",
-        lambda vendor_id: deleted.append(str(vendor_id)) or {"status": "ok", "deleted": True},
+        lambda vendor_id: (
+            deleted.append(str(vendor_id)) or {"status": "ok", "deleted": True}
+        ),
     )
 
     result = reconcile_marketplace_projection()
@@ -74,7 +91,9 @@ def test_reconciliation_dry_run_does_not_delete_or_enqueue(monkeypatch):
     )
     monkeypatch.setattr(
         "interface.governance.marketplace_reconciliation.delete_vendor_from_marketplace",
-        lambda vendor_id: deleted.append(str(vendor_id)) or {"status": "ok", "deleted": True},
+        lambda vendor_id: (
+            deleted.append(str(vendor_id)) or {"status": "ok", "deleted": True}
+        ),
     )
 
     result = reconcile_marketplace_projection(dry_run=True)
@@ -89,7 +108,9 @@ def test_reconciliation_dry_run_does_not_delete_or_enqueue(monkeypatch):
     assert deleted == []
 
 
-def test_reconciliation_deletes_all_fastapi_rows_when_django_has_no_approved_vendors(monkeypatch):
+def test_reconciliation_deletes_all_fastapi_rows_when_django_has_no_approved_vendors(
+    monkeypatch,
+):
     create_vendor(status=VendorProfile.Status.PENDING_REVIEW)
     stale_ids = {str(uuid.uuid4()) for _ in range(4)}
     deleted = []
@@ -99,7 +120,9 @@ def test_reconciliation_deletes_all_fastapi_rows_when_django_has_no_approved_ven
     )
     monkeypatch.setattr(
         "interface.governance.marketplace_reconciliation.delete_vendor_from_marketplace",
-        lambda vendor_id: deleted.append(str(vendor_id)) or {"status": "ok", "deleted": True},
+        lambda vendor_id: (
+            deleted.append(str(vendor_id)) or {"status": "ok", "deleted": True}
+        ),
     )
 
     result = reconcile_marketplace_projection()

@@ -1,8 +1,8 @@
 """Request an email verification challenge."""
 
+import uuid
 from dataclasses import dataclass
 from typing import Protocol
-import uuid
 
 from application.identity.errors import UserNotFoundError
 from application.identity.shared.ports import (
@@ -20,8 +20,9 @@ from domain.identity.verification import (
 
 
 class EmailVerificationTokenIssuer(Protocol):
-    def create_email_verification_token(self, user_id: str, challenge_id: str) -> str:
-        ...
+    def create_email_verification_token(
+        self, user_id: str, challenge_id: str
+    ) -> str: ...
 
 
 @dataclass
@@ -49,7 +50,9 @@ class RequestEmailVerificationUseCase:
         self.token_service = token_service
         self.email_verification_sender = email_verification_sender
         self.event_outbox = event_outbox
-        self.verification_policy = verification_policy or VerificationPolicy(code_key=code_hmac_key)
+        self.verification_policy = verification_policy or VerificationPolicy(
+            code_key=code_hmac_key
+        )
 
     def execute(self, *, user_id: uuid.UUID) -> RequestEmailVerificationResult:
         user = self.account_repository.get_by_id(user_id)
@@ -80,4 +83,8 @@ class RequestEmailVerificationUseCase:
         )
 
 
-__all__ = ["EmailVerificationTokenIssuer", "RequestEmailVerificationResult", "RequestEmailVerificationUseCase"]
+__all__ = [
+    "EmailVerificationTokenIssuer",
+    "RequestEmailVerificationResult",
+    "RequestEmailVerificationUseCase",
+]

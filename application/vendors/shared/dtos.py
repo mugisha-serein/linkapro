@@ -5,6 +5,7 @@ from typing import Generic, Literal, TypeVar
 
 T = TypeVar("T")
 
+
 @dataclass(frozen=True)
 class PageDTO(Generic[T]):
     items: tuple[T, ...]
@@ -15,12 +16,16 @@ class PageDTO(Generic[T]):
     pagination_mode: Literal["offset", "cursor"] = "offset"
 
     def __post_init__(self) -> None:
-        if not isinstance(self.total, int) or isinstance(self.total, bool) or self.total < 0:
+        if (
+            not isinstance(self.total, int)
+            or isinstance(self.total, bool)
+            or self.total < 0
+        ):
             raise ValueError("Page total must be a nonnegative integer.")
         if not isinstance(self.limit, int) or isinstance(self.limit, bool):
-            raise ValueError("Page limit must be an integer.")
+            raise ValueError("Page limit must be an integer.")  # noqa: TRY004 - ValueError is this module's validation contract
         if not isinstance(self.offset, int) or isinstance(self.offset, bool):
-            raise ValueError("Page offset must be an integer.")
+            raise ValueError("Page offset must be an integer.")  # noqa: TRY004 - ValueError is this module's validation contract
         if self.limit < 1 or self.limit > 100:
             raise ValueError("Page limit must be between 1 and 100.")
         if self.offset < 0 or self.offset > 10_000:

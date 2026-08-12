@@ -1,5 +1,5 @@
-from datetime import timedelta
 import uuid
+from datetime import timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -32,7 +32,9 @@ def _user(*, password_hash=None) -> User:
     )
 
 
-def _oauth_link(user_id: uuid.UUID, provider: OAuthProvider = OAuthProvider.GOOGLE) -> OAuthToken:
+def _oauth_link(
+    user_id: uuid.UUID, provider: OAuthProvider = OAuthProvider.GOOGLE
+) -> OAuthToken:
     return OAuthToken(
         id=uuid.uuid4(),
         user_id=user_id,
@@ -60,7 +62,9 @@ def test_unlink_oauth_provider_blocks_passwordless_account_losing_only_auth_meth
         OAuthUnlinkWouldRemoveOnlyAuthenticationMethod,
         match="only authentication method",
     ):
-        use_case.execute(UnlinkOAuthProviderCommand(user_id=user.id, provider=OAuthProvider.GOOGLE))
+        use_case.execute(
+            UnlinkOAuthProviderCommand(user_id=user.id, provider=OAuthProvider.GOOGLE)
+        )
 
     oauth_repository.delete_for_user.assert_not_called()
 
@@ -77,9 +81,13 @@ def test_unlink_oauth_provider_allows_account_with_password():
         oauth_repository=oauth_repository,
     )
 
-    use_case.execute(UnlinkOAuthProviderCommand(user_id=user.id, provider=OAuthProvider.GOOGLE))
+    use_case.execute(
+        UnlinkOAuthProviderCommand(user_id=user.id, provider=OAuthProvider.GOOGLE)
+    )
 
-    oauth_repository.delete_for_user.assert_called_once_with(user.id, OAuthProvider.GOOGLE)
+    oauth_repository.delete_for_user.assert_called_once_with(
+        user.id, OAuthProvider.GOOGLE
+    )
 
 
 def test_unlink_oauth_provider_is_idempotent_when_provider_is_not_linked():
@@ -94,7 +102,9 @@ def test_unlink_oauth_provider_is_idempotent_when_provider_is_not_linked():
         oauth_repository=oauth_repository,
     )
 
-    use_case.execute(UnlinkOAuthProviderCommand(user_id=user.id, provider=OAuthProvider.GOOGLE))
+    use_case.execute(
+        UnlinkOAuthProviderCommand(user_id=user.id, provider=OAuthProvider.GOOGLE)
+    )
 
     oauth_repository.delete_for_user.assert_not_called()
 
@@ -111,7 +121,9 @@ def test_unlink_oauth_provider_rejects_unknown_user():
     )
 
     with pytest.raises(UserNotFoundError, match="User not found"):
-        use_case.execute(UnlinkOAuthProviderCommand(user_id=user_id, provider=OAuthProvider.GOOGLE))
+        use_case.execute(
+            UnlinkOAuthProviderCommand(user_id=user_id, provider=OAuthProvider.GOOGLE)
+        )
 
     oauth_repository.list_by_user.assert_not_called()
     oauth_repository.delete_for_user.assert_not_called()
@@ -128,9 +140,13 @@ def test_revoke_oauth_token_removes_stored_provider_token():
         oauth_repository=oauth_repository,
     )
 
-    use_case.execute(RevokeOAuthTokenCommand(user_id=user.id, provider=OAuthProvider.GOOGLE))
+    use_case.execute(
+        RevokeOAuthTokenCommand(user_id=user.id, provider=OAuthProvider.GOOGLE)
+    )
 
-    oauth_repository.delete_for_user.assert_called_once_with(user.id, OAuthProvider.GOOGLE)
+    oauth_repository.delete_for_user.assert_called_once_with(
+        user.id, OAuthProvider.GOOGLE
+    )
 
 
 def test_revoke_oauth_token_rejects_unknown_user():
@@ -145,6 +161,8 @@ def test_revoke_oauth_token_rejects_unknown_user():
     )
 
     with pytest.raises(UserNotFoundError, match="User not found"):
-        use_case.execute(RevokeOAuthTokenCommand(user_id=user_id, provider=OAuthProvider.GOOGLE))
+        use_case.execute(
+            RevokeOAuthTokenCommand(user_id=user_id, provider=OAuthProvider.GOOGLE)
+        )
 
     oauth_repository.delete_for_user.assert_not_called()

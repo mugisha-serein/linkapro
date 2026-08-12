@@ -13,14 +13,18 @@ This module keeps the historical public name and constructor so existing
 wiring (``services.py``, ``GoogleLoginUseCase``) and tests keep working
 unchanged; all real logic lives in the collaborators.
 """
+
 from application.identity.dtos import AuthenticationResult
-from application.identity.shared.ports import MfaChallengeRepository, PasswordHasher, SessionRepository
+from application.identity.shared.ports import (
+    MfaChallengeRepository,
+    PasswordHasher,
+    SessionRepository,
+)
 from domain.identity.mfa import MfaChallengePolicy
 
 from .authentication_status import AuthenticationStatus
 from .login_evaluator import LoginEvaluator
 from .token_session_issuer import TokenSessionIssuer
-
 
 AuthenticationDecision = AuthenticationResult
 
@@ -66,8 +70,16 @@ class AuthenticatedSessionIssuer:
     def rejection_decision(user, eligibility) -> AuthenticationDecision | None:
         return LoginEvaluator.rejection_decision(user, eligibility)
 
-    def issue_authenticated_login(self, user, *, step_up: bool = False) -> AuthenticationDecision:
-        return self.token_session_issuer.issue_authenticated_login(user, step_up=step_up)
+    def issue_authenticated_login(
+        self, user, *, step_up: bool = False
+    ) -> AuthenticationDecision:
+        return self.token_session_issuer.issue_authenticated_login(
+            user, step_up=step_up
+        )
 
 
-__all__ = ["AuthenticatedSessionIssuer", "AuthenticationDecision", "AuthenticationStatus"]
+__all__ = [
+    "AuthenticatedSessionIssuer",
+    "AuthenticationDecision",
+    "AuthenticationStatus",
+]

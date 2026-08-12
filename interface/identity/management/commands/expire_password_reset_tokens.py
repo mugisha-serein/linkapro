@@ -14,4 +14,6 @@ class Command(BaseCommand):
             expires_at__lte=now,
         ).update(status=PasswordResetToken.Status.EXPIRED, updated_at=now)
 
-        self.stdout.write(self.style.SUCCESS(f"Expired {expired_count} password reset token(s)."))
+        self.stdout.write(
+            self.style.SUCCESS(f"Expired {expired_count} password reset token(s).")
+        )

@@ -1,11 +1,9 @@
 """Commands for event planning module."""
+
+import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Optional, List
-import uuid
-
-from domain.events.entities import EventType, BudgetCategory, RSVPStatus, DietaryRestriction
 
 
 @dataclass(frozen=True)
@@ -14,7 +12,7 @@ class CreateEventCommand:
     name: str
     event_type: str
     event_date: date
-    venue: Optional[str] = None
+    venue: str | None = None
     expected_guests: int = 0
     total_budget: Decimal = Decimal("0.0")
 
@@ -22,12 +20,12 @@ class CreateEventCommand:
 @dataclass(frozen=True)
 class UpdateEventCommand:
     event_id: uuid.UUID
-    name: Optional[str] = None
-    event_type: Optional[str] = None
-    event_date: Optional[date] = None
-    venue: Optional[str] = None
-    expected_guests: Optional[int] = None
-    total_budget: Optional[Decimal] = None
+    name: str | None = None
+    event_type: str | None = None
+    event_date: date | None = None
+    venue: str | None = None
+    expected_guests: int | None = None
+    total_budget: Decimal | None = None
 
 
 @dataclass(frozen=True)
@@ -45,17 +43,17 @@ class CreateChecklistCommand:
 class AddChecklistItemCommand:
     checklist_id: uuid.UUID
     description: str
-    due_date: Optional[date] = None
-    assigned_to: Optional[str] = None
+    due_date: date | None = None
+    assigned_to: str | None = None
 
 
 @dataclass(frozen=True)
 class UpdateChecklistItemCommand:
     item_id: uuid.UUID
-    description: Optional[str] = None
-    status: Optional[str] = None
-    due_date: Optional[date] = None
-    assigned_to: Optional[str] = None
+    description: str | None = None
+    status: str | None = None
+    due_date: date | None = None
+    assigned_to: str | None = None
 
 
 @dataclass(frozen=True)
@@ -64,40 +62,40 @@ class AddBudgetLineCommand:
     category: str
     description: str
     estimated_cost: Decimal
-    actual_cost: Optional[Decimal] = None
-    notes: Optional[str] = None
+    actual_cost: Decimal | None = None
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
 class UpdateBudgetLineCommand:
     line_id: uuid.UUID
-    estimated_cost: Optional[Decimal] = None
-    actual_cost: Optional[Decimal] = None
-    notes: Optional[str] = None
+    estimated_cost: Decimal | None = None
+    actual_cost: Decimal | None = None
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
 class AddGuestCommand:
     event_id: uuid.UUID
     full_name: str
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    dietary_restrictions: List[str] = field(default_factory=list)
+    email: str | None = None
+    phone: str | None = None
+    dietary_restrictions: list[str] = field(default_factory=list)
     plus_one: bool = False
-    notes: Optional[str] = None
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
 class UpdateGuestCommand:
     guest_id: uuid.UUID
-    full_name: Optional[str] = None
-    email: Optional[str] = None
-    phone: Optional[str] = None
-    rsvp_status: Optional[str] = None
-    dietary_restrictions: Optional[List[str]] = None
-    plus_one: Optional[bool] = None
-    table_assignment: Optional[str] = None
-    notes: Optional[str] = None
+    full_name: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    rsvp_status: str | None = None
+    dietary_restrictions: list[str] | None = None
+    plus_one: bool | None = None
+    table_assignment: str | None = None
+    notes: str | None = None
 
 
 @dataclass(frozen=True)
@@ -106,5 +104,5 @@ class AddTimelineBlockCommand:
     title: str
     start_time: datetime
     end_time: datetime
-    description: Optional[str] = None
-    location: Optional[str] = None
+    description: str | None = None
+    location: str | None = None

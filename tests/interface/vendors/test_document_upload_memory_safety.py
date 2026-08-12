@@ -1,4 +1,3 @@
-import pytest
 from django.urls import resolve, reverse
 
 from interface.vendors.views.profile import VendorVerificationDocumentView
@@ -38,11 +37,13 @@ def test_verification_document_route_uses_streaming_view():
 
 
 def test_pdf_validation_uses_chunks_without_full_file_read():
-    upload = ChunkOnlyUpload([
-        b"%PDF-1.7\n",
-        b"1 0 obj << /Type /Page >> endobj\n",
-        b"trailer\n%%EOF\n",
-    ])
+    upload = ChunkOnlyUpload(
+        [
+            b"%PDF-1.7\n",
+            b"1 0 obj << /Type /Page >> endobj\n",
+            b"trailer\n%%EOF\n",
+        ]
+    )
 
     error = VendorVerificationDocumentView()._validate_pdf(upload)
 
@@ -54,23 +55,29 @@ def test_pdf_validation_uses_chunks_without_full_file_read():
 
 
 def test_pdf_validation_detects_missing_eof_from_streamed_tail():
-    upload = ChunkOnlyUpload([
-        b"%PDF-1.7\n",
-        b"1 0 obj << /Type /Page >> endobj\n",
-    ])
+    upload = ChunkOnlyUpload(
+        [
+            b"%PDF-1.7\n",
+            b"1 0 obj << /Type /Page >> endobj\n",
+        ]
+    )
 
     error = VendorVerificationDocumentView()._validate_pdf(upload)
 
-    assert error == {"document": ["Verification document appears to be incomplete or corrupt."]}
+    assert error == {
+        "document": ["Verification document appears to be incomplete or corrupt."]
+    }
     assert upload.read_called is False
 
 
 def test_pdf_validation_detects_protected_marker_across_chunks():
-    upload = ChunkOnlyUpload([
-        b"%PDF-1.7\n1 0 obj << /Type /Page >>\n",
-        b"/Enc",
-        b"rypt 2 0 R\n%%EOF\n",
-    ])
+    upload = ChunkOnlyUpload(
+        [
+            b"%PDF-1.7\n1 0 obj << /Type /Page >>\n",
+            b"/Enc",
+            b"rypt 2 0 R\n%%EOF\n",
+        ]
+    )
 
     error = VendorVerificationDocumentView()._validate_pdf(upload)
 
@@ -79,10 +86,12 @@ def test_pdf_validation_detects_protected_marker_across_chunks():
 
 
 def test_pdf_validation_detects_page_marker_across_chunks():
-    upload = ChunkOnlyUpload([
-        b"%PDF-1.7\n1 0 obj << /Ty",
-        b"pe /Page >> endobj\n%%EOF\n",
-    ])
+    upload = ChunkOnlyUpload(
+        [
+            b"%PDF-1.7\n1 0 obj << /Ty",
+            b"pe /Page >> endobj\n%%EOF\n",
+        ]
+    )
 
     error = VendorVerificationDocumentView()._validate_pdf(upload)
 

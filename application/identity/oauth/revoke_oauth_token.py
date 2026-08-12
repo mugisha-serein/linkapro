@@ -1,7 +1,7 @@
 """Revoke stored OAuth provider tokens for an account."""
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from application.identity.errors import UserNotFoundError
 from application.identity.shared.ports import AccountRepository, OAuthIdentityRepository

@@ -1,27 +1,25 @@
 from datetime import date
-from typing import Optional
+
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
-from django.db.models import Count, Q
 
 from domain.governance.entities import PlatformMetric as DomainMetric
 from domain.governance.interfaces import IPlatformMetricRepository
+from interface.events.models import Event
 from interface.governance.models import PlatformMetric as DjangoMetric
 from interface.identity.models import User
-from interface.vendors.models import VendorProfile
-from interface.events.models import Event
-from interface.vendors.models import Inquiry
+from interface.vendors.models import Inquiry, VendorProfile
 
 
 class DjangoPlatformMetricRepository(IPlatformMetricRepository):
-    def get_for_date(self, dt: date) -> Optional[DomainMetric]:
+    def get_for_date(self, dt: date) -> DomainMetric | None:
         try:
             obj = DjangoMetric.objects.get(date=dt)
             return self._to_domain(obj)
         except ObjectDoesNotExist:
             return None
 
-    def get_latest(self) -> Optional[DomainMetric]:
+    def get_latest(self) -> DomainMetric | None:
         obj = DjangoMetric.objects.order_by("-date").first()
         return self._to_domain(obj) if obj else None
 
@@ -38,7 +36,7 @@ class DjangoPlatformMetricRepository(IPlatformMetricRepository):
                 "total_inquiries": domain_metric.total_inquiries,
                 "total_reviews": domain_metric.total_reviews,
                 "updated_at": timezone.now(),
-            }
+            },
         )
         return self._to_domain(obj)
 
@@ -48,7 +46,9 @@ class DjangoPlatformMetricRepository(IPlatformMetricRepository):
         total_planners = User.objects.filter(role="planner").count()
         total_vendors = User.objects.filter(role="vendor").count()
         active_vendors = VendorProfile.objects.filter(status="approved").count()
-        pending_approvals = VendorProfile.objects.filter(status="pending_review").count()
+        pending_approvals = VendorProfile.objects.filter(
+            status="pending_review"
+        ).count()
         total_events = Event.objects.count()
         total_inquiries = Inquiry.objects.count()
         # Marketplace reviews live in the FastAPI service database and are not

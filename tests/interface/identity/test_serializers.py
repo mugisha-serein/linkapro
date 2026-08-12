@@ -2,18 +2,18 @@ import uuid
 
 import pytest
 
+from application.identity.recovery.reset_password_command import (
+    PasswordResetTokenInput,
+    SecurityMetadataHash,
+)
+from domain.identity.account import AccountRole
+from domain.identity.credentials import PlainPassword
+from domain.identity.shared.security_reason import SecurityReason
 from interface.identity.shared.serializers import (
     AssignRoleSerializer,
     RegisterSerializer,
     ResetPasswordSerializer,
     SuspendAccountSerializer,
-)
-from domain.identity.account import AccountRole
-from domain.identity.credentials import PlainPassword
-from domain.identity.shared.security_reason import SecurityReason
-from application.identity.recovery.reset_password_command import (
-    PasswordResetTokenInput,
-    SecurityMetadataHash,
 )
 
 

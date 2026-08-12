@@ -1,4 +1,5 @@
 """Pure account-level lockout policy."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -28,27 +29,38 @@ class AccountLockoutPolicy:
         if self.lock_duration.total_seconds() <= 0:
             raise ValueError("lock_duration must be positive")
 
-    def evaluate(self, counter: FailedAttemptCounter, *, now: datetime) -> AccountLockoutDecision:
+    def evaluate(
+        self, counter: FailedAttemptCounter, *, now: datetime
+    ) -> AccountLockoutDecision:
         self._validate_now(now)
         if counter.locked_until and counter.locked_until > now:
             return AccountLockoutDecision(
                 locked=True,
-                failed_attempts=len(counter.failures_within(window=self.observation_window, now=now)),
+                failed_attempts=len(
+                    counter.failures_within(window=self.observation_window, now=now)
+                ),
                 locked_until=counter.locked_until,
             )
         failures = counter.failures_within(window=self.observation_window, now=now)
         return AccountLockoutDecision(locked=False, failed_attempts=len(failures))
 
-    def record_failure(self, counter: FailedAttemptCounter, *, now: datetime) -> FailedAttemptCounter:
+    def record_failure(
+        self, counter: FailedAttemptCounter, *, now: datetime
+    ) -> FailedAttemptCounter:
         self._validate_now(now)
         current = self.evaluate(counter, now=now)
         if current.locked:
             return counter
 
         updated = counter.record_failure(window=self.observation_window, now=now)
-        if len(updated.failures_within(window=self.observation_window, now=now)) >= self.max_failures:
+        if (
+            len(updated.failures_within(window=self.observation_window, now=now))
+            >= self.max_failures
+        ):
             return FailedAttemptCounter(
-                attempts=updated.failures_within(window=self.observation_window, now=now),
+                attempts=updated.failures_within(
+                    window=self.observation_window, now=now
+                ),
                 locked_until=now + self.lock_duration,
             )
         return updated

@@ -1,12 +1,14 @@
-from datetime import timedelta
 import uuid
+from datetime import timedelta
+
 from django.db import models
 from django.db.models import Max, Q
 from django.utils import timezone
-from interface.common.models import SoftDeleteModel
-from interface.identity.models import User
+
 from domain.vendors.profile.entity import VendorProfile as DomainVendorProfile
 from domain.vendors.profile.entity import profile_completion_errors_for
+from interface.common.models import SoftDeleteModel
+from interface.identity.models import User
 
 VENDOR_PACKAGE_EDIT_COOLDOWN_DAYS = 15
 
@@ -30,7 +32,9 @@ class VendorProfile(models.Model):
         OTHER = "other"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="vendor_profile")
+    user = models.OneToOneField(
+        User, on_delete=models.CASCADE, related_name="vendor_profile"
+    )
     business_name = models.CharField(max_length=200)
     category = models.CharField(max_length=30, choices=Category.choices)
     custom_category = models.CharField(max_length=120, blank=True, null=True)
@@ -43,7 +47,9 @@ class VendorProfile(models.Model):
     profile_image_public_id = models.CharField(max_length=255, blank=True, null=True)
     cover_image_url = models.URLField(blank=True, null=True)
     cover_image_public_id = models.CharField(max_length=255, blank=True, null=True)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.DRAFT
+    )
     submitted_at = models.DateTimeField(null=True, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
     rejected_at = models.DateTimeField(null=True, blank=True)
@@ -75,7 +81,9 @@ class VendorProfile(models.Model):
             self.rejected_at = now
             changed_fields.add("rejected_at")
         if kwargs.get("update_fields") is not None and changed_fields:
-            kwargs["update_fields"] = tuple(set(kwargs["update_fields"]) | changed_fields)
+            kwargs["update_fields"] = tuple(
+                set(kwargs["update_fields"]) | changed_fields
+            )
         super().save(*args, **kwargs)
 
     @classmethod
@@ -95,7 +103,9 @@ class VendorProfile(models.Model):
 
 class VendorProfileViewed(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    vendor = models.ForeignKey(VendorProfile, on_delete=models.CASCADE, related_name="profile_view_counts")
+    vendor = models.ForeignKey(
+        VendorProfile, on_delete=models.CASCADE, related_name="profile_view_counts"
+    )
     view_date = models.DateField()
     view_count = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
@@ -110,7 +120,9 @@ class VendorProfileViewed(models.Model):
             ),
         ]
         indexes = [
-            models.Index(fields=["vendor", "view_date"], name="vendorsprofileviewlogged_idx"),
+            models.Index(
+                fields=["vendor", "view_date"], name="vendorsprofileviewlogged_idx"
+            ),
         ]
 
     def __str__(self):
@@ -143,14 +155,20 @@ class PortfolioImage(SoftDeleteModel):
         REJECTED = "rejected", "Rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    vendor = models.ForeignKey(VendorProfile, on_delete=models.CASCADE, related_name="images")
+    vendor = models.ForeignKey(
+        VendorProfile, on_delete=models.CASCADE, related_name="images"
+    )
     public_id = models.CharField(max_length=200, blank=True)
     secure_url = models.URLField(blank=True)
-    media_type = models.CharField(max_length=10, choices=MediaType.choices, default=MediaType.IMAGE)
+    media_type = models.CharField(
+        max_length=10, choices=MediaType.choices, default=MediaType.IMAGE
+    )
     caption = models.CharField(max_length=500, blank=True, null=True)
     order = models.PositiveIntegerField(default=0)
     is_active = models.BooleanField(default=True)
-    upload_status = models.CharField(max_length=30, choices=UploadStatus.choices, default=UploadStatus.UPLOADED)
+    upload_status = models.CharField(
+        max_length=30, choices=UploadStatus.choices, default=UploadStatus.UPLOADED
+    )
     quality_status = models.CharField(
         max_length=30,
         choices=QualityStatus.choices,
@@ -206,16 +224,16 @@ class PortfolioImage(SoftDeleteModel):
                 .exists()
             )
             if conflict:
-                max_order = (
-                    PortfolioImage.all_objects.filter(
-                        vendor_id=self.vendor_id,
-                        is_active=True,
-                        is_deleted=False,
-                    ).aggregate(Max("order"))["order__max"]
-                )
+                max_order = PortfolioImage.all_objects.filter(
+                    vendor_id=self.vendor_id,
+                    is_active=True,
+                    is_deleted=False,
+                ).aggregate(Max("order"))["order__max"]
                 self.order = (max_order if max_order is not None else -1) + 1
                 if kwargs.get("update_fields") is not None:
-                    kwargs["update_fields"] = tuple(set(kwargs["update_fields"]) | {"order"})
+                    kwargs["update_fields"] = tuple(
+                        set(kwargs["update_fields"]) | {"order"}
+                    )
         super().save(*args, **kwargs)
 
 
@@ -231,12 +249,16 @@ class ServicePackage(SoftDeleteModel):
         REJECTED = "rejected", "Rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    vendor = models.ForeignKey(VendorProfile, on_delete=models.CASCADE, related_name="packages")
+    vendor = models.ForeignKey(
+        VendorProfile, on_delete=models.CASCADE, related_name="packages"
+    )
     name = models.CharField(max_length=200)
     description = models.TextField()
     price = models.DecimalField(max_digits=12, decimal_places=2)
     currency = models.CharField(max_length=3, default="RWF", choices=[("RWF", "RWF")])
-    package_tier = models.CharField(max_length=20, choices=PackageTier.choices, default=PackageTier.STANDARD)
+    package_tier = models.CharField(
+        max_length=20, choices=PackageTier.choices, default=PackageTier.STANDARD
+    )
     approval_status = models.CharField(
         max_length=30,
         choices=ApprovalStatus.choices,
@@ -253,7 +275,9 @@ class ServicePackage(SoftDeleteModel):
 
     class Meta:
         constraints = [
-            models.CheckConstraint(condition=Q(currency="RWF"), name="vendors_servicepackage_currency_rwf"),
+            models.CheckConstraint(
+                condition=Q(currency="RWF"), name="vendors_servicepackage_currency_rwf"
+            ),
             models.CheckConstraint(
                 condition=Q(is_deleted=False) | Q(is_active=False),
                 name="vendors_servicepackage_deleted_inactive",
@@ -267,7 +291,8 @@ class ServicePackage(SoftDeleteModel):
                 name="vendors_servicepackage_waiting_inactive",
             ),
             models.CheckConstraint(
-                condition=~Q(approval_status="approved") | Q(last_approved_at__isnull=False),
+                condition=~Q(approval_status="approved")
+                | Q(last_approved_at__isnull=False),
                 name="vendors_servicepackage_approved_at_required",
             ),
             models.CheckConstraint(
@@ -302,13 +327,17 @@ class ServicePackage(SoftDeleteModel):
                 self.last_approved_at = approved_at
                 changed_fields.add("last_approved_at")
             if self.next_vendor_edit_allowed_at is None:
-                self.next_vendor_edit_allowed_at = approved_at + self.vendor_edit_cooldown_delta()
+                self.next_vendor_edit_allowed_at = (
+                    approved_at + self.vendor_edit_cooldown_delta()
+                )
                 changed_fields.add("next_vendor_edit_allowed_at")
             if self.rejection_reason is not None:
                 self.rejection_reason = None
                 changed_fields.add("rejection_reason")
         if kwargs.get("update_fields") is not None and changed_fields:
-            kwargs["update_fields"] = tuple(set(kwargs["update_fields"]) | changed_fields)
+            kwargs["update_fields"] = tuple(
+                set(kwargs["update_fields"]) | changed_fields
+            )
         super().save(*args, **kwargs)
 
     @staticmethod
@@ -321,7 +350,9 @@ class ServicePackage(SoftDeleteModel):
         self.rejection_reason = None
         self.is_active = True
         self.last_approved_at = approved_at
-        self.next_vendor_edit_allowed_at = approved_at + self.vendor_edit_cooldown_delta()
+        self.next_vendor_edit_allowed_at = (
+            approved_at + self.vendor_edit_cooldown_delta()
+        )
         self.save(
             update_fields=[
                 "approval_status",
@@ -337,12 +368,21 @@ class ServicePackage(SoftDeleteModel):
         self.approval_status = self.ApprovalStatus.REJECTED
         self.rejection_reason = reason
         self.is_active = False
-        self.save(update_fields=["approval_status", "rejection_reason", "is_active", "updated_at"])
+        self.save(
+            update_fields=[
+                "approval_status",
+                "rejection_reason",
+                "is_active",
+                "updated_at",
+            ]
+        )
 
 
 class Inquiry(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    vendor = models.ForeignKey(VendorProfile, on_delete=models.CASCADE, related_name="inquiries")
+    vendor = models.ForeignKey(
+        VendorProfile, on_delete=models.CASCADE, related_name="inquiries"
+    )
     # Contact snapshot captured when the inquiry was submitted. The
     # authoritative account identity, when present, is requester_user_id.
     client_name = models.CharField(max_length=200)
@@ -389,7 +429,9 @@ class VerificationDocument(models.Model):
         FAILED = "failed", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    vendor = models.ForeignKey(VendorProfile, on_delete=models.CASCADE, related_name="verification_documents")
+    vendor = models.ForeignKey(
+        VendorProfile, on_delete=models.CASCADE, related_name="verification_documents"
+    )
     document_type = models.CharField(max_length=40, choices=DocumentType.choices)
     original_filename = models.CharField(max_length=255)
     mime_type = models.CharField(max_length=100, blank=True)
@@ -397,7 +439,9 @@ class VerificationDocument(models.Model):
     secure_url = models.URLField(blank=True)
     cloudinary_public_id = models.CharField(max_length=255, blank=True, null=True)
     cloudinary_secure_url = models.URLField(blank=True, null=True)
-    upload_status = models.CharField(max_length=20, choices=UploadStatus.choices, default=UploadStatus.PENDING)
+    upload_status = models.CharField(
+        max_length=20, choices=UploadStatus.choices, default=UploadStatus.PENDING
+    )
     verification_status = models.CharField(
         max_length=30,
         choices=VerificationStatus.choices,
@@ -408,7 +452,9 @@ class VerificationDocument(models.Model):
     odcr_status = models.CharField(max_length=40, blank=True, null=True)
     odcr_score = models.PositiveSmallIntegerField(blank=True, null=True)
     odcr_result_summary = models.TextField(blank=True, null=True)
-    fraud_status = models.CharField(max_length=20, choices=FraudStatus.choices, default=FraudStatus.PENDING)
+    fraud_status = models.CharField(
+        max_length=20, choices=FraudStatus.choices, default=FraudStatus.PENDING
+    )
     fraud_score = models.PositiveSmallIntegerField(default=0)
     fraud_reasons = models.JSONField(default=list, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -429,7 +475,9 @@ class VendorIdempotencyRecord(models.Model):
     actor_id = models.UUIDField(null=True, blank=True)
     key = models.CharField(max_length=200)
     payload_fingerprint = models.CharField(max_length=128)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.IN_PROGRESS)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.IN_PROGRESS
+    )
     result = models.JSONField(null=True, blank=True)
     last_error = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
@@ -459,7 +507,9 @@ class VendorDomainEventOutbox(models.Model):
     event_type = models.CharField(max_length=120)
     payload = models.JSONField(default=dict)
     occurred_at = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     attempts = models.PositiveIntegerField(default=0)
     last_error = models.TextField(blank=True, null=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
@@ -469,6 +519,12 @@ class VendorDomainEventOutbox(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=["status", "next_attempt_at"], name="vendors_event_status_next_idx"),
-            models.Index(fields=["aggregate_id", "aggregate_version"], name="vendors_event_aggregate_idx"),
+            models.Index(
+                fields=["status", "next_attempt_at"],
+                name="vendors_event_status_next_idx",
+            ),
+            models.Index(
+                fields=["aggregate_id", "aggregate_version"],
+                name="vendors_event_aggregate_idx",
+            ),
         ]

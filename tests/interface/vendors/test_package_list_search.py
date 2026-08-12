@@ -1,7 +1,7 @@
+import uuid
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
-import uuid
 
 from application.vendors.packages.dtos import ServicePackageDTO
 from application.vendors.packages.queries import ListServicePackagesQuery
@@ -13,7 +13,9 @@ def test_package_list_view_passes_q_as_search_text():
     user_id = uuid.uuid4()
     vendor_id = uuid.uuid4()
     package_id = uuid.uuid4()
-    request = SimpleNamespace(user=SimpleNamespace(id=user_id), query_params={"q": "  gold  "})
+    request = SimpleNamespace(
+        user=SimpleNamespace(id=user_id), query_params={"q": "  gold  "}
+    )
     profile = SimpleNamespace(id=vendor_id)
     handlers = Mock()
     handlers.list_service_packages.return_value = PageDTO(
@@ -42,15 +44,19 @@ def test_package_list_view_passes_q_as_search_text():
         offset=0,
     )
 
-    with patch(
-        "interface.vendors.views.packages._get_current_vendor_profile",
-        return_value=(profile, None),
-    ), patch(
-        "interface.vendors.views.packages.get_query_handlers",
-        return_value=handlers,
-    ), patch(
-        "interface.vendors.views.packages._augment_package_response",
-        side_effect=lambda response: response,
+    with (
+        patch(
+            "interface.vendors.views.packages._get_current_vendor_profile",
+            return_value=(profile, None),
+        ),
+        patch(
+            "interface.vendors.views.packages.get_query_handlers",
+            return_value=handlers,
+        ),
+        patch(
+            "interface.vendors.views.packages._augment_package_response",
+            side_effect=lambda response: response,
+        ),
     ):
         response = ServicePackageListView().get(request)
 

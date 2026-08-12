@@ -1,7 +1,8 @@
 """Verification challenge policy."""
+
+import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-import uuid
 
 from domain.identity.shared import SystemClock
 
@@ -9,7 +10,6 @@ from .verification_challenge import VerificationChallenge
 from .verification_code import VerificationCode
 from .verification_errors import InvalidVerificationCode
 from .verification_purpose import VerificationPurpose
-
 
 _system_clock = SystemClock()
 
@@ -72,6 +72,8 @@ class VerificationPolicy:
         purpose: VerificationPurpose | str,
     ) -> None:
         if challenge.purpose != VerificationPurpose(purpose):
-            raise InvalidVerificationCode("Verification challenge purpose does not match")
+            raise InvalidVerificationCode(
+                "Verification challenge purpose does not match"
+            )
         if not challenge.is_succeeded:
             raise InvalidVerificationCode("Verification challenge has not succeeded")

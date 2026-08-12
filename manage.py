@@ -1,5 +1,6 @@
 #!/usr/bin/env python
 """Django's command-line utility for administrative tasks."""
+
 import os
 import sys
 from pathlib import Path
@@ -7,13 +8,15 @@ from pathlib import Path
 # Load environment variables from .env file
 try:
     from dotenv import load_dotenv
-    env_path = Path(__file__).resolve().parent / '.env'
+
+    env_path = Path(__file__).resolve().parent / ".env"
     load_dotenv(dotenv_path=env_path)
 except ImportError:
     pass
 
+
 def main():
-    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'interface.settings.development')
+    os.environ.setdefault("DJANGO_SETTINGS_MODULE", "interface.settings.development")
     try:
         from django.core.management import execute_from_command_line
     except ImportError as exc:
@@ -24,5 +27,6 @@ def main():
         ) from exc
     execute_from_command_line(sys.argv)
 
-if __name__ == '__main__':
+
+if __name__ == "__main__":
     main()

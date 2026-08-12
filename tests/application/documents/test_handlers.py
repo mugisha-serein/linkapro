@@ -1,10 +1,14 @@
 import uuid
-import pytest
 from unittest.mock import Mock
 
+import pytest
+
 from application.documents.commands import RequestExportCommand
-from application.documents.handlers import DocumentCommandHandlers, DocumentQueryHandlers
-from domain.documents.entities import ExportJob, ExportType, ExportStatus
+from application.documents.handlers import (
+    DocumentCommandHandlers,
+    DocumentQueryHandlers,
+)
+from domain.documents.entities import ExportJob, ExportType
 
 
 @pytest.fixture
@@ -31,7 +35,9 @@ def query_handlers(mock_job_repo):
 
 
 class TestDocumentCommandHandlers:
-    def test_request_export_success(self, command_handlers, mock_job_repo, mock_event_dispatcher):
+    def test_request_export_success(
+        self, command_handlers, mock_job_repo, mock_event_dispatcher
+    ):
         mock_job_repo.save.side_effect = lambda j: j
 
         cmd = RequestExportCommand(
@@ -70,8 +76,18 @@ class TestDocumentQueryHandlers:
     def test_list_jobs_by_user(self, query_handlers, mock_job_repo):
         user_id = uuid.uuid4()
         jobs = [
-            ExportJob(id=uuid.uuid4(), event_id=uuid.uuid4(), requested_by=user_id, export_type=ExportType.BUDGET),
-            ExportJob(id=uuid.uuid4(), event_id=uuid.uuid4(), requested_by=user_id, export_type=ExportType.GUEST_LIST),
+            ExportJob(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                requested_by=user_id,
+                export_type=ExportType.BUDGET,
+            ),
+            ExportJob(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                requested_by=user_id,
+                export_type=ExportType.GUEST_LIST,
+            ),
         ]
         mock_job_repo.list_by_user.return_value = jobs
 

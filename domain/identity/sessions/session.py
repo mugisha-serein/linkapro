@@ -1,9 +1,10 @@
 """Identity session model."""
+
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
-import uuid
 
 from .session_id import SessionId
 from .session_status import SessionStatus
@@ -23,7 +24,7 @@ class IdentitySession:
     def is_active(self) -> bool:
         return self.status is SessionStatus.ACTIVE
 
-    def revoke(self, *, reason: str, now: datetime) -> "IdentitySession":
+    def revoke(self, *, reason: str, now: datetime) -> IdentitySession:
         if now.tzinfo is None or now.utcoffset() is None:
             raise ValueError("Current time must be timezone-aware")
         return IdentitySession(
