@@ -4,22 +4,21 @@ from unittest.mock import Mock
 
 import pytest
 
-from application.identity.verification.verify_email_command import VerifyEmailCommand
 from application.identity.errors import InvalidCredentialsError, UserNotFoundError
 from application.identity.verification import VerifyEmailUseCase
+from application.identity.verification.verify_email_command import VerifyEmailCommand
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email, PasswordHash
-from domain.shared.utils import utc_now
 from domain.identity.verification import (
     EmailVerificationToken,
     UserVerified,
     VerificationChallengeExpiredEvent,
+    VerificationChallengeSucceeded,
     VerificationCode,
     VerificationPolicy,
     VerificationPurpose,
-    VerificationChallengeSucceeded,
 )
-
+from domain.shared.utils import utc_now
 
 _CODE_KEY = b"test-verification-code-hmac-key"
 
@@ -55,13 +54,17 @@ def test_verify_email_marks_user_verified_and_dispatches_events():
         token_service=token_service,
         event_outbox=event_outbox,
         code_hmac_key=_CODE_KEY,
-    ).execute(VerifyEmailCommand(verification_token=EmailVerificationToken("email-token")))
+    ).execute(
+        VerifyEmailCommand(verification_token=EmailVerificationToken("email-token"))
+    )
 
     assert user.is_verified is True
     verification_challenge_repository.save.assert_called_once_with(challenge)
     account_repository.save.assert_called_once_with(user)
     dispatched = [call.args[0] for call in event_outbox.dispatch.call_args_list]
-    assert any(isinstance(event, VerificationChallengeSucceeded) for event in dispatched)
+    assert any(
+        isinstance(event, VerificationChallengeSucceeded) for event in dispatched
+    )
     assert any(isinstance(event, UserVerified) for event in dispatched)
 
 
@@ -72,14 +75,18 @@ def test_verify_email_rejects_invalid_token():
     verification_challenge_repository = Mock()
     event_outbox = Mock()
 
-    with pytest.raises(InvalidCredentialsError, match="Invalid or expired verification token"):
+    with pytest.raises(
+        InvalidCredentialsError, match="Invalid or expired verification token"
+    ):
         VerifyEmailUseCase(
             account_repository=account_repository,
             verification_challenge_repository=verification_challenge_repository,
             token_service=token_service,
             event_outbox=event_outbox,
             code_hmac_key=_CODE_KEY,
-        ).execute(VerifyEmailCommand(verification_token=EmailVerificationToken("bad-token")))
+        ).execute(
+            VerifyEmailCommand(verification_token=EmailVerificationToken("bad-token"))
+        )
 
     account_repository.get_by_id.assert_not_called()
     verification_challenge_repository.get.assert_not_called()
@@ -108,7 +115,9 @@ def test_verify_email_missing_user_raises_typed_error():
             token_service=token_service,
             event_outbox=event_outbox,
             code_hmac_key=_CODE_KEY,
-        ).execute(VerifyEmailCommand(verification_token=EmailVerificationToken("email-token")))
+        ).execute(
+            VerifyEmailCommand(verification_token=EmailVerificationToken("email-token"))
+        )
 
     account_repository.save.assert_not_called()
     event_outbox.dispatch.assert_not_called()
@@ -142,19 +151,25 @@ def test_verify_email_dispatches_challenge_events_on_failure_path():
     token_service.verify_email_verification_token.return_value = str(challenge.id)
     event_outbox = Mock()
 
-    with pytest.raises(InvalidCredentialsError, match="Invalid or expired verification token"):
+    with pytest.raises(
+        InvalidCredentialsError, match="Invalid or expired verification token"
+    ):
         VerifyEmailUseCase(
             account_repository=account_repository,
             verification_challenge_repository=verification_challenge_repository,
             token_service=token_service,
             event_outbox=event_outbox,
             code_hmac_key=_CODE_KEY,
-        ).execute(VerifyEmailCommand(verification_token=EmailVerificationToken("email-token")))
+        ).execute(
+            VerifyEmailCommand(verification_token=EmailVerificationToken("email-token"))
+        )
 
     verification_challenge_repository.save.assert_called_once_with(challenge)
     account_repository.save.assert_not_called()
     dispatched = [call.args[0] for call in event_outbox.dispatch.call_args_list]
-    assert any(isinstance(event, VerificationChallengeExpiredEvent) for event in dispatched)
+    assert any(
+        isinstance(event, VerificationChallengeExpiredEvent) for event in dispatched
+    )
     assert not any(isinstance(event, UserVerified) for event in dispatched)
 
 
@@ -194,7 +209,9 @@ def test_verify_email_uses_keyed_policy_from_wiring():
 
     # The injected key must flow into the policy used by the flow.
     assert use_case.verification_policy.code_key == _CODE_KEY
-    use_case.execute(VerifyEmailCommand(verification_token=EmailVerificationToken("email-token")))
+    use_case.execute(
+        VerifyEmailCommand(verification_token=EmailVerificationToken("email-token"))
+    )
     assert user.is_verified is True
 
 

@@ -1,6 +1,8 @@
 import uuid
+
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
-from django.core.validators import MinValueValidator, MaxValueValidator
+
 from interface.identity.models import User
 
 
@@ -31,14 +33,22 @@ class Payment(models.Model):
     )
     currency = models.CharField(max_length=3)
     method = models.CharField(max_length=20, choices=Method.choices)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.INITIATED)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.INITIATED
+    )
     reference = models.CharField(max_length=50, unique=True, db_index=True)
     idempotency_key = models.CharField(max_length=50, unique=True, db_index=True)
-    provider_reference = models.CharField(max_length=100, unique=True, null=True, blank=True, db_index=True)
-    provider_reference_hash = models.CharField(max_length=64, null=True, blank=True, db_index=True)
+    provider_reference = models.CharField(
+        max_length=100, unique=True, null=True, blank=True, db_index=True
+    )
+    provider_reference_hash = models.CharField(
+        max_length=64, null=True, blank=True, db_index=True
+    )
     context_reference = models.CharField(max_length=100, null=True, blank=True)
     metadata = models.JSONField(default=dict)
-    environment = models.CharField(max_length=10, choices=Environment.choices, default=Environment.TEST)
+    environment = models.CharField(
+        max_length=10, choices=Environment.choices, default=Environment.TEST
+    )
     dek_encrypted = models.BinaryField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
@@ -76,6 +86,7 @@ class WebhookEvent(models.Model):
     def __str__(self):
         return f"{self.event_id} - {self.status}"
 
+
 class ApiKey(models.Model):
     class Scope(models.TextChoices):
         INITIATE_PAYMENT = "initiate_payment", "Initiate Payment"
@@ -97,9 +108,16 @@ class ApiKey(models.Model):
     def __str__(self):
         return f"{self.key_id} ({self.user.email})"
 
+
 class AuditLog(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    payment = models.ForeignKey(Payment, on_delete=models.PROTECT, null=True, blank=True, related_name="audit_logs")
+    payment = models.ForeignKey(
+        Payment,
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="audit_logs",
+    )
     action = models.CharField(max_length=50)
     actor = models.CharField(max_length=100)
     details = models.JSONField(default=dict)
@@ -130,7 +148,9 @@ class PaymentDomainEventOutbox(models.Model):
     event_type = models.CharField(max_length=120)
     payload = models.JSONField(default=dict)
     occurred_at = models.DateTimeField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     attempts = models.PositiveIntegerField(default=0)
     last_error = models.TextField(blank=True, null=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
@@ -140,6 +160,12 @@ class PaymentDomainEventOutbox(models.Model):
 
     class Meta:
         indexes = [
-            models.Index(fields=["status", "next_attempt_at"], name="payments_event_status_next_idx"),
-            models.Index(fields=["aggregate_id", "aggregate_version"], name="payments_event_aggregate_idx"),
+            models.Index(
+                fields=["status", "next_attempt_at"],
+                name="payments_event_status_next_idx",
+            ),
+            models.Index(
+                fields=["aggregate_id", "aggregate_version"],
+                name="payments_event_aggregate_idx",
+            ),
         ]

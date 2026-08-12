@@ -9,7 +9,12 @@ from application.identity.account.register_account_command import RegisterUserCo
 from application.identity.errors import DuplicateUserError
 from application.identity.shared.ports import NullIdentityUnitOfWork
 from domain.identity.account import AccountRole, User, UserRegistered, UserRole
-from domain.identity.credentials import Email, PasswordHash, PlainPassword, WeakPasswordError
+from domain.identity.credentials import (
+    Email,
+    PasswordHash,
+    PlainPassword,
+    WeakPasswordError,
+)
 
 
 class FixedClock:
@@ -46,7 +51,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True

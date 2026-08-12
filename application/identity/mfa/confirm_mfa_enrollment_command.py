@@ -1,7 +1,7 @@
 """Command for confirming MFA enrollment."""
 
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
 
 from domain.identity.verification import VerificationCode
 

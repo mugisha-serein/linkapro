@@ -55,8 +55,12 @@ class TestGoogleOAuthAdapter:
                 },
             )
 
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.post", fake_post)
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.post", fake_post
+        )
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.get", fake_get
+        )
 
         with pytest.raises(GoogleOAuthAdapterError, match="audience mismatch"):
             adapter.exchange_code("oauth-code")
@@ -88,8 +92,12 @@ class TestGoogleOAuthAdapter:
                 },
             )
 
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.post", fake_post)
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.post", fake_post
+        )
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.get", fake_get
+        )
 
         with pytest.raises(GoogleOAuthAdapterError, match="issuer mismatch"):
             adapter.exchange_code("oauth-code")
@@ -121,13 +129,19 @@ class TestGoogleOAuthAdapter:
                 },
             )
 
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.post", fake_post)
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.post", fake_post
+        )
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.get", fake_get
+        )
 
         data = adapter.exchange_code("oauth-code")
         assert data["access_token"] == "access"
 
-    def test_build_login_command_returns_typed_normalized_identity(self, settings, monkeypatch):
+    def test_build_login_command_returns_typed_normalized_identity(
+        self, settings, monkeypatch
+    ):
         settings.GOOGLE_CLIENT_ID = "expected-client-id"
         settings.GOOGLE_CLIENT_SECRET = "secret"
         settings.GOOGLE_REDIRECT_URI = "https://api.example.com/oauth/callback"
@@ -166,10 +180,16 @@ class TestGoogleOAuthAdapter:
                 },
             )
 
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.post", fake_post)
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.post", fake_post
+        )
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.get", fake_get
+        )
 
-        command = adapter.build_login_command("oauth-code", signup_role=AccountRole.PLANNER)
+        command = adapter.build_login_command(
+            "oauth-code", signup_role=AccountRole.PLANNER
+        )
 
         assert command.identity.provider is OAuthProvider.GOOGLE
         assert command.identity.provider_user_id == "google-123"
@@ -192,7 +212,9 @@ class TestGoogleOAuthAdapter:
                 },
             )
 
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.get", fake_get
+        )
 
         with pytest.raises(GoogleOAuthAdapterError, match="not verified"):
             adapter.get_user_info("access")
@@ -209,7 +231,9 @@ class TestGoogleOAuthAdapter:
                 },
             )
 
-        monkeypatch.setattr("infrastructure.identity.google_oauth_adapter.requests.get", fake_get)
+        monkeypatch.setattr(
+            "infrastructure.identity.google_oauth_adapter.requests.get", fake_get
+        )
 
         # Fail closed: an absent email_verified claim is not treated as verified.
         with pytest.raises(GoogleOAuthAdapterError, match="not verified"):

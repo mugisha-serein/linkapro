@@ -1,8 +1,7 @@
 import uuid
 from dataclasses import dataclass, field
-from decimal import Decimal
 from datetime import date, datetime
-from typing import Optional, Union
+from decimal import Decimal
 
 from domain.events.event.errors import InvalidEventDetails
 from domain.events.event.events import EventCreated
@@ -11,7 +10,7 @@ from domain.events.shared.aggregate_root import AggregateRoot
 from domain.events.shared.money import Money
 from domain.shared.utils import utc_now
 
-EventBudgetInput = Union[Money, Decimal, int, str, float]
+EventBudgetInput = Money | Decimal | int | str | float
 
 
 @dataclass
@@ -23,7 +22,7 @@ class Event(AggregateRoot):
     name: str
     event_type: EventType
     event_date: date
-    venue: Optional[str] = None
+    venue: str | None = None
     expected_guests: int = 0
     total_budget: Money = field(default_factory=lambda: Money(0))
     created_at: datetime = field(default_factory=utc_now)
@@ -43,9 +42,9 @@ class Event(AggregateRoot):
         name: str,
         event_type: EventType,
         event_date: date,
-        venue: Optional[str] = None,
+        venue: str | None = None,
         expected_guests: int = 0,
-        total_budget: EventBudgetInput = Money(0),
+        total_budget: EventBudgetInput = Money(0),  # noqa: B008 - Money is an immutable value object
     ) -> "Event":
         event = cls(
             id=id,
@@ -58,18 +57,20 @@ class Event(AggregateRoot):
             total_budget=total_budget,
         )
         event._record_event(
-            EventCreated(event_id=event.id, planner_id=event.planner_id, occurred_at=utc_now())
+            EventCreated(
+                event_id=event.id, planner_id=event.planner_id, occurred_at=utc_now()
+            )
         )
         return event
 
     def update_details(
         self,
-        name: Optional[str] = None,
-        event_type: Optional[EventType] = None,
-        event_date: Optional[date] = None,
-        venue: Optional[str] = None,
-        expected_guests: Optional[int] = None,
-        total_budget: Optional[EventBudgetInput] = None,
+        name: str | None = None,
+        event_type: EventType | None = None,
+        event_date: date | None = None,
+        venue: str | None = None,
+        expected_guests: int | None = None,
+        total_budget: EventBudgetInput | None = None,
     ) -> None:
         if name is not None:
             self._validate_name(name)
@@ -106,4 +107,6 @@ class Event(AggregateRoot):
     @staticmethod
     def _validate_expected_guests(expected_guests: int) -> None:
         if expected_guests < 0:
-            raise InvalidEventDetails("Expected guests must be greater than or equal to 0")
+            raise InvalidEventDetails(
+                "Expected guests must be greater than or equal to 0"
+            )

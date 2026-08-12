@@ -9,7 +9,9 @@ from domain.identity.account import AccountRole
 from domain.identity.credentials import Email
 from domain.identity.oauth import OAuthAccessToken, OAuthProvider, OAuthRefreshToken
 from domain.shared.utils import utc_now
-from infrastructure.identity.django_pending_oauth_link_store import DjangoPendingOAuthLinkStore
+from infrastructure.identity.django_pending_oauth_link_store import (
+    DjangoPendingOAuthLinkStore,
+)
 
 
 class _KeyProvider:
@@ -21,7 +23,7 @@ class _KeyProvider:
         return self._PREFIX + dek
 
     def unwrap_dek(self, wrapped):
-        return wrapped[len(self._PREFIX):]
+        return wrapped[len(self._PREFIX) :]
 
 
 @pytest.mark.django_db
@@ -67,8 +69,13 @@ class TestDjangoPendingOAuthLinkStore:
         assert restored.command.identity.provider_user_id == "google-123"
         assert restored.command.identity.email.value == "oauth@example.com"
         assert restored.command.identity.email_verified is True
-        assert restored.command.access_token.reveal_for_provider_sync() == "google_access"
-        assert restored.command.refresh_token.reveal_for_provider_sync() == "google_refresh"
+        assert (
+            restored.command.access_token.reveal_for_provider_sync() == "google_access"
+        )
+        assert (
+            restored.command.refresh_token.reveal_for_provider_sync()
+            == "google_refresh"
+        )
         assert restored.command.expires_at == link.command.expires_at
         assert restored.command.signup_role is AccountRole.PLANNER
 

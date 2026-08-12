@@ -1,4 +1,5 @@
 """Session and refresh-token rotation policy."""
+
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -91,7 +92,9 @@ class SessionPolicy:
             touch_session=True,
         )
 
-    def revoke_family_for_sign_out(self, token: RefreshTokenSnapshot) -> RefreshRotationDecision:
+    def revoke_family_for_sign_out(
+        self, token: RefreshTokenSnapshot
+    ) -> RefreshRotationDecision:
         return RefreshRotationDecision(
             allowed=False,
             blacklist_presented_token=True,

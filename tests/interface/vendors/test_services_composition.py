@@ -2,13 +2,17 @@ from __future__ import annotations
 
 from application.vendors.shared.handlers import VendorCommandHandlers
 from application.vendors.shared.query_handlers import VendorQueryHandlers
+from infrastructure.repos.portfolio.django_creation import (
+    DjangoPortfolioImageCreationPort,
+)
+from infrastructure.repos.profile.django_aggregate_uow import (
+    DjangoVendorAggregateUnitOfWork,
+)
 from interface.vendors.adapters import (
     DjangoInquiryAbuseProtectionAdapter,
     DjangoVendorAuthorizationAdapter,
 )
 from interface.vendors.services import get_command_handlers, get_query_handlers
-from infrastructure.repos.portfolio.django_creation import DjangoPortfolioImageCreationPort
-from infrastructure.repos.profile.django_aggregate_uow import DjangoVendorAggregateUnitOfWork
 
 
 def test_command_handlers_use_complete_production_composition():
@@ -21,7 +25,9 @@ def test_command_handlers_use_complete_production_composition():
         handlers.inquiry_abuse_protection_port,
         DjangoInquiryAbuseProtectionAdapter,
     )
-    assert isinstance(handlers.portfolio_creation_port, DjangoPortfolioImageCreationPort)
+    assert isinstance(
+        handlers.portfolio_creation_port, DjangoPortfolioImageCreationPort
+    )
 
 
 def test_query_handlers_include_production_authorization():

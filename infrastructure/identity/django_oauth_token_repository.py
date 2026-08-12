@@ -4,12 +4,13 @@ import json
 import logging
 import secrets
 import uuid
-from typing import Optional
+
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.identity.oauth import OAuthToken as DomainToken
-from domain.identity.oauth import OAuthAccessToken, OAuthProvider, OAuthRefreshToken
 from application.identity.shared.ports import OAuthIdentityRepository
+from domain.identity.oauth import OAuthAccessToken, OAuthProvider, OAuthRefreshToken
+from domain.identity.oauth import OAuthToken as DomainToken
+from infrastructure.identity.django_models import oauth_token_model, user_model
 from payments.application.ports import IKeyProvider
 from payments.helpers.encryption import (
     encrypted_field_from_json,
@@ -18,8 +19,6 @@ from payments.helpers.encryption import (
 )
 from payments.infrastructure.crypto import decrypt_field, encrypt_field
 from payments.infrastructure.vault_key_provider import VaultKeyProvider
-from infrastructure.identity.django_models import oauth_token_model, user_model
-
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +27,13 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
     def __init__(self, key_provider: IKeyProvider | None = None) -> None:
         self.key_provider = key_provider or VaultKeyProvider()
 
-    def get_by_provider_and_user(self, provider: OAuthProvider, provider_user_id: str) -> Optional[DomainToken]:
+    def get_by_provider_and_user(
+        self, provider: OAuthProvider, provider_user_id: str
+    ) -> DomainToken | None:
         DjangoToken = oauth_token_model()
         try:
             token = DjangoToken.objects.get(
-                provider=provider.value,
-                provider_user_id=provider_user_id
+                provider=provider.value, provider_user_id=provider_user_id
             )
             return self._to_domain(token)
         except ObjectDoesNotExist:
@@ -51,11 +51,20 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
         django_token.provider_user_id = domain_token.provider_user_id
         dek = secrets.token_bytes(32)
         wrapped_dek = self.key_provider.wrap_dek(dek)
-        encrypted_access = encrypt_field(domain_token.access_token.reveal_for_provider_sync().encode("utf-8"), dek)
-        django_token.encrypted_access_token = json.dumps(encrypted_field_to_json(encrypted_access))
+        encrypted_access = encrypt_field(
+            domain_token.access_token.reveal_for_provider_sync().encode("utf-8"), dek
+        )
+        django_token.encrypted_access_token = json.dumps(
+            encrypted_field_to_json(encrypted_access)
+        )
         if domain_token.refresh_token:
-            encrypted_refresh = encrypt_field(domain_token.refresh_token.reveal_for_provider_sync().encode("utf-8"), dek)
-            django_token.encrypted_refresh_token = json.dumps(encrypted_field_to_json(encrypted_refresh))
+            encrypted_refresh = encrypt_field(
+                domain_token.refresh_token.reveal_for_provider_sync().encode("utf-8"),
+                dek,
+            )
+            django_token.encrypted_refresh_token = json.dumps(
+                encrypted_field_to_json(encrypted_refresh)
+            )
         else:
             django_token.encrypted_refresh_token = None
         django_token.dek_encrypted = wrapped_dek
@@ -65,9 +74,12 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
         django_token.save()
         return self._to_domain(django_token)
 
-    def get_by_user_and_provider(self, user_id: uuid.UUID, provider: OAuthProvider) -> Optional[DomainToken]:
+    def get_by_user_and_provider(
+        self, user_id: uuid.UUID, provider: OAuthProvider
+    ) -> DomainToken | None:
         token = (
-            oauth_token_model().objects.filter(user_id=user_id, provider=provider.value)
+            oauth_token_model()
+            .objects.filter(user_id=user_id, provider=provider.value)
             .order_by("created_at")
             .first()
         )
@@ -76,13 +88,19 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
         return self._to_domain(token)
 
     def list_by_user(self, user_id: uuid.UUID) -> tuple[DomainToken, ...]:
-        tokens = oauth_token_model().objects.filter(user_id=user_id).order_by("provider", "created_at")
+        tokens = (
+            oauth_token_model()
+            .objects.filter(user_id=user_id)
+            .order_by("provider", "created_at")
+        )
         return tuple(self._to_domain(token) for token in tokens)
 
     def delete_for_user(self, user_id: uuid.UUID, provider: OAuthProvider) -> None:
-        oauth_token_model().objects.filter(user_id=user_id, provider=provider.value).delete()
+        oauth_token_model().objects.filter(
+            user_id=user_id, provider=provider.value
+        ).delete()
 
-    def _to_domain(self, model: DjangoToken) -> DomainToken:
+    def _to_domain(self, model: DjangoToken) -> DomainToken:  # noqa: F821 - lazy Django model alias bound per method
         access_raw = self._decrypt_token(model, "encrypted_access_token")
         if access_raw is None:
             raise ValueError("Encrypted OAuth access token is missing")
@@ -102,7 +120,7 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
             linked_at=model.linked_at,
         )
 
-    def _decrypt_token(self, model: DjangoToken, field_name: str) -> Optional[str]:
+    def _decrypt_token(self, model: DjangoToken, field_name: str) -> str | None:  # noqa: F821 - lazy Django model alias bound per method
         raw_value = getattr(model, field_name)
         if not raw_value:
             return None
@@ -128,9 +146,12 @@ class DjangoOAuthTokenRepository(OAuthIdentityRepository):
         except Exception as exc:
             # Raise loudly rather than silently treating a corrupted or tampered
             # ciphertext as a missing link during Google OAuth flows.
-            logger.error(
+            logger.exception(
                 "oauth_token_decrypt_failed",
-                extra={"token_id": str(model.id), "field": field_name, "error_type": exc.__class__.__name__},
-                exc_info=True,
+                extra={
+                    "token_id": str(model.id),
+                    "field": field_name,
+                    "error_type": exc.__class__.__name__,
+                },
             )
             raise ValueError("Stored OAuth token cannot be decrypted") from exc

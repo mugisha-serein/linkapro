@@ -4,7 +4,6 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.analytics.dtos import (
     VendorDashboardSummaryDTO,
     VendorPortfolioQualityTrendDTO,
@@ -15,6 +14,7 @@ from application.vendors.analytics.queries import (
     GetVendorPortfolioQualityTrendQuery,
     GetVendorViewsTrendQuery,
 )
+from application.vendors.shared.commands import AuthenticatedActor
 from interface.vendors.views.analytics import (
     VendorDashboardSummaryView,
     VendorPortfolioQualityTrendView,
@@ -47,12 +47,15 @@ def test_dashboard_summary_view_builds_actor_aware_query():
     handlers = Mock()
     handlers.get_dashboard_summary.return_value = summary
 
-    with patch(
-        "interface.vendors.views.analytics._get_current_vendor_profile",
-        return_value=(profile, None),
-    ), patch(
-        "interface.vendors.views.analytics.get_query_handlers",
-        return_value=handlers,
+    with (
+        patch(
+            "interface.vendors.views.analytics._get_current_vendor_profile",
+            return_value=(profile, None),
+        ),
+        patch(
+            "interface.vendors.views.analytics.get_query_handlers",
+            return_value=handlers,
+        ),
     ):
         response = VendorDashboardSummaryView().get(request)
 
@@ -68,7 +71,9 @@ def test_dashboard_summary_view_builds_actor_aware_query():
 def test_views_trend_view_builds_actor_aware_query():
     user_id = uuid.uuid4()
     vendor_id = uuid.uuid4()
-    request = SimpleNamespace(user=SimpleNamespace(id=user_id), query_params={"months": "3"})
+    request = SimpleNamespace(
+        user=SimpleNamespace(id=user_id), query_params={"months": "3"}
+    )
     profile = SimpleNamespace(id=vendor_id)
     handlers = Mock()
     handlers.get_views_trend.return_value = (
@@ -77,12 +82,15 @@ def test_views_trend_view_builds_actor_aware_query():
         VendorViewsTrendPointDTO(month="2026-07", views=3),
     )
 
-    with patch(
-        "interface.vendors.views.analytics._get_current_vendor_profile",
-        return_value=(profile, None),
-    ), patch(
-        "interface.vendors.views.analytics.get_query_handlers",
-        return_value=handlers,
+    with (
+        patch(
+            "interface.vendors.views.analytics._get_current_vendor_profile",
+            return_value=(profile, None),
+        ),
+        patch(
+            "interface.vendors.views.analytics.get_query_handlers",
+            return_value=handlers,
+        ),
     ):
         response = VendorViewsTrendView().get(request)
 
@@ -114,12 +122,15 @@ def test_portfolio_quality_trend_view_builds_actor_aware_query():
         proposed_schema={"model": "PortfolioQualitySnapshot"},
     )
 
-    with patch(
-        "interface.vendors.views.analytics._get_current_vendor_profile",
-        return_value=(profile, None),
-    ), patch(
-        "interface.vendors.views.analytics.get_query_handlers",
-        return_value=handlers,
+    with (
+        patch(
+            "interface.vendors.views.analytics._get_current_vendor_profile",
+            return_value=(profile, None),
+        ),
+        patch(
+            "interface.vendors.views.analytics.get_query_handlers",
+            return_value=handlers,
+        ),
     ):
         response = VendorPortfolioQualityTrendView().get(request)
 
@@ -137,7 +148,9 @@ def test_portfolio_quality_trend_view_builds_actor_aware_query():
 def test_security_actions_view_loads_recent_audit_actions_for_vendor():
     user_id = uuid.uuid4()
     vendor_id = uuid.uuid4()
-    request = SimpleNamespace(user=SimpleNamespace(id=user_id), query_params={"limit": "2"})
+    request = SimpleNamespace(
+        user=SimpleNamespace(id=user_id), query_params={"limit": "2"}
+    )
     profile = SimpleNamespace(id=vendor_id)
     actions = [
         {
@@ -151,13 +164,16 @@ def test_security_actions_view_loads_recent_audit_actions_for_vendor():
         },
     ]
 
-    with patch(
-        "interface.vendors.views.analytics._get_current_vendor_profile",
-        return_value=(profile, None),
-    ), patch(
-        "interface.vendors.views.analytics.recent_security_actions",
-        return_value=actions,
-    ) as recent_actions:
+    with (
+        patch(
+            "interface.vendors.views.analytics._get_current_vendor_profile",
+            return_value=(profile, None),
+        ),
+        patch(
+            "interface.vendors.views.analytics.recent_security_actions",
+            return_value=actions,
+        ) as recent_actions,
+    ):
         response = VendorSecurityActionsView().get(request)
 
     recent_actions.assert_called_once_with(vendor_id, limit=2)
@@ -166,7 +182,9 @@ def test_security_actions_view_loads_recent_audit_actions_for_vendor():
 
 
 def test_security_actions_view_rejects_invalid_limit():
-    request = SimpleNamespace(user=SimpleNamespace(id=uuid.uuid4()), query_params={"limit": "0"})
+    request = SimpleNamespace(
+        user=SimpleNamespace(id=uuid.uuid4()), query_params={"limit": "0"}
+    )
     profile = SimpleNamespace(id=uuid.uuid4())
 
     with patch(

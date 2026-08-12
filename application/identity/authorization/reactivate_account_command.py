@@ -1,15 +1,14 @@
 """Command for reactivating an account."""
 
-from dataclasses import dataclass
-from typing import Optional
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class ReactivateAccountCommand:
     actor_id: uuid.UUID
     target_user_id: uuid.UUID
-    reason: Optional[str] = None
+    reason: str | None = None
 
 
 __all__ = ["ReactivateAccountCommand"]

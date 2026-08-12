@@ -1,14 +1,13 @@
 """Authorization-domain events."""
-from dataclasses import dataclass
-import uuid
-from typing import Optional
 
-from domain.identity.shared import DomainEvent, SecurityReason
+import uuid
+from dataclasses import dataclass
 
 from domain.identity.account.account_role import UserRole
+from domain.identity.shared import DomainEvent, SecurityReason
 
 
-def _normalize_reason(reason: Optional[SecurityReason | str]) -> Optional[SecurityReason]:
+def _normalize_reason(reason: SecurityReason | str | None) -> SecurityReason | None:
     if reason is None or isinstance(reason, SecurityReason):
         return reason
     return SecurityReason(reason)
@@ -19,9 +18,9 @@ class UserRoleChanged(DomainEvent):
     user_id: uuid.UUID
     previous_role: UserRole
     new_role: UserRole
-    actor_user_id: Optional[uuid.UUID] = None
-    reason: Optional[SecurityReason | str] = None
-    auth_token_version: Optional[int] = None
+    actor_user_id: uuid.UUID | None = None
+    reason: SecurityReason | str | None = None
+    auth_token_version: int | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "previous_role", UserRole(self.previous_role))

@@ -1,8 +1,8 @@
 """Begin TOTP MFA enrollment for an account."""
 
-from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
 from application.identity.dtos import TwoFactorSetupDTO
 from application.identity.errors import UserNotFoundError
+from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
 from application.identity.shared.ports import (
     AccountRepository,
     MfaEnrollmentRepository,

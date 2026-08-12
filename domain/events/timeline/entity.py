@@ -1,7 +1,6 @@
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Optional
 
 from domain.events.timeline.errors import InvalidTimelineRange
 from domain.shared.utils import utc_now
@@ -16,8 +15,8 @@ class TimelineBlock:
     title: str
     start_time: datetime
     end_time: datetime
-    description: Optional[str] = None
-    location: Optional[str] = None
+    description: str | None = None
+    location: str | None = None
     order: int = 0
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)

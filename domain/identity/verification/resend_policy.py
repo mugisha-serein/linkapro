@@ -1,4 +1,5 @@
 """Verification resend cooldown policy."""
+
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
@@ -6,7 +7,6 @@ from domain.identity.shared import SystemClock
 
 from .verification_challenge import VerificationChallenge
 from .verification_errors import VerificationResendTooSoon
-
 
 _system_clock = SystemClock()
 
@@ -26,7 +26,9 @@ class VerificationResendPolicy:
     ) -> None:
         occurred_at = _now_or_system(now)
         if occurred_at < challenge.resend_available_at:
-            raise VerificationResendTooSoon("Verification challenge cannot be resent yet")
+            raise VerificationResendTooSoon(
+                "Verification challenge cannot be resent yet"
+            )
 
     def record_resend(
         self,

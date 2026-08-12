@@ -368,7 +368,7 @@ Everything that interacts with filesystems, networks, databases, or frameworks:
 ---
 
 ### 📦 Self-Contained Context: The Payments Module (`/payments`)
-Unlike other modules that share directories inside the global layers, the `payments/` module is designed as a **completely self-contained architectural slice** representing the Financial Bounded Context. 
+Unlike other modules that share directories inside the global layers, the `payments/` module is designed as a **completely self-contained architectural slice** representing the Financial Bounded Context.
 
 It replicates the entire 3-layer architecture internally:
 1. **Payments Domain (`payments/domain/`)**:
@@ -667,6 +667,15 @@ env\Scripts\activate
 - pip install -r requirements/fastapi.txt
 - pip install -r requirements/production.txt
 - pip install -r requirements/test.txt
+```
+
+Alternatively, `uv sync` installs the same runtime dependencies plus the dev group
+from `pyproject.toml` (see `.pre-commit-config.yaml` for the local dependency
+integrity checks, which require uv):
+
+```bash
+- uv sync
+- pre-commit install   # after: uv tool install pre-commit
 ```
 
 ---

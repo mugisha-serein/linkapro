@@ -1,11 +1,18 @@
 """Deactivate an identity account."""
 
-from application.identity.account.deactivate_account_command import DeactivateUserCommand
-from application.identity.sessions import RevokeAllSessionsUseCase
-from application.identity.shared.ports import Clock, EventOutbox, AccountRepository, IdentityUnitOfWork
+from application.identity.account.deactivate_account_command import (
+    DeactivateUserCommand,
+)
 from application.identity.authorization._account_administration import (
     load_authorized_account_administration_context,
     save_and_dispatch,
+)
+from application.identity.sessions import RevokeAllSessionsUseCase
+from application.identity.shared.ports import (
+    AccountRepository,
+    Clock,
+    EventOutbox,
+    IdentityUnitOfWork,
 )
 from domain.identity.authorization import AccountAdministrationPolicy
 

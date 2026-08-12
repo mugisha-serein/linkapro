@@ -1,5 +1,5 @@
-from datetime import timedelta
 import uuid
+from datetime import timedelta
 
 import pyotp
 
@@ -11,7 +11,9 @@ def test_mfa_policy_issues_expiring_challenge():
     now = SystemClock().now()
     policy = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=5)
 
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
 
     assert challenge.method is MfaMethod.TOTP
     assert challenge.issued_at == now
@@ -22,17 +24,22 @@ def test_mfa_policy_issues_expiring_challenge():
 def test_mfa_policy_default_setup_challenge_configuration():
     policy = MfaPolicy()
     now = SystemClock().now()
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
 
     assert MfaPolicy.default_challenge_ttl() == timedelta(seconds=600)
     assert MfaPolicy.default_max_attempts() == 5
     assert policy.challenge_ttl_seconds() == 600
     assert challenge.expires_at == now + timedelta(seconds=600)
     assert challenge.max_attempts == 5
-    assert policy.remaining_challenge_ttl_seconds(
-        challenge,
-        now=now + timedelta(seconds=100),
-    ) == 500
+    assert (
+        policy.remaining_challenge_ttl_seconds(
+            challenge,
+            now=now + timedelta(seconds=100),
+        )
+        == 500
+    )
 
 
 def test_mfa_policy_accepts_valid_totp_and_consumes_challenge():
@@ -40,9 +47,13 @@ def test_mfa_policy_accepts_valid_totp_and_consumes_challenge():
     secret = TOTPSecret(pyotp.random_base32())
     token = pyotp.TOTP(secret.reveal_for_totp_verification()).at(now)
     policy = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=5)
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
 
-    result = policy.verify_totp(challenge=challenge, secret=secret, token=token, now=now)
+    result = policy.verify_totp(
+        challenge=challenge, secret=secret, token=token, now=now
+    )
 
     assert result.accepted is True
     assert result.challenge.consumed_at == now
@@ -51,7 +62,9 @@ def test_mfa_policy_accepts_valid_totp_and_consumes_challenge():
 def test_mfa_policy_verify_challenge_records_state_transition_from_external_totp_result():
     now = SystemClock().now()
     policy = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=2)
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
 
     failed = policy.verify_challenge(challenge=challenge, accepted=False, now=now)
     accepted = policy.verify_challenge(
@@ -72,7 +85,9 @@ def test_mfa_policy_rejects_expired_challenge():
     secret = TOTPSecret(pyotp.random_base32())
     token = pyotp.TOTP(secret.reveal_for_totp_verification()).at(now)
     policy = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=5)
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
 
     result = policy.verify_totp(
         challenge=challenge,
@@ -88,10 +103,14 @@ def test_mfa_policy_rejects_expired_challenge():
 def test_mfa_policy_enforces_attempt_limit():
     now = SystemClock().now()
     policy = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=1)
-    challenge = policy.issue_challenge(user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now)
+    challenge = policy.issue_challenge(
+        user_id=uuid.uuid4(), method=MfaMethod.TOTP, now=now
+    )
     secret = TOTPSecret(pyotp.random_base32())
 
-    first = policy.verify_totp(challenge=challenge, secret=secret, token="000000", now=now)
+    first = policy.verify_totp(
+        challenge=challenge, secret=secret, token="000000", now=now
+    )
     second = policy.verify_totp(
         challenge=first.challenge,
         secret=secret,

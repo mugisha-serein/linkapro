@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
 import json
 import uuid
+from dataclasses import asdict, is_dataclass
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
@@ -30,7 +30,9 @@ class DjangoPaymentEventOutboxDispatcher:
                     payload=payload,
                 )
         except IntegrityError:
-            if PaymentDomainEventOutbox.objects.filter(event_id=event.event_id).exists():
+            if PaymentDomainEventOutbox.objects.filter(
+                event_id=event.event_id
+            ).exists():
                 return
             raise
 
@@ -54,6 +56,6 @@ class DjangoPaymentEventOutboxDispatcher:
             from tasks.payment_domain_events import publish_payment_domain_event_task
 
             publish_payment_domain_event_task.delay(str(event_id))
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             # The durable row remains pending; the retry worker is the recovery path.
             return

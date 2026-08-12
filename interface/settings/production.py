@@ -17,9 +17,14 @@ from urllib.parse import urlparse
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
 
+from interface.common.redis_config import (
+    redis_ssl_options,
+    redis_uses_tls,
+    validate_redis_url,
+)
+
 from .base import *
 from .base import _csv_env, _env_bool, _non_negative_int_env
-from interface.common.redis_config import redis_ssl_options, redis_uses_tls, validate_redis_url
 
 # ---------------------------------------------------------------------------
 # Core
@@ -34,15 +39,15 @@ if not ALLOWED_HOSTS:
 
 # X-Forwarded-For is trusted only in production, where the platform reverse
 # proxy controls the header. Default differs from base (off) for this reason.
-PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR = _env_bool("PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR", True)
+PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR = _env_bool(
+    "PASSWORD_RECOVERY_TRUST_X_FORWARDED_FOR", True
+)
 
 # ---------------------------------------------------------------------------
 # Database
 # ---------------------------------------------------------------------------
 django_database_url = (
-    os.environ.get("DJANGO_DATABASE_URL")
-    or os.environ.get("DATABASE_URL")
-    or ""
+    os.environ.get("DJANGO_DATABASE_URL") or os.environ.get("DATABASE_URL") or ""
 ).strip()
 if not django_database_url:
     raise ImproperlyConfigured("DJANGO_DATABASE_URL must be set.")
@@ -72,7 +77,9 @@ CSRF_TRUSTED_ORIGINS = _csv_env("CSRF_TRUSTED_ORIGINS") or CORS_ALLOWED_ORIGINS
 # ---------------------------------------------------------------------------
 SENDGRID_API_KEY = os.environ.get("SENDGRID_API_KEY", "").strip()
 if not SENDGRID_API_KEY:
-    raise ImproperlyConfigured("SENDGRID_API_KEY must be set for production password reset emails.")
+    raise ImproperlyConfigured(
+        "SENDGRID_API_KEY must be set for production password reset emails."
+    )
 
 DEFAULT_FROM_EMAIL = os.environ.get("DEFAULT_FROM_EMAIL", "").strip()
 if not DEFAULT_FROM_EMAIL:
@@ -107,6 +114,7 @@ if not MFA_REPLAY_HMAC_KEY:
 if not EMAIL_VERIFICATION_CODE_HASH_KEY:
     raise ImproperlyConfigured("EMAIL_VERIFICATION_CODE_HASH_KEY must be set")
 
+
 # ---------------------------------------------------------------------------
 # HashiCorp Vault (field encryption)
 # ---------------------------------------------------------------------------
@@ -122,9 +130,13 @@ def _vault_file_setting(name: str) -> str:
     try:
         value = Path(path).read_text(encoding="utf-8").strip()
     except OSError as exc:
-        raise ImproperlyConfigured(f"{file_name} could not be read for production field encryption.") from exc
+        raise ImproperlyConfigured(
+            f"{file_name} could not be read for production field encryption."
+        ) from exc
     if not value:
-        raise ImproperlyConfigured(f"{file_name} must not be blank for production field encryption.")
+        raise ImproperlyConfigured(
+            f"{file_name} must not be blank for production field encryption."
+        )
     return value
 
 
@@ -135,15 +147,25 @@ if not _vault_addr:
     )
 _vault_url = urlparse(_vault_addr)
 if _vault_url.scheme not in {"https"} or not _vault_url.netloc:
-    raise ImproperlyConfigured("VAULT_ADDR must be a valid HTTPS URL for production field encryption.")
+    raise ImproperlyConfigured(
+        "VAULT_ADDR must be a valid HTTPS URL for production field encryption."
+    )
 if _vault_url.params or _vault_url.query or _vault_url.fragment:
-    raise ImproperlyConfigured("VAULT_ADDR must not include params, query, or fragment.")
+    raise ImproperlyConfigured(
+        "VAULT_ADDR must not include params, query, or fragment."
+    )
 if not _vault_setting("VAULT_TRANSIT_KEY_NAME"):
-    raise ImproperlyConfigured("VAULT_TRANSIT_KEY_NAME must be set for production field encryption.")
+    raise ImproperlyConfigured(
+        "VAULT_TRANSIT_KEY_NAME must be set for production field encryption."
+    )
 if not _vault_file_setting("VAULT_ROLE_ID"):
-    raise ImproperlyConfigured("VAULT_ROLE_ID or VAULT_ROLE_ID_FILE must be set for production field encryption.")
+    raise ImproperlyConfigured(
+        "VAULT_ROLE_ID or VAULT_ROLE_ID_FILE must be set for production field encryption."
+    )
 if not _vault_file_setting("VAULT_SECRET_ID"):
-    raise ImproperlyConfigured("VAULT_SECRET_ID or VAULT_SECRET_ID_FILE must be set for production field encryption.")
+    raise ImproperlyConfigured(
+        "VAULT_SECRET_ID or VAULT_SECRET_ID_FILE must be set for production field encryption."
+    )
 
 # ---------------------------------------------------------------------------
 # Redis & Celery
@@ -184,7 +206,7 @@ CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.redis.RedisCache",
         "LOCATION": REDIS_URL,
-        **( {"OPTIONS": _redis_cache_options} if _redis_cache_options else {}),
+        **({"OPTIONS": _redis_cache_options} if _redis_cache_options else {}),
     }
 }
 

@@ -1,13 +1,14 @@
 import uuid
-from unittest.mock import Mock, ANY
+from unittest.mock import Mock
+
 import pytest
+
+from domain.shared.utils import utc_now
 from payments.application.commands import InitiatePaymentCommand, ProcessWebhookCommand
 from payments.application.handlers import PaymentCommandHandlers
-from payments.application.exceptions import PaymentNotAllowedError
 from payments.domain.entities import Payment
-from payments.domain.value_objects import Money, Currency
-from payments.domain.enums import PaymentMethod, PaymentEnv, PaymentStatus
-from domain.shared.utils import utc_now
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.value_objects import Currency, Money
 
 
 @pytest.fixture
@@ -31,7 +32,10 @@ def handlers(mock_ports):
 class TestInitiatePayment:
     def test_new_payment_success(self, handlers, mock_ports):
         mock_ports["payment_repo"].find_by_idempotency_key.return_value = None
-        mock_ports["provider_gateway"].create_payment_link.return_value = ("https://pay.link", "flw_tx_ref")
+        mock_ports["provider_gateway"].create_payment_link.return_value = (
+            "https://pay.link",
+            "flw_tx_ref",
+        )
         mock_ports["payment_repo"].save.side_effect = lambda p: p
 
         cmd = InitiatePaymentCommand(

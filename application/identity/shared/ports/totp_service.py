@@ -8,14 +8,13 @@ from domain.identity.verification import VerificationCode
 
 
 class TotpService(Protocol):
-    def generate_secret(self) -> str:
-        ...
+    def generate_secret(self) -> str: ...
 
-    def provisioning_uri(self, secret: str, *, name: str, issuer_name: str) -> str:
-        ...
+    def provisioning_uri(self, secret: str, *, name: str, issuer_name: str) -> str: ...
 
-    def verify(self, secret: TOTPSecret, token: VerificationCode, *, now: datetime) -> bool:
-        ...
+    def verify(
+        self, secret: TOTPSecret, token: VerificationCode, *, now: datetime
+    ) -> bool: ...
 
 
 __all__ = ["TotpService"]

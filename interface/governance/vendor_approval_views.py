@@ -13,7 +13,13 @@ from .policy_reasons import (
     generate_governance_reason,
     policy_reason_audit_details,
 )
-from .views import _admin_action_error, _admin_action_success, _audit, _serialize_vendor, _sync_approved_vendor
+from .views import (
+    _admin_action_error,
+    _admin_action_success,
+    _audit,
+    _serialize_vendor,
+    _sync_approved_vendor,
+)
 
 
 class AdminVendorApproveView(APIView):
@@ -23,7 +29,9 @@ class AdminVendorApproveView(APIView):
         try:
             approval = approve_pending_vendor_submission(vendor_id)
         except ValueError as exc:
-            return _admin_action_error("vendor_approve_failed", str(exc), status.HTTP_400_BAD_REQUEST)
+            return _admin_action_error(
+                "vendor_approve_failed", str(exc), status.HTTP_400_BAD_REQUEST
+            )
 
         _sync_approved_vendor(approval.vendor)
         reason = generate_governance_reason(

@@ -1,15 +1,22 @@
 from __future__ import annotations
 
-from ..vendor_view_common import *
-from ..vendor_view_common import _get_current_vendor_profile
-from ..vendor_view_common import _page_request_from_query
-from ..vendor_view_common import _actor
-from ..vendor_view_common import _stable_package_integrity_response
-from ..vendor_view_common import _add_error_contract
-from ..vendor_view_common import _normalize_response_contract
 from django.utils import timezone
-from domain.vendors.packages.rules import PackageEditCooldownError, VENDOR_PACKAGE_EDIT_COOLDOWN_DAYS, effective_next_edit_allowed_at
 
+from domain.vendors.packages.rules import (
+    VENDOR_PACKAGE_EDIT_COOLDOWN_DAYS,
+    PackageEditCooldownError,
+    effective_next_edit_allowed_at,
+)
+
+from ..vendor_view_common import *
+from ..vendor_view_common import (
+    _actor,
+    _add_error_contract,
+    _get_current_vendor_profile,
+    _normalize_response_contract,
+    _page_request_from_query,
+    _stable_package_integrity_response,
+)
 
 PACKAGE_NOT_FOUND_MESSAGE = "Package not found or does not belong to this vendor."
 
@@ -73,7 +80,10 @@ def _resolve_package_expected_version(request, package: ServicePackageModel):
     expected_version, version_error = resolve_expected_version(request)
     if version_error is None:
         return expected_version, None
-    if isinstance(version_error.data, dict) and version_error.data.get("code") == "vendor_expected_version_required":
+    if (
+        isinstance(version_error.data, dict)
+        and version_error.data.get("code") == "vendor_expected_version_required"
+    ):
         return package.version, None
     return None, version_error
 
@@ -83,7 +93,9 @@ class ServicePackageListView(APIView):
 
     def get(self, request):
         """List service packages for the current vendor."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         query_handlers = get_query_handlers()
@@ -98,7 +110,9 @@ class ServicePackageListView(APIView):
             search_text=request.query_params.get("q"),
         )
         page = query_handlers.list_service_packages(query)
-        next_offset = page.offset + page.limit if page.offset + page.limit < page.total else None
+        next_offset = (
+            page.offset + page.limit if page.offset + page.limit < page.total else None
+        )
         response = Response(
             {
                 "count": page.total,
@@ -112,7 +126,9 @@ class ServicePackageListView(APIView):
 
     def post(self, request):
         """Create a new service package."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
 
@@ -143,7 +159,14 @@ class ServicePackageListView(APIView):
             if mapped is not None:
                 return mapped
             raise
-        return response_with_version(_augment_package_response(Response(self._serialize_package(package), status=status.HTTP_201_CREATED)), package.version)
+        return response_with_version(
+            _augment_package_response(
+                Response(
+                    self._serialize_package(package), status=status.HTTP_201_CREATED
+                )
+            ),
+            package.version,
+        )
 
     def _serialize_package(self, dto: ServicePackageDTO) -> dict:
         return {
@@ -167,17 +190,23 @@ class ServicePackageDetailView(APIView):
 
     def patch(self, request, package_id):
         """Update a service package."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
-        package = ServicePackageModel.all_objects.filter(id=package_id, vendor_id=profile.id).first()
+        package = ServicePackageModel.all_objects.filter(
+            id=package_id, vendor_id=profile.id
+        ).first()
         if package is None:
             return _package_not_found_response()
 
         serializer = ServicePackageSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
-        expected_version, version_error = _resolve_package_expected_version(request, package)
+        expected_version, version_error = _resolve_package_expected_version(
+            request, package
+        )
         if version_error:
             return _normalize_response_contract(
                 version_error,
@@ -202,7 +231,10 @@ class ServicePackageDetailView(APIView):
         command_handlers = get_command_handlers()
         try:
             updated = command_handlers.update_service_package(cmd)
-            response = response_with_version(Response(ServicePackageListView._serialize_package(None, updated)), updated.version)
+            response = response_with_version(
+                Response(ServicePackageListView._serialize_package(None, updated)),
+                updated.version,
+            )
         except PackageEditCooldownError as exc:
             response = vendor_error_response(
                 code=exc.code,
@@ -220,7 +252,9 @@ class ServicePackageDetailView(APIView):
         except ConcurrentVendorUpdate as exc:
             response = _stable_package_integrity_response(exc)
         except (IntegrityError, VendorDomainError) as exc:
-            response = _stable_package_integrity_response(exc, status_code=status.HTTP_400_BAD_REQUEST)
+            response = _stable_package_integrity_response(
+                exc, status_code=status.HTTP_400_BAD_REQUEST
+            )
         except Exception as exc:
             response = map_vendor_exception(exc)
             if response is None:
@@ -236,10 +270,14 @@ class ServicePackageDetailView(APIView):
 
     def delete(self, request, package_id):
         """Deactivate a service package (soft delete)."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
-        package_model = ServicePackageModel.all_objects.filter(id=package_id, vendor_id=profile.id).first()
+        package_model = ServicePackageModel.all_objects.filter(
+            id=package_id, vendor_id=profile.id
+        ).first()
         if package_model is None:
             return _normalize_response_contract(
                 vendor_error_response(
@@ -253,7 +291,9 @@ class ServicePackageDetailView(APIView):
                 error_message=PACKAGE_NOT_FOUND_MESSAGE,
             )
 
-        expected_version, version_error = _resolve_package_expected_version(request, package_model)
+        expected_version, version_error = _resolve_package_expected_version(
+            request, package_model
+        )
         if version_error:
             return _normalize_response_contract(
                 version_error,

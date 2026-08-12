@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 VENDOR_EVENT_TO_TEMPLATE = {
     "VendorSubmittedForReview": "vendor_submitted_for_review",
     "VendorApproved": "vendor_approved",

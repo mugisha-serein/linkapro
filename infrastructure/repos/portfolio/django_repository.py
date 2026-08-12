@@ -1,17 +1,17 @@
 import uuid
-from typing import Optional
 
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
-from domain.vendors.shared.aggregate import ConcurrentVendorUpdate
 from domain.vendors.portfolio.entity import PortfolioImage as DomainImage
 from domain.vendors.portfolio.interfaces import IPortfolioImageRepository
+from domain.vendors.shared.aggregate import ConcurrentVendorUpdate
 from domain.vendors.shared.pagination import Page, PageRequest
-from interface.vendors.models import PortfolioImage as DjangoImage, VendorProfile as DjangoVendor
 from infrastructure.repos.exceptions import RepositoryNotFoundError
+from interface.vendors.models import PortfolioImage as DjangoImage
+from interface.vendors.models import VendorProfile as DjangoVendor
 
 
 class DjangoPortfolioImageRepository(IPortfolioImageRepository):
@@ -50,26 +50,41 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
         )
         return self._to_domain(obj)
 
-    def get_by_id(self, image_id: uuid.UUID) -> Optional[DomainImage]:
-        try:
-            return self._to_domain(DjangoImage.all_objects.select_related("vendor").get(id=image_id))
-        except ObjectDoesNotExist:
-            return None
-
-    def get_for_vendor(self, vendor_id: uuid.UUID, image_id: uuid.UUID) -> Optional[DomainImage]:
+    def get_by_id(self, image_id: uuid.UUID) -> DomainImage | None:
         try:
             return self._to_domain(
-                DjangoImage.all_objects.select_related("vendor").get(id=image_id, vendor_id=vendor_id)
+                DjangoImage.all_objects.select_related("vendor").get(id=image_id)
             )
         except ObjectDoesNotExist:
             return None
 
-    def list_by_vendor(self, vendor_id: uuid.UUID, page: PageRequest | None = None) -> Page[DomainImage]:
+    def get_for_vendor(
+        self, vendor_id: uuid.UUID, image_id: uuid.UUID
+    ) -> DomainImage | None:
+        try:
+            return self._to_domain(
+                DjangoImage.all_objects.select_related("vendor").get(
+                    id=image_id, vendor_id=vendor_id
+                )
+            )
+        except ObjectDoesNotExist:
+            return None
+
+    def list_by_vendor(
+        self, vendor_id: uuid.UUID, page: PageRequest | None = None
+    ) -> Page[DomainImage]:
         page = page or PageRequest()
-        queryset = DjangoImage.all_objects.filter(vendor_id=vendor_id).order_by("order", "id")
+        queryset = DjangoImage.all_objects.filter(vendor_id=vendor_id).order_by(
+            "order", "id"
+        )
         total = queryset.count()
         objs = list(queryset[page.offset : page.offset + page.limit])
-        return Page(items=[self._to_domain(o) for o in objs], total=total, limit=page.limit, offset=page.offset)
+        return Page(
+            items=[self._to_domain(o) for o in objs],
+            total=total,
+            limit=page.limit,
+            offset=page.offset,
+        )
 
     def save(self, domain: DomainImage, *, expected_version: int) -> DomainImage:
         self._get_vendor(domain.vendor_id)
@@ -110,7 +125,9 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Portfolio item was updated or ownership no longer matches.",
-                    field_errors={"version": ["Portfolio item was updated by another request."]},
+                    field_errors={
+                        "version": ["Portfolio item was updated by another request."]
+                    },
                 )
             obj = DjangoImage.all_objects.select_related("vendor").get(
                 id=domain.id,
@@ -118,12 +135,18 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
             )
         return self._to_domain(obj)
 
-    def delete(self, image_id: uuid.UUID, deleted_by_id: Optional[uuid.UUID] = None) -> None:
+    def delete(
+        self, image_id: uuid.UUID, deleted_by_id: uuid.UUID | None = None
+    ) -> None:
         with transaction.atomic():
-            obj = DjangoImage.all_objects.select_for_update().filter(id=image_id).first()
+            obj = (
+                DjangoImage.all_objects.select_for_update().filter(id=image_id).first()
+            )
             if obj is None:
                 return
-            updated = DjangoImage.all_objects.filter(id=obj.id, version=obj.version).update(
+            updated = DjangoImage.all_objects.filter(
+                id=obj.id, version=obj.version
+            ).update(
                 is_active=False,
                 is_deleted=True,
                 deleted_at=timezone.now(),
@@ -134,20 +157,26 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Portfolio item changed during deletion.",
-                    field_errors={"version": ["Portfolio item was updated by another request."]},
+                    field_errors={
+                        "version": ["Portfolio item was updated by another request."]
+                    },
                 )
 
     def delete_for_vendor(
         self,
         vendor_id: uuid.UUID,
         image_id: uuid.UUID,
-        deleted_by_id: Optional[uuid.UUID] = None,
+        deleted_by_id: uuid.UUID | None = None,
     ) -> None:
         with transaction.atomic():
-            obj = DjangoImage.all_objects.select_for_update().filter(
-                id=image_id,
-                vendor_id=vendor_id,
-            ).first()
+            obj = (
+                DjangoImage.all_objects.select_for_update()
+                .filter(
+                    id=image_id,
+                    vendor_id=vendor_id,
+                )
+                .first()
+            )
             if obj is None:
                 return
             updated = DjangoImage.all_objects.filter(
@@ -165,7 +194,9 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
             if updated != 1:
                 raise ConcurrentVendorUpdate(
                     "Portfolio item changed during deletion.",
-                    field_errors={"version": ["Portfolio item was updated by another request."]},
+                    field_errors={
+                        "version": ["Portfolio item was updated by another request."]
+                    },
                 )
 
     def _get_vendor(self, vendor_id: uuid.UUID):

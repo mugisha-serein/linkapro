@@ -1,44 +1,58 @@
+import hashlib
+import hmac
 import json
 import secrets
 import uuid
-import redis
-import hashlib
-import hmac
-from django.conf import settings
-from django.core.exceptions import ObjectDoesNotExist
-from typing import Optional, List
 from datetime import datetime, timedelta
-from django.utils import timezone
-from django.db.models import Sum
 
-from payments.application.ports import IApiKeyRepository, IKeyProvider, IPaymentRepository, IWebhookEventRepository
-from payments.domain.entities import Payment as DomainPayment, AuditEvent
-from payments.domain.value_objects import EncryptedField, Money, Currency
-from payments.domain.enums import PaymentStatus, PaymentMethod, PaymentEnv
-from interface.payments.models import Payment as DjangoPayment, WebhookEvent, AuditLog
-from interface.identity.models import User
-from interface.payments.models import ApiKey
-from payments.domain.velocity import VelocityContext
-from payments.helpers.encryption import encrypted_field_from_json, encrypted_field_to_json
-from payments.infrastructure.crypto import decrypt_field, encrypt_field
+import redis
+from django.conf import settings
+from django.db.models import Sum
+from django.utils import timezone
+
 from interface.common.redis_config import get_redis_client
+from interface.identity.models import User
+from interface.payments.models import ApiKey, WebhookEvent
+from interface.payments.models import Payment as DjangoPayment
+from payments.application.ports import (
+    IApiKeyRepository,
+    IKeyProvider,
+    IPaymentRepository,
+    IWebhookEventRepository,
+)
+from payments.domain.entities import Payment as DomainPayment
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.value_objects import Currency, EncryptedField, Money
+from payments.domain.velocity import VelocityContext
+from payments.helpers.encryption import (
+    encrypted_field_from_json,
+    encrypted_field_to_json,
+)
+from payments.infrastructure.crypto import decrypt_field, encrypt_field
 
 
 class DjangoPaymentRepository(IPaymentRepository):
-    def __init__(self, key_provider: IKeyProvider, redis_client: Optional[redis.Redis] = None):
+    def __init__(
+        self, key_provider: IKeyProvider, redis_client: redis.Redis | None = None
+    ):
         if key_provider is None:
             raise ValueError("key_provider is required")
         self.key_provider = key_provider
         self._redis_client = redis_client
         # Keep backward compatibility with environments where a dedicated
         # provider-reference HMAC key has not been configured yet.
-        hmac_key = getattr(settings, "PROVIDER_REFERENCE_HMAC_KEY", None) or settings.SECRET_KEY
+        hmac_key = (
+            getattr(settings, "PROVIDER_REFERENCE_HMAC_KEY", None)
+            or settings.SECRET_KEY
+        )
         self._hmac_key = hmac_key.encode()
 
     def _compute_provider_hash(self, provider_reference: str) -> str:
         if not provider_reference:
             return None
-        digest = hmac.new(self._hmac_key, provider_reference.encode(), hashlib.sha256).hexdigest()
+        digest = hmac.new(
+            self._hmac_key, provider_reference.encode(), hashlib.sha256
+        ).hexdigest()
         return digest
 
     @property
@@ -59,7 +73,9 @@ class DjangoPaymentRepository(IPaymentRepository):
         dek = secrets.token_bytes(32)
         wrapped_dek = self.key_provider.wrap_dek(dek)
 
-        encrypted_metadata = self._encrypt_json_field(payment.metadata, dek, wrapped_dek)
+        encrypted_metadata = self._encrypt_json_field(
+            payment.metadata, dek, wrapped_dek
+        )
 
         # Persist to Django model
         django_payment, _ = DjangoPayment.objects.update_or_create(
@@ -73,7 +89,9 @@ class DjangoPaymentRepository(IPaymentRepository):
                 "environment": payment.environment.value,
                 "status": payment.status.value,
                 "provider_reference": payment.provider_reference,
-                "provider_reference_hash": self._compute_provider_hash(payment.provider_reference),
+                "provider_reference_hash": self._compute_provider_hash(
+                    payment.provider_reference
+                ),
                 "context_reference": payment.context_reference,
                 "metadata": encrypted_metadata,
                 "created_at": payment.created_at,
@@ -85,70 +103,84 @@ class DjangoPaymentRepository(IPaymentRepository):
         django_payment.save()
         return self._to_domain(django_payment)
 
-    def find_by_reference(self, reference: str) -> Optional[DomainPayment]:
+    def find_by_reference(self, reference: str) -> DomainPayment | None:
         try:
-            payment = DjangoPayment.objects.select_related("user").get(reference=reference)
+            payment = DjangoPayment.objects.select_related("user").get(
+                reference=reference
+            )
             return self._to_domain(payment)
         except DjangoPayment.DoesNotExist:
             return None
 
-    def find_by_provider_reference(self, provider_reference: str) -> Optional[DomainPayment]:
+    def find_by_provider_reference(
+        self, provider_reference: str
+    ) -> DomainPayment | None:
         if not provider_reference:
             return None
         hash_val = self._compute_provider_hash(provider_reference)
         try:
-            payment = DjangoPayment.objects.select_related("user").get(provider_reference_hash=hash_val)
+            payment = DjangoPayment.objects.select_related("user").get(
+                provider_reference_hash=hash_val
+            )
             return self._to_domain(payment)
         except DjangoPayment.DoesNotExist:
             return None
 
-    def find_by_idempotency_key(self, idempotency_key: str) -> Optional[DomainPayment]:
+    def find_by_idempotency_key(self, idempotency_key: str) -> DomainPayment | None:
         try:
-            payment = DjangoPayment.objects.select_related("user").get(idempotency_key=idempotency_key)
+            payment = DjangoPayment.objects.select_related("user").get(
+                idempotency_key=idempotency_key
+            )
             return self._to_domain(payment)
         except DjangoPayment.DoesNotExist:
             return None
-        
-    def get_velocity_context(self, user_id: uuid.UUID, now: datetime) -> VelocityContext:
+
+    def get_velocity_context(
+        self, user_id: uuid.UUID, now: datetime
+    ) -> VelocityContext:
         # Use database filtering for efficient aggregation
         one_hour_ago = now - timedelta(hours=1)
         one_day_ago = now - timedelta(days=1)
 
         # Payments in last hour
         payments_last_hour = DjangoPayment.objects.filter(
-            user_id=user_id,
-            created_at__gte=one_hour_ago
+            user_id=user_id, created_at__gte=one_hour_ago
         ).count()
 
         # Payments in last day
         payments_last_day = DjangoPayment.objects.filter(
-            user_id=user_id,
-            created_at__gte=one_day_ago
+            user_id=user_id, created_at__gte=one_day_ago
         ).count()
 
         # Sum of amounts in last day (in minor units)
-        amount_day = DjangoPayment.objects.filter(
-            user_id=user_id,
-            created_at__gte=one_day_ago
-        ).aggregate(total=Sum('amount_minor'))['total'] or 0
+        amount_day = (
+            DjangoPayment.objects.filter(
+                user_id=user_id, created_at__gte=one_day_ago
+            ).aggregate(total=Sum("amount_minor"))["total"]
+            or 0
+        )
 
         # Failed payments in last hour
         failed_last_hour = DjangoPayment.objects.filter(
             user_id=user_id,
             status=PaymentStatus.FAILED.value,
-            created_at__gte=one_hour_ago
+            created_at__gte=one_hour_ago,
         ).count()
 
         # Unique vendors (via context_reference or provider_reference?)
         # For simplicity, we count distinct provider_references
-        unique_vendors = DjangoPayment.objects.filter(
-            user_id=user_id,
-            created_at__gte=one_hour_ago,
-            provider_reference__isnull=False
-        ).values('provider_reference').distinct().count()
+        unique_vendors = (
+            DjangoPayment.objects.filter(
+                user_id=user_id,
+                created_at__gte=one_hour_ago,
+                provider_reference__isnull=False,
+            )
+            .values("provider_reference")
+            .distinct()
+            .count()
+        )
 
         # Account age – fetch user creation date
-        from interface.identity.models import User
         try:
             user = User.objects.get(id=user_id)
             account_age_hours = (now - user.created_at).total_seconds() / 3600
@@ -164,13 +196,13 @@ class DjangoPaymentRepository(IPaymentRepository):
             account_age_hours=account_age_hours,
         )
 
-    def find_duplicate_context_ref(self, user_id: uuid.UUID, context_ref: str, since: datetime) -> bool:
+    def find_duplicate_context_ref(
+        self, user_id: uuid.UUID, context_ref: str, since: datetime
+    ) -> bool:
         if not context_ref:
             return False
         return DjangoPayment.objects.filter(
-            user_id=user_id,
-            context_reference=context_ref,
-            created_at__gte=since
+            user_id=user_id, context_reference=context_ref, created_at__gte=since
         ).exists()
 
     def _to_domain(self, model: DjangoPayment) -> DomainPayment:
@@ -204,12 +236,17 @@ class DjangoPaymentRepository(IPaymentRepository):
         )
         return encrypted_field_to_json(encrypted)
 
-    def _decrypt_json_field(self, value, wrapped_dek: Optional[bytes]) -> dict:
+    def _decrypt_json_field(self, value, wrapped_dek: bytes | None) -> dict:
         if not value:
             return {}
         if not wrapped_dek:
             return value if isinstance(value, dict) else {}
-        if isinstance(value, dict) and {"ciphertext", "iv", "tag", "dek_encrypted"}.issubset(value.keys()):
+        if isinstance(value, dict) and {
+            "ciphertext",
+            "iv",
+            "tag",
+            "dek_encrypted",
+        }.issubset(value.keys()):
             ef = encrypted_field_from_json(value)
             dek = self.key_provider.unwrap_dek(wrapped_dek)
             plain_bytes = decrypt_field(ef, dek)
@@ -229,7 +266,7 @@ class DjangoWebhookEventRepository(IWebhookEventRepository):
     def save_event(self, event_id: str, status: str, payload: dict) -> None:
         dek = secrets.token_bytes(32)
         wrapped_dek = self.key_provider.wrap_dek(dek)
-        plain_bytes = json.dumps(payload).encode('utf-8')
+        plain_bytes = json.dumps(payload).encode("utf-8")
         ef = encrypt_field(plain_bytes, dek)
         # Build complete EncryptedField with wrapped DEK
         ef_with_dek = EncryptedField(
@@ -249,8 +286,9 @@ class DjangoWebhookEventRepository(IWebhookEventRepository):
             },
         )
 
+
 class DjangoApiKeyRepository(IApiKeyRepository):
-    def find_by_key_id(self, key_id: str) -> Optional[dict]:
+    def find_by_key_id(self, key_id: str) -> dict | None:
         try:
             key = ApiKey.objects.get(key_id=key_id)
             if not key.is_active:

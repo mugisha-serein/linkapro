@@ -18,4 +18,3 @@ class Checklist:
     def rename(self, new_name: str) -> None:
         self.name = new_name
         self.updated_at = utc_now()
-

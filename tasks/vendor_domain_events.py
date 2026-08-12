@@ -1,24 +1,30 @@
 from __future__ import annotations
 
 import logging
-from datetime import timedelta
 import uuid
+from datetime import timedelta
 
 from celery import shared_task
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from application.notifications.event_map import VENDOR_EVENT_TO_TEMPLATE, vendor_notification_context
+from application.notifications.event_map import (
+    VENDOR_EVENT_TO_TEMPLATE,
+    vendor_notification_context,
+)
 from interface.vendors.models import Inquiry, VendorDomainEventOutbox, VendorProfile
-
 
 logger = logging.getLogger(__name__)
 MAX_VENDOR_EVENT_ATTEMPTS = 5
 EVENT_TO_TEMPLATE = VENDOR_EVENT_TO_TEMPLATE
 
 
-@shared_task(bind=True, name="tasks.vendor_domain_events.publish_vendor_domain_event_task", max_retries=0)
+@shared_task(
+    bind=True,
+    name="tasks.vendor_domain_events.publish_vendor_domain_event_task",
+    max_retries=0,
+)
 def publish_vendor_domain_event_task(self, event_id: str) -> bool:
     return publish_vendor_domain_event(event_id)
 
@@ -48,9 +54,13 @@ def retry_due_vendor_domain_events_task(batch_size: int = 50) -> dict:
         try:
             if publish_vendor_domain_event(event_id):
                 published += 1
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             failed += 1
-    return {"attempted": len(ids) + len(due_ids), "published": published, "failed": failed}
+    return {
+        "attempted": len(ids) + len(due_ids),
+        "published": published,
+        "failed": failed,
+    }
 
 
 def publish_vendor_domain_event(event_id: str | uuid.UUID) -> bool:
@@ -76,7 +86,15 @@ def publish_vendor_domain_event(event_id: str | uuid.UUID) -> bool:
             event.published_at = timezone.now()
             event.last_error = None
             event.next_attempt_at = None
-            event.save(update_fields=["status", "published_at", "last_error", "next_attempt_at", "updated_at"])
+            event.save(
+                update_fields=[
+                    "status",
+                    "published_at",
+                    "last_error",
+                    "next_attempt_at",
+                    "updated_at",
+                ]
+            )
         try:
             _enqueue_email_notification(event)
         except Exception:
@@ -104,10 +122,18 @@ def _enqueue_email_notification(event: VendorDomainEventOutbox) -> None:
     send_email_task.delay(**notification)
 
 
-def _notification_for_event(event: VendorDomainEventOutbox, template: str) -> dict | None:
+def _notification_for_event(
+    event: VendorDomainEventOutbox, template: str
+) -> dict | None:
     payload = event.payload or {}
-    vendor_id = payload.get("vendor_id") or payload.get("aggregate_id") or event.aggregate_id
-    vendor = VendorProfile.objects.filter(id=vendor_id).only("id", "business_name", "contact_email").first()
+    vendor_id = (
+        payload.get("vendor_id") or payload.get("aggregate_id") or event.aggregate_id
+    )
+    vendor = (
+        VendorProfile.objects.filter(id=vendor_id)
+        .only("id", "business_name", "contact_email")
+        .first()
+    )
     if vendor is None:
         return None
 
@@ -119,7 +145,11 @@ def _notification_for_event(event: VendorDomainEventOutbox, template: str) -> di
 
     if event.event_type == "InquiryReceived":
         inquiry_id = payload.get("inquiry_id")
-        inquiry = Inquiry.objects.filter(id=inquiry_id).only("id", "client_name", "vendor_id").first()
+        inquiry = (
+            Inquiry.objects.filter(id=inquiry_id)
+            .only("id", "client_name", "vendor_id")
+            .first()
+        )
         if inquiry is not None:
             context = vendor_notification_context(
                 business_name=vendor.business_name,
@@ -155,6 +185,8 @@ def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
             event.next_attempt_at = None
         else:
             event.status = VendorDomainEventOutbox.Status.PENDING
-            delay = min(2 ** event.attempts, 300)
+            delay = min(2**event.attempts, 300)
             event.next_attempt_at = timezone.now() + timedelta(seconds=delay)
-        event.save(update_fields=["status", "last_error", "next_attempt_at", "updated_at"])
+        event.save(
+            update_fields=["status", "last_error", "next_attempt_at", "updated_at"]
+        )

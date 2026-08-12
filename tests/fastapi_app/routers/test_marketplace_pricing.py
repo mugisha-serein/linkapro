@@ -1,18 +1,23 @@
-from decimal import Decimal
 import uuid
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import delete
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from application.marketplace.search_service import MarketplaceSearchCriteria, MarketplaceSearchService
+from application.marketplace.search_service import (
+    MarketplaceSearchCriteria,
+    MarketplaceSearchService,
+)
 from fastapi_app.marketplace.models import VendorListingModel
 from fastapi_app.repositories import AsyncVendorListingRepository
 
 pytestmark = pytest.mark.asyncio
 
 
-async def test_marketplace_search_filters_by_projected_starting_price(session: AsyncSession):
+async def test_marketplace_search_filters_by_projected_starting_price(
+    session: AsyncSession,
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
     session.add_all(
@@ -59,9 +64,15 @@ async def test_marketplace_search_filters_by_projected_starting_price(session: A
     )
     await session.commit()
 
-    service = MarketplaceSearchService(listing_repo=AsyncVendorListingRepository(session), cache=None)
+    service = MarketplaceSearchService(
+        listing_repo=AsyncVendorListingRepository(session), cache=None
+    )
     result = await service.search(
-        MarketplaceSearchCriteria(category="photography", min_price=Decimal("9000.00"), max_price=Decimal("30000.00")),
+        MarketplaceSearchCriteria(
+            category="photography",
+            min_price=Decimal("9000.00"),
+            max_price=Decimal("30000.00"),
+        ),
         client_id="test-client",
     )
 
@@ -73,7 +84,9 @@ async def test_marketplace_search_filters_by_projected_starting_price(session: A
     assert result.items[0].currency == "RWF"
 
 
-async def test_marketplace_search_excludes_unpriced_listings_when_price_filter_is_used(session: AsyncSession):
+async def test_marketplace_search_excludes_unpriced_listings_when_price_filter_is_used(
+    session: AsyncSession,
+):
     await session.execute(delete(VendorListingModel))
     await session.commit()
     session.add_all(
@@ -104,7 +117,9 @@ async def test_marketplace_search_excludes_unpriced_listings_when_price_filter_i
     )
     await session.commit()
 
-    service = MarketplaceSearchService(listing_repo=AsyncVendorListingRepository(session), cache=None)
+    service = MarketplaceSearchService(
+        listing_repo=AsyncVendorListingRepository(session), cache=None
+    )
     result = await service.search(
         MarketplaceSearchCriteria(category="decor", max_price=Decimal("25000.00")),
         client_id="test-client",

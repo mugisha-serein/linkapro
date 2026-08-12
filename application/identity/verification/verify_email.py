@@ -3,9 +3,13 @@
 import uuid
 from typing import Protocol
 
-from application.identity.verification.verify_email_command import VerifyEmailCommand
 from application.identity.errors import InvalidCredentialsError, UserNotFoundError
-from application.identity.shared.ports import EventOutbox, AccountRepository, VerificationChallengeRepository
+from application.identity.shared.ports import (
+    AccountRepository,
+    EventOutbox,
+    VerificationChallengeRepository,
+)
+from application.identity.verification.verify_email_command import VerifyEmailCommand
 from domain.identity.verification import (
     EmailVerificationToken,
     VerificationAttemptsExhausted,
@@ -17,8 +21,9 @@ from domain.identity.verification import (
 
 
 class EmailVerificationTokenService(Protocol):
-    def verify_email_verification_token(self, token: EmailVerificationToken) -> str | None:
-        ...
+    def verify_email_verification_token(
+        self, token: EmailVerificationToken
+    ) -> str | None: ...
 
 
 class VerifyEmailUseCase:
@@ -41,10 +46,14 @@ class VerifyEmailUseCase:
         # flow must be handed a keyed policy by the wiring — mirroring
         # RequestEmailVerificationUseCase. ``verification_policy`` wins when
         # both are supplied so callers can inject a fully-configured policy.
-        self.verification_policy = verification_policy or VerificationPolicy(code_key=code_hmac_key)
+        self.verification_policy = verification_policy or VerificationPolicy(
+            code_key=code_hmac_key
+        )
 
     def execute(self, cmd: VerifyEmailCommand) -> None:
-        challenge_id_str = self.token_service.verify_email_verification_token(cmd.verification_token)
+        challenge_id_str = self.token_service.verify_email_verification_token(
+            cmd.verification_token
+        )
         if not challenge_id_str:
             raise InvalidCredentialsError("Invalid or expired verification token")
 
@@ -63,7 +72,11 @@ class VerifyEmailUseCase:
         verification_policy = self.verification_policy
         try:
             challenge.consume()
-        except (VerificationAttemptsExhausted, VerificationChallengeConsumed, VerificationExpired):
+        except (
+            VerificationAttemptsExhausted,
+            VerificationChallengeConsumed,
+            VerificationExpired,
+        ):
             self.verification_challenge_repository.save(challenge)
             # The challenge's terminal state changed (e.g. it was just marked
             # expired by ensure_usable), so its recorded events must be

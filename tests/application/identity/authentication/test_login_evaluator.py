@@ -1,15 +1,13 @@
 """Focused tests for the LoginEvaluator collaborator (T1 split)."""
+
 import uuid
 from unittest.mock import Mock
-
-import pytest
 
 from application.identity.authentication import AuthenticationStatus
 from application.identity.authentication.login_evaluator import LoginEvaluator
 from application.identity.authentication.token_session_issuer import TokenSessionIssuer
 from domain.identity.account import AccountStatus, User, UserRole
 from domain.identity.credentials import Email, PasswordHash, PlainPassword
-
 
 _HASHED = PasswordHash("hashed")
 

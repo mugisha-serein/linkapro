@@ -8,11 +8,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_app.config import require_env
-from fastapi_app.dependencies import get_marketplace_search_cache
 from fastapi_app.database import get_session
+from fastapi_app.dependencies import get_marketplace_search_cache
 from fastapi_app.marketplace.models import VendorListingModel
 from fastapi_app.schemas import InternalListingUpsertRequest
-from infrastructure.security.service_auth import ServiceAuthError, assert_service_request
+from infrastructure.security.service_auth import (
+    ServiceAuthError,
+    assert_service_request,
+)
 
 router = APIRouter(prefix="/internal")
 logger = logging.getLogger(__name__)
@@ -44,7 +47,10 @@ async def _verified_body(
             payload=body,
         )
     except ServiceAuthError:
-        logger.warning("internal_service_auth_failed", extra={"path": request.url.path, "request_id": request_id})
+        logger.warning(
+            "internal_service_auth_failed",
+            extra={"path": request.url.path, "request_id": request_id},
+        )
         raise HTTPException(status_code=401, detail="Unauthorized internal request.")
     return body
 
@@ -54,7 +60,9 @@ def _allow_legacy_internal_secret(legacy_secret: str | None) -> bool:
         return False
     if os.getenv("FASTAPI_ENV", "development").strip().lower() == "production":
         return False
-    return os.getenv("FASTAPI_ALLOW_LEGACY_INTERNAL_SECRET", "false").strip().lower() in {"1", "true", "yes", "on"}
+    return os.getenv(
+        "FASTAPI_ALLOW_LEGACY_INTERNAL_SECRET", "false"
+    ).strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _parse_listing_payload(body: bytes) -> InternalListingUpsertRequest:
@@ -64,16 +72,26 @@ def _parse_listing_payload(body: bytes) -> InternalListingUpsertRequest:
         raise HTTPException(status_code=422, detail=exc.errors()) from exc
 
 
-async def _upsert_listing_payload(payload: InternalListingUpsertRequest, session: AsyncSession) -> dict:
+async def _upsert_listing_payload(
+    payload: InternalListingUpsertRequest, session: AsyncSession
+) -> dict:
     vendor_id = payload.vendor_id
     external_id = payload.external_id.strip() if payload.external_id else None
-    approval_status = str(payload.approval_status or payload.status or "").strip().lower()
+    approval_status = (
+        str(payload.approval_status or payload.status or "").strip().lower()
+    )
     is_approved = payload.is_approved is True and approval_status == "approved"
 
-    result = await session.execute(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id))
+    result = await session.execute(
+        select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_id)
+    )
     listing = result.scalar_one_or_none()
     if listing is None and external_id:
-        result = await session.execute(select(VendorListingModel).where(VendorListingModel.external_id == external_id))
+        result = await session.execute(
+            select(VendorListingModel).where(
+                VendorListingModel.external_id == external_id
+            )
+        )
         listing = result.scalar_one_or_none()
 
     if not is_approved:
@@ -111,7 +129,10 @@ async def _upsert_listing_payload(payload: InternalListingUpsertRequest, session
             setattr(listing, field, value)
 
     await session.commit()
-    logger.info("Marketplace listing upserted", extra={"vendor_id": str(vendor_id), "external_id": external_id})
+    logger.info(
+        "Marketplace listing upserted",
+        extra={"vendor_id": str(vendor_id), "external_id": external_id},
+    )
     return {"status": "ok"}
 
 
@@ -126,7 +147,15 @@ async def upsert_listing(
     x_internal_secret: str | None = Header(default=None, alias="X-Internal-Secret"),
     session: AsyncSession = Depends(get_session),
 ):
-    body = await _verified_body(request, x_service_name, x_request_timestamp, x_request_id, x_payload_sha256, x_service_mac, x_internal_secret)
+    body = await _verified_body(
+        request,
+        x_service_name,
+        x_request_timestamp,
+        x_request_id,
+        x_payload_sha256,
+        x_service_mac,
+        x_internal_secret,
+    )
     result = await _upsert_listing_payload(_parse_listing_payload(body), session)
     await _invalidate_marketplace_cache()
     return result
@@ -143,14 +172,25 @@ async def list_listings(
     x_internal_secret: str | None = Header(default=None, alias="X-Internal-Secret"),
     session: AsyncSession = Depends(get_session),
 ):
-    await _verified_body(request, x_service_name, x_request_timestamp, x_request_id, x_payload_sha256, x_service_mac, x_internal_secret)
+    await _verified_body(
+        request,
+        x_service_name,
+        x_request_timestamp,
+        x_request_id,
+        x_payload_sha256,
+        x_service_mac,
+        x_internal_secret,
+    )
     rows = (
         await session.execute(
             select(
                 VendorListingModel.vendor_id,
                 VendorListingModel.business_name,
                 VendorListingModel.approval_status,
-            ).order_by(VendorListingModel.business_name.asc(), VendorListingModel.vendor_id.asc())
+            ).order_by(
+                VendorListingModel.business_name.asc(),
+                VendorListingModel.vendor_id.asc(),
+            )
         )
     ).all()
     results = [
@@ -175,7 +215,15 @@ async def upsert_listing_with_trailing_slash(
     x_internal_secret: str | None = Header(default=None, alias="X-Internal-Secret"),
     session: AsyncSession = Depends(get_session),
 ):
-    body = await _verified_body(request, x_service_name, x_request_timestamp, x_request_id, x_payload_sha256, x_service_mac, x_internal_secret)
+    body = await _verified_body(
+        request,
+        x_service_name,
+        x_request_timestamp,
+        x_request_id,
+        x_payload_sha256,
+        x_service_mac,
+        x_internal_secret,
+    )
     result = await _upsert_listing_payload(_parse_listing_payload(body), session)
     await _invalidate_marketplace_cache()
     return result
@@ -193,12 +241,22 @@ async def delete_listing(
     x_internal_secret: str | None = Header(default=None, alias="X-Internal-Secret"),
     session: AsyncSession = Depends(get_session),
 ):
-    await _verified_body(request, x_service_name, x_request_timestamp, x_request_id, x_payload_sha256, x_service_mac, x_internal_secret)
+    await _verified_body(
+        request,
+        x_service_name,
+        x_request_timestamp,
+        x_request_id,
+        x_payload_sha256,
+        x_service_mac,
+        x_internal_secret,
+    )
     try:
         vendor_uuid = uuid.UUID(vendor_id)
     except ValueError:
         raise HTTPException(status_code=400, detail="Invalid vendor_id.")
-    result = await session.execute(select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_uuid))
+    result = await session.execute(
+        select(VendorListingModel).where(VendorListingModel.vendor_id == vendor_uuid)
+    )
     listing = result.scalar_one_or_none()
     if listing is None:
         return {"status": "ok", "deleted": False}

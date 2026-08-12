@@ -1,9 +1,10 @@
+from application.events.event.dtos import EventDTO
 from domain.events.event.entity import Event
 
-from application.events.event.dtos import EventDTO
 
-
-def to_event_dto(e: Event, vendors_count: int = 0, progress_percent: float = 0.0) -> EventDTO:
+def to_event_dto(
+    e: Event, vendors_count: int = 0, progress_percent: float = 0.0
+) -> EventDTO:
     return EventDTO(
         id=e.id,
         planner_id=e.planner_id,

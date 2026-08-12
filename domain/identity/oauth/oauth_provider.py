@@ -1,4 +1,5 @@
 """OAuth provider value object."""
+
 from enum import Enum
 
 

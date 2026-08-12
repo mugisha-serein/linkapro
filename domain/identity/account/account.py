@@ -17,10 +17,11 @@ because ``domain/identity/account/__init__.py`` binds the leaf symbols
 (``AccountStatus``, account errors, ``UserRole``) before importing this module
 — keep that invariant in mind when adding imports here.
 """
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import ClassVar, Optional
+from typing import ClassVar
 
 from domain.identity.authentication import UserLoggedIn
 from domain.identity.authorization import (
@@ -62,7 +63,6 @@ from .account_role import UserRole
 from .account_status_policy import AccountStatus, AccountStatusPolicy
 from .person_name import PersonName
 
-
 _system_clock = SystemClock()
 
 
@@ -94,7 +94,7 @@ class User(AggregateRoot):
 
     id: uuid.UUID
     email: Email
-    password_hash: Optional[PasswordHash]
+    password_hash: PasswordHash | None
     first_name: str
     last_name: str
     role: UserRole
@@ -103,7 +103,7 @@ class User(AggregateRoot):
     status: AccountStatus = AccountStatus.PENDING_VERIFICATION
     created_at: datetime = field(default_factory=_system_clock.now)
     updated_at: datetime = field(default_factory=_system_clock.now)
-    last_login: Optional[datetime] = None
+    last_login: datetime | None = None
     verification_policy: VerificationPolicy = field(
         init=False,
         default=_DEFAULT_VERIFICATION_POLICY,
@@ -128,7 +128,7 @@ class User(AggregateRoot):
         *,
         id: uuid.UUID,
         email: Email,
-        password_hash: Optional[PasswordHash],
+        password_hash: PasswordHash | None,
         first_name: str,
         last_name: str,
         role: UserRole | str,
@@ -139,7 +139,7 @@ class User(AggregateRoot):
         is_verified: bool = False,
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
-        last_login: Optional[datetime] = None,
+        last_login: datetime | None = None,
         verification_policy: VerificationPolicy | None = None,
         role_assignment_policy: RoleAssignmentPolicy | None = None,
         mfa_policy: MfaMethodPolicy | None = None,
@@ -170,7 +170,9 @@ class User(AggregateRoot):
         object.__setattr__(
             self,
             "verification_policy",
-            verification_policy if verification_policy is not None else _DEFAULT_VERIFICATION_POLICY,
+            verification_policy
+            if verification_policy is not None
+            else _DEFAULT_VERIFICATION_POLICY,
         )
         object.__setattr__(
             self,
@@ -230,7 +232,7 @@ class User(AggregateRoot):
         *,
         id: uuid.UUID,
         email: Email,
-        password_hash: Optional[PasswordHash],
+        password_hash: PasswordHash | None,
         first_name: str,
         last_name: str,
         role: UserRole,
@@ -248,7 +250,9 @@ class User(AggregateRoot):
             first_name=first_name,
             last_name=last_name,
             role=role,
-            status=AccountStatus.ACTIVE if is_verified else AccountStatus.PENDING_VERIFICATION,
+            status=AccountStatus.ACTIVE
+            if is_verified
+            else AccountStatus.PENDING_VERIFICATION,
             created_at=occurred_at,
             updated_at=occurred_at,
         )
@@ -268,7 +272,7 @@ class User(AggregateRoot):
         *,
         id: uuid.UUID,
         email: Email,
-        password_hash: Optional[PasswordHash],
+        password_hash: PasswordHash | None,
         first_name: str,
         last_name: str,
         role: UserRole | str,
@@ -279,7 +283,7 @@ class User(AggregateRoot):
         is_verified: bool = False,
         created_at: datetime,
         updated_at: datetime,
-        last_login: Optional[datetime] = None,
+        last_login: datetime | None = None,
         verification_policy: VerificationPolicy | None = None,
         role_assignment_policy: RoleAssignmentPolicy | None = None,
         mfa_policy: MfaMethodPolicy | None = None,
@@ -582,8 +586,8 @@ class User(AggregateRoot):
     def update_profile(
         self,
         *,
-        first_name: Optional[str] = None,
-        last_name: Optional[str] = None,
+        first_name: str | None = None,
+        last_name: str | None = None,
     ) -> None:
         next_first_name = self.first_name if first_name is None else first_name
         next_last_name = self.last_name if last_name is None else last_name
@@ -628,7 +632,9 @@ class User(AggregateRoot):
             )
         )
 
-    def link_oauth_provider(self, provider: object, now: datetime | None = None) -> None:
+    def link_oauth_provider(
+        self, provider: object, now: datetime | None = None
+    ) -> None:
         provider_value = getattr(provider, "value", provider)
         self._record_event(
             UserOAuthLinked(
@@ -638,7 +644,9 @@ class User(AggregateRoot):
             )
         )
 
-    def relink_oauth_provider(self, provider: object, now: datetime | None = None) -> None:
+    def relink_oauth_provider(
+        self, provider: object, now: datetime | None = None
+    ) -> None:
         self.link_oauth_provider(provider, now=now)
 
     def record_login(self, now: datetime | None = None) -> None:

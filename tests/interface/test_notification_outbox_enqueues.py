@@ -14,7 +14,6 @@ from tasks.identity_domain_events import publish_identity_domain_event
 from tasks.payment_domain_events import publish_payment_domain_event
 from tasks.vendor_domain_events import publish_vendor_domain_event
 
-
 pytestmark = pytest.mark.django_db
 
 
@@ -121,7 +120,9 @@ def _payment_event(event_type: str) -> PaymentDomainEventOutbox:
         amount_minor=15000,
         currency="RWF",
         method=Payment.Method.CARD,
-        status=Payment.Status.SUCCESS if event_type == "PaymentCompleted" else Payment.Status.EXPIRED,
+        status=Payment.Status.SUCCESS
+        if event_type == "PaymentCompleted"
+        else Payment.Status.EXPIRED,
         reference=f"pay_{uuid.uuid4().hex[:8]}",
         idempotency_key=str(uuid.uuid4()),
         environment=Payment.Environment.TEST,
@@ -195,7 +196,13 @@ def _assert_context_shape(event_type: str, context: dict) -> None:
         if event_type in {"VendorRejected", "VendorSuspended"}:
             assert context["reason"] == "Needs an update."
     elif event_type.startswith("Payment"):
-        assert set(context) == {"payment_reference", "amount", "currency", "status", "cta_url"}
+        assert set(context) == {
+            "payment_reference",
+            "amount",
+            "currency",
+            "status",
+            "cta_url",
+        }
         assert context["amount"] == "15000"
         assert context["currency"] == "RWF"
     elif event_type.startswith("User"):

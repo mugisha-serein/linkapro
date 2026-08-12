@@ -1,13 +1,16 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import fields
 from types import NoneType
 from typing import get_args, get_type_hints
-import uuid
 
 from application.vendors.profile.commands import UpdateVendorProfileCommand
-from application.vendors.shared.commands import OMITTED, AuthenticatedActor, OmittedValue
-
+from application.vendors.shared.commands import (
+    OMITTED,
+    AuthenticatedActor,
+    OmittedValue,
+)
 
 STRING_UPDATE_FIELDS = (
     "business_name",

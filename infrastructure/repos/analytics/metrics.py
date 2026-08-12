@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-from datetime import date, datetime, time
 import uuid
+from datetime import date, datetime, time
 
 from django.db import IntegrityError
 from django.db.models import Avg, Count, F, Min, Q, Sum
@@ -15,8 +15,10 @@ from interface.vendors.models import (
     Inquiry,
     PortfolioImage,
     ServicePackage,
-    VendorProfile as DjangoVendorProfile,
     VendorProfileViewed,
+)
+from interface.vendors.models import (
+    VendorProfile as DjangoVendorProfile,
 )
 
 MARKETPLACE_SEARCH_IMPRESSIONS = "marketplace_search_impressions"
@@ -98,7 +100,9 @@ def _monthly_counts(
     ]
 
 
-def _monthly_view_counts(vendor_id: uuid.UUID, *, start_month: date, months: int) -> list[dict[str, int | str]]:
+def _monthly_view_counts(
+    vendor_id: uuid.UUID, *, start_month: date, months: int
+) -> list[dict[str, int | str]]:
     end_month = _shift_month(start_month, months)
     rows = (
         VendorProfileViewed.objects.filter(
@@ -142,7 +146,9 @@ def log_profile_view(vendor_id: uuid.UUID, *, viewed_on: date | None = None) -> 
         ).update(view_count=F("view_count") + 1)
 
 
-def total_views_trend(vendor_id: uuid.UUID, months: int = 6) -> list[dict[str, int | str]]:
+def total_views_trend(
+    vendor_id: uuid.UUID, months: int = 6
+) -> list[dict[str, int | str]]:
     if months < 1:
         raise ValueError("months must be positive")
 
@@ -153,14 +159,16 @@ def total_views_trend(vendor_id: uuid.UUID, months: int = 6) -> list[dict[str, i
 
 def views_by_month(vendor_id: uuid.UUID, year: int) -> list[dict[str, int | str]]:
     if isinstance(year, bool):
-        raise ValueError("year must be an integer")
+        raise ValueError("year must be an integer")  # noqa: TRY004 - ValueError is this module's validation contract
     year = int(year)
     if year < 1:
         raise ValueError("year must be positive")
     return _monthly_view_counts(vendor_id, start_month=date(year, 1, 1), months=12)
 
 
-def inquiries_by_month(vendor_id: uuid.UUID, months: int = 6) -> list[dict[str, int | str]]:
+def inquiries_by_month(
+    vendor_id: uuid.UUID, months: int = 6
+) -> list[dict[str, int | str]]:
     if months < 1:
         raise ValueError("months must be positive")
 
@@ -202,7 +210,9 @@ def portfolio_quality_trend(vendor_id: uuid.UUID) -> dict[str, object]:
     )
     average_score = current["average_score"]
     return {
-        "current_average_score": None if average_score is None else round(float(average_score), 2),
+        "current_average_score": None
+        if average_score is None
+        else round(float(average_score), 2),
         "scored_images": current["scored_images"] or 0,
         "points": [],
         "unavailable_metrics": (PORTFOLIO_QUALITY_SNAPSHOTS,),
@@ -216,7 +226,9 @@ def portfolio_quality_trend(vendor_id: uuid.UUID) -> dict[str, object]:
 
 def portfolio_analytics(vendor_id: uuid.UUID) -> dict[str, object]:
     quality_trend = portfolio_quality_trend(vendor_id)
-    portfolio_count = PortfolioImage.objects.filter(vendor_id=vendor_id, is_active=True).count()
+    portfolio_count = PortfolioImage.objects.filter(
+        vendor_id=vendor_id, is_active=True
+    ).count()
     return {
         "portfolio_count": portfolio_count,
         "quality_trend": quality_trend,
@@ -241,7 +253,9 @@ def profile_strength_score(vendor_id: uuid.UUID) -> int:
     if not required_fields:
         return 100
     errors = get_profile_completion_errors(profile)
-    complete_fields = sum(1 for field_name in required_fields if field_name not in errors)
+    complete_fields = sum(
+        1 for field_name in required_fields if field_name not in errors
+    )
     score = round((complete_fields / len(required_fields)) * 100)
     if errors:
         return min(score, 99)
@@ -290,7 +304,9 @@ def response_backlog(vendor_id: uuid.UUID) -> dict[str, object]:
     oldest_unread_at = counts["oldest_unread_at"]
     oldest_unread_age_hours = None
     if oldest_unread_at is not None:
-        oldest_unread_age_hours = round((timezone.now() - oldest_unread_at).total_seconds() / 3600, 2)
+        oldest_unread_age_hours = round(
+            (timezone.now() - oldest_unread_at).total_seconds() / 3600, 2
+        )
     return {
         "count": counts["unread_inquiries"],
         "oldest_unread_at": oldest_unread_at.isoformat() if oldest_unread_at else None,
@@ -311,9 +327,11 @@ def inquiry_conversion_rate(vendor_id: uuid.UUID) -> dict[str, object]:
     }
 
 
-def recent_security_actions(vendor_id: uuid.UUID, limit: int = 10) -> list[dict[str, object]]:
+def recent_security_actions(
+    vendor_id: uuid.UUID, limit: int = 10
+) -> list[dict[str, object]]:
     if isinstance(limit, bool):
-        raise ValueError("limit must be a positive integer")
+        raise ValueError("limit must be a positive integer")  # noqa: TRY004 - ValueError is this module's validation contract
     limit = int(limit)
     if limit < 1:
         raise ValueError("limit must be a positive integer")

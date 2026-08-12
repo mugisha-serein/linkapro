@@ -10,10 +10,17 @@ from application.identity.sessions import (
     RevokeSessionCommand,
     RevokeSessionUseCase,
 )
-from domain.identity.sessions import IdentitySession, SessionId, SessionStatus, TokenFamily
+from domain.identity.sessions import (
+    IdentitySession,
+    SessionId,
+    SessionStatus,
+    TokenFamily,
+)
 
 
-def _session(family_id: str, session_id: uuid.UUID | str | None = None) -> IdentitySession:
+def _session(
+    family_id: str, session_id: uuid.UUID | str | None = None
+) -> IdentitySession:
     return IdentitySession(
         id=SessionId(str(session_id or uuid.uuid4())),
         user_id=uuid.uuid4(),
@@ -46,7 +53,9 @@ def test_list_active_sessions_delegates_to_session_repository():
             is_current=False,
         ),
     )
-    session_repository.list_active_identity_sessions.assert_called_once_with(user_id=user_id)
+    session_repository.list_active_identity_sessions.assert_called_once_with(
+        user_id=user_id
+    )
 
 
 def test_revoke_all_sessions_blacklists_each_active_family_and_marks_sessions_revoked():
@@ -77,7 +86,10 @@ def test_revoke_named_session_blacklists_family_and_revokes_only_that_session():
     target_session = _session("family-target")
     other_session = _session("family-other")
     session_repository = Mock()
-    session_repository.list_active_identity_sessions.return_value = (target_session, other_session)
+    session_repository.list_active_identity_sessions.return_value = (
+        target_session,
+        other_session,
+    )
     token_family_repository = Mock()
 
     result = RevokeSessionUseCase(
@@ -103,7 +115,9 @@ def test_revoke_named_session_blacklists_family_and_revokes_only_that_session():
 def test_revoke_named_session_is_idempotent_when_session_is_not_active_for_user():
     user_id = uuid.uuid4()
     session_repository = Mock()
-    session_repository.list_active_identity_sessions.return_value = (_session("family-other"),)
+    session_repository.list_active_identity_sessions.return_value = (
+        _session("family-other"),
+    )
     token_family_repository = Mock()
 
     result = RevokeSessionUseCase(
@@ -126,7 +140,10 @@ def test_revoke_other_sessions_preserves_current_session():
     current_session = _session("family-current")
     other_session = _session("family-other")
     session_repository = Mock()
-    session_repository.list_active_identity_sessions.return_value = (current_session, other_session)
+    session_repository.list_active_identity_sessions.return_value = (
+        current_session,
+        other_session,
+    )
     token_family_repository = Mock()
 
     result = RevokeOtherSessionsUseCase(

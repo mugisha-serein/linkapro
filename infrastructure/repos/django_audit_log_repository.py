@@ -1,9 +1,9 @@
 import uuid
-from typing import List
-from domain.governance.entities import AuditLog as DomainLog, AdminActionType
+
+from domain.governance.entities import AdminActionType
+from domain.governance.entities import AuditLog as DomainLog
 from domain.governance.interfaces import IAuditLogRepository
 from interface.governance.models import AuditLog as DjangoLog
-from interface.identity.models import User
 
 
 class DjangoAuditLogRepository(IAuditLogRepository):
@@ -19,11 +19,13 @@ class DjangoAuditLogRepository(IAuditLogRepository):
         )
         return self._to_domain(obj)
 
-    def list_by_admin(self, admin_id: uuid.UUID, limit: int = 100) -> List[DomainLog]:
-        objs = DjangoLog.objects.filter(admin_id=admin_id).order_by("-created_at")[:limit]
+    def list_by_admin(self, admin_id: uuid.UUID, limit: int = 100) -> list[DomainLog]:
+        objs = DjangoLog.objects.filter(admin_id=admin_id).order_by("-created_at")[
+            :limit
+        ]
         return [self._to_domain(o) for o in objs]
 
-    def list_by_target(self, target_type: str, target_id: uuid.UUID) -> List[DomainLog]:
+    def list_by_target(self, target_type: str, target_id: uuid.UUID) -> list[DomainLog]:
         objs = DjangoLog.objects.filter(target_type=target_type, target_id=target_id)
         return [self._to_domain(o) for o in objs]
 

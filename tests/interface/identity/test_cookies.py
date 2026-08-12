@@ -28,4 +28,6 @@ def test_refresh_cookie_rejects_insecure_production_config():
     except ImproperlyConfigured as exc:
         assert "REFRESH_TOKEN_COOKIE_SECURE must be enabled in production" in str(exc)
     else:
-        raise AssertionError("Expected insecure production refresh-cookie config to fail")
+        raise AssertionError(
+            "Expected insecure production refresh-cookie config to fail"
+        )

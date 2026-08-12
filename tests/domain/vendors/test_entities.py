@@ -1,20 +1,34 @@
+import uuid
 from datetime import datetime, timedelta
 from decimal import Decimal
-import uuid
 
 import pytest
 from freezegun import freeze_time
 
 from domain.shared.utils import utc_now
 from domain.vendors.inquiries.entity import Inquiry
+from domain.vendors.inquiries.errors import InquiryValidationError
 from domain.vendors.inquiries.rules import response_status
 from domain.vendors.packages.entity import ServicePackage
-from domain.vendors.portfolio.entity import PortfolioImage, PortfolioQualityStatus, PortfolioVisibilityStatus
+from domain.vendors.packages.errors import (
+    InvalidPackageTransition,
+    PackageValidationError,
+)
+from domain.vendors.packages.rules import PackageEditCooldownError
+from domain.vendors.portfolio.entity import (
+    PortfolioImage,
+    PortfolioQualityStatus,
+    PortfolioVisibilityStatus,
+)
+from domain.vendors.portfolio.errors import (
+    InvalidPortfolioTransition,
+    PortfolioValidationError,
+)
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile, VendorStatus
-from domain.vendors.inquiries.errors import InquiryValidationError
-from domain.vendors.packages.errors import InvalidPackageTransition, PackageValidationError
-from domain.vendors.portfolio.errors import InvalidPortfolioTransition, PortfolioValidationError
-from domain.vendors.profile.errors import InvalidVendorTransition, VendorProfileValidationError
+from domain.vendors.profile.errors import (
+    InvalidVendorTransition,
+    VendorProfileValidationError,
+)
 from domain.vendors.profile.events import VendorProfileUpdated
 
 
@@ -35,9 +49,23 @@ def valid_profile(**overrides):
     if status == VendorStatus.PENDING_REVIEW and data.get("submitted_at") is None:
         data.update({"created_at": now, "updated_at": now, "submitted_at": now})
     if status == VendorStatus.APPROVED and data.get("approved_at") is None:
-        data.update({"created_at": now, "updated_at": now, "submitted_at": now, "approved_at": now})
+        data.update(
+            {
+                "created_at": now,
+                "updated_at": now,
+                "submitted_at": now,
+                "approved_at": now,
+            }
+        )
     if status == VendorStatus.SUSPENDED and data.get("approved_at") is None:
-        data.update({"created_at": now, "updated_at": now, "submitted_at": now, "approved_at": now})
+        data.update(
+            {
+                "created_at": now,
+                "updated_at": now,
+                "submitted_at": now,
+                "approved_at": now,
+            }
+        )
     return VendorProfile(**data)
 
 
@@ -54,7 +82,10 @@ def valid_package(**overrides):
         "is_active": False,
     }
     data.update(overrides)
-    if data.get("approval_status") == "approved" and data.get("last_approved_at") is None:
+    if (
+        data.get("approval_status") == "approved"
+        and data.get("last_approved_at") is None
+    ):
         data["last_approved_at"] = utc_now()
     if data.get("approval_status") == "rejected" and not data.get("rejection_reason"):
         data["rejection_reason"] = "Needs more detail"
@@ -124,7 +155,11 @@ class TestVendorProfile:
             )
 
         assert exc_info.value.code == "vendor_profile_invalid"
-        assert set(exc_info.value.field_errors) >= {"contact_email", "contact_phone", "website"}
+        assert set(exc_info.value.field_errors) >= {
+            "contact_email",
+            "contact_phone",
+            "website",
+        }
 
     def test_lifecycle_timestamps_must_be_persistently_ordered(self):
         now = utc_now()
@@ -179,14 +214,18 @@ class TestVendorProfile:
         frozen = datetime(2025, 1, 1, tzinfo=utc_now().tzinfo)
 
         with freeze_time(frozen):
-            profile = valid_profile(status=VendorStatus.PENDING_REVIEW, submitted_at=utc_now())
+            profile = valid_profile(
+                status=VendorStatus.PENDING_REVIEW, submitted_at=utc_now()
+            )
             profile.approve()
 
         assert profile.status == VendorStatus.APPROVED
         assert profile.approved_at == frozen
 
         with freeze_time(frozen):
-            rejected = valid_profile(status=VendorStatus.PENDING_REVIEW, submitted_at=utc_now())
+            rejected = valid_profile(
+                status=VendorStatus.PENDING_REVIEW, submitted_at=utc_now()
+            )
             rejected.reject("Insufficient portfolio")
 
         assert rejected.status == VendorStatus.REJECTED
@@ -195,7 +234,9 @@ class TestVendorProfile:
 
     def test_blank_rejection_reason_rejected_and_atomic(self):
         now = utc_now()
-        profile = valid_profile(status=VendorStatus.PENDING_REVIEW, submitted_at=now, updated_at=now)
+        profile = valid_profile(
+            status=VendorStatus.PENDING_REVIEW, submitted_at=now, updated_at=now
+        )
         original = profile.__dict__.copy()
 
         with pytest.raises(VendorProfileValidationError) as exc_info:
@@ -213,7 +254,9 @@ class TestVendorProfile:
             VendorStatus.REJECTED,
         ],
     )
-    def test_update_details_is_atomic_for_editable_fields_across_lifecycle_states(self, status):
+    def test_update_details_is_atomic_for_editable_fields_across_lifecycle_states(
+        self, status
+    ):
         now = utc_now()
         overrides = {"status": status, "created_at": now, "updated_at": now}
         if status == VendorStatus.PENDING_REVIEW:
@@ -296,7 +339,7 @@ class TestVendorProfile:
 
 class TestServicePackage:
     def test_invalid_money_values_are_rejected(self):
-        for value in [Decimal("NaN"), Decimal("Infinity"), Decimal("-1"), Decimal("0")]:
+        for value in [Decimal("NaN"), Decimal("Infinity"), Decimal(-1), Decimal(0)]:
             with pytest.raises(PackageValidationError):
                 valid_package(price=value)
 
@@ -323,7 +366,7 @@ class TestServicePackage:
             last_approved_at=now,
         )
 
-        with pytest.raises(Exception):
+        with pytest.raises(PackageEditCooldownError):
             package.update_details(name="Updated package")
 
     def test_update_details_resets_approved_package_after_cooldown(self):
@@ -369,7 +412,9 @@ class TestPortfolioImage:
         image.mark_queued()
         image.mark_processing()
 
-        image.mark_uploaded(public_id="asset", secure_url="https://example.com/image.jpg")
+        image.mark_uploaded(
+            public_id="asset", secure_url="https://example.com/image.jpg"
+        )
 
         assert image.upload_status == "uploaded"
         assert image.quality_status == PortfolioQualityStatus.PENDING_ANALYSIS.value
@@ -380,14 +425,19 @@ class TestPortfolioImage:
     def test_approved_asset_and_caption_changes_return_to_private_or_review(self):
         image = valid_portfolio()
 
-        image.attach_cloudinary_asset(public_id="new-asset", secure_url="https://example.com/new.jpg")
+        image.attach_cloudinary_asset(
+            public_id="new-asset", secure_url="https://example.com/new.jpg"
+        )
 
         assert image.visibility_status == PortfolioVisibilityStatus.PRIVATE.value
         assert image.quality_status == PortfolioQualityStatus.PENDING_ANALYSIS.value
 
         reviewed = valid_portfolio()
         reviewed.update_caption("New caption")
-        assert reviewed.visibility_status == PortfolioVisibilityStatus.WAITING_APPROVAL.value
+        assert (
+            reviewed.visibility_status
+            == PortfolioVisibilityStatus.WAITING_APPROVAL.value
+        )
 
     def test_failed_upload_becomes_private(self):
         image = valid_portfolio(
@@ -445,13 +495,17 @@ class TestInquiry:
         with pytest.raises(InquiryValidationError) as exc_info:
             valid_inquiry(requester_user_id="not-a-uuid")
 
-        assert exc_info.value.field_errors == {"requester_user_id": ["Enter a valid UUID."]}
+        assert exc_info.value.field_errors == {
+            "requester_user_id": ["Enter a valid UUID."]
+        }
 
     def test_requester_user_id_must_not_be_empty_uuid_when_provided(self):
         with pytest.raises(InquiryValidationError) as exc_info:
             valid_inquiry(requester_user_id=uuid.UUID(int=0))
 
-        assert exc_info.value.field_errors == {"requester_user_id": ["Enter a valid UUID."]}
+        assert exc_info.value.field_errors == {
+            "requester_user_id": ["Enter a valid UUID."]
+        }
 
     def test_historical_inquiry_remains_valid_after_event_date_passes(self):
         inquiry = valid_inquiry(event_date=(utc_now() - timedelta(days=365)).date())

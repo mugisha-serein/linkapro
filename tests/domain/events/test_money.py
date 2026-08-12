@@ -22,5 +22,7 @@ def test_money_compares_amounts():
 
 
 def test_money_rejects_float_input():
-    with pytest.raises(TypeError, match="Money amount must be Money, Decimal, int, or str"):
+    with pytest.raises(
+        TypeError, match="Money amount must be Money, Decimal, int, or str"
+    ):
         Money(1.25)

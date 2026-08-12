@@ -5,7 +5,6 @@ from rest_framework.test import APIClient
 from interface.identity.models import User
 from interface.vendors.models import VendorProfile
 
-
 pytestmark = pytest.mark.django_db
 
 
@@ -78,7 +77,9 @@ def test_admin_can_suspend_approved_vendor():
 
 def test_admin_can_reinstate_suspended_vendor():
     profile = _vendor_profile("suspended")
-    response = _admin_client().post(reverse("admin-vendor-reinstate", args=[profile.id]))
+    response = _admin_client().post(
+        reverse("admin-vendor-reinstate", args=[profile.id])
+    )
 
     assert response.status_code == 200
     profile.refresh_from_db()

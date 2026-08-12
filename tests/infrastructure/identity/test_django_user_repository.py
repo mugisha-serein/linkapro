@@ -1,11 +1,15 @@
 import uuid
+
 import pytest
-from datetime import datetime
 
 from domain.identity.account import AccountStatus, User, UserRole
 from domain.identity.credentials import Email, PasswordHash
 from domain.identity.mfa import TOTPSecret
-from domain.identity.verification import VerificationCode, VerificationPolicy, VerificationPurpose
+from domain.identity.verification import (
+    VerificationCode,
+    VerificationPolicy,
+    VerificationPurpose,
+)
 from infrastructure.identity.django_user_repository import DjangoUserRepository
 from interface.identity.models import User as DjangoUser
 
@@ -24,7 +28,7 @@ class _KeyProvider:
         return self._PREFIX + dek
 
     def unwrap_dek(self, wrapped):
-        return wrapped[len(self._PREFIX):]
+        return wrapped[len(self._PREFIX) :]
 
 
 _CODE_KEY = b"test-verification-code-hmac-key"
@@ -211,7 +215,12 @@ class TestDjangoUserRepository:
         repo = DjangoUserRepository()
         cases = [
             ("legacy-active@example.com", True, True, AccountStatus.ACTIVE),
-            ("legacy-pending@example.com", True, False, AccountStatus.PENDING_VERIFICATION),
+            (
+                "legacy-pending@example.com",
+                True,
+                False,
+                AccountStatus.PENDING_VERIFICATION,
+            ),
             ("legacy-deactivated@example.com", False, True, AccountStatus.DEACTIVATED),
             (
                 "legacy-deactivated-pending@example.com",
@@ -297,11 +306,17 @@ class TestDjangoUserRepository:
         stored_user = DjangoUser.objects.get(id=domain_user.id)
         assert stored_user.totp_secret != "JBSWY3DPEHPK3PXP"
         assert "JBSWY3DPEHPK3PXP" not in stored_user.totp_secret
-        assert repo.get_totp_secret(domain_user.id).reveal_for_totp_verification() == "JBSWY3DPEHPK3PXP"
+        assert (
+            repo.get_totp_secret(domain_user.id).reveal_for_totp_verification()
+            == "JBSWY3DPEHPK3PXP"
+        )
 
         # A fresh repository using the same key provider decrypts the stored value.
         fresh_repo = DjangoUserRepository(key_provider=key_provider)
-        assert fresh_repo.get_totp_secret(domain_user.id).reveal_for_totp_verification() == "JBSWY3DPEHPK3PXP"
+        assert (
+            fresh_repo.get_totp_secret(domain_user.id).reveal_for_totp_verification()
+            == "JBSWY3DPEHPK3PXP"
+        )
 
     def test_get_totp_secret_accepts_legacy_plaintext_value(self):
         repo = DjangoUserRepository(key_provider=_KeyProvider())

@@ -1,7 +1,7 @@
 """Command for changing an authenticated account password."""
 
-from dataclasses import dataclass, field
 import uuid
+from dataclasses import dataclass, field
 
 from domain.identity.credentials import PlainPassword
 

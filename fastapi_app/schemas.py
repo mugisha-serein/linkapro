@@ -1,9 +1,9 @@
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
-from datetime import datetime
-from decimal import Decimal
-from typing import Optional, List
 import re
 import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class VendorListingResponse(BaseModel):
@@ -12,14 +12,14 @@ class VendorListingResponse(BaseModel):
     category: str
     description: str
     service_area: str
-    cover_image_url: Optional[str]
+    cover_image_url: str | None
     average_rating: float
     total_reviews: int
     is_verified: bool
-    starting_price: Optional[Decimal] = None
-    min_package_price: Optional[Decimal] = None
-    max_package_price: Optional[Decimal] = None
-    currency: Optional[str] = None
+    starting_price: Decimal | None = None
+    min_package_price: Decimal | None = None
+    max_package_price: Decimal | None = None
+    currency: str | None = None
 
     @classmethod
     def from_dto(cls, dto):
@@ -27,7 +27,7 @@ class VendorListingResponse(BaseModel):
 
 
 class SearchResponse(BaseModel):
-    items: List[VendorListingResponse]
+    items: list[VendorListingResponse]
     total: int
     page: int
     page_size: int
@@ -49,7 +49,7 @@ class ReviewResponse(BaseModel):
     vendor_id: str
     author_display_name: str = "Verified customer"
     rating: int
-    comment: Optional[str]
+    comment: str | None
     created_at: datetime
 
     @classmethod
@@ -66,25 +66,25 @@ class ReviewResponse(BaseModel):
 class PostReviewRequest(BaseModel):
     author_user_id: str  # UUID as string
     rating: int
-    comment: Optional[str] = None
+    comment: str | None = None
 
 
 class MarketplaceSearchRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
-    q: Optional[str] = Field(default=None, max_length=128)
-    category: Optional[str] = Field(default=None, max_length=64)
-    location: Optional[str] = Field(default=None, max_length=128)
-    min_rating: Optional[float] = Field(default=None, ge=0, le=5)
-    rating: Optional[float] = Field(default=None, ge=0, le=5)
-    min_price: Optional[Decimal] = Field(default=None, ge=0)
-    max_price: Optional[Decimal] = Field(default=None, ge=0)
+    q: str | None = Field(default=None, max_length=128)
+    category: str | None = Field(default=None, max_length=64)
+    location: str | None = Field(default=None, max_length=128)
+    min_rating: float | None = Field(default=None, ge=0, le=5)
+    rating: float | None = Field(default=None, ge=0, le=5)
+    min_price: Decimal | None = Field(default=None, ge=0)
+    max_price: Decimal | None = Field(default=None, ge=0)
     page: int = Field(default=1, ge=1, le=1000)
     page_size: int = Field(default=20, ge=1, le=50)
 
     @field_validator("q", "category", "location")
     @classmethod
-    def _validate_text_fields(cls, value: Optional[str]) -> Optional[str]:
+    def _validate_text_fields(cls, value: str | None) -> str | None:
         if value is None:
             return None
         normalized = re.sub(r"\s+", " ", value.strip())
@@ -96,9 +96,17 @@ class MarketplaceSearchRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_rating_alias(self):
-        if self.min_rating is not None and self.rating is not None and self.min_rating != self.rating:
+        if (
+            self.min_rating is not None
+            and self.rating is not None
+            and self.min_rating != self.rating
+        ):
             raise ValueError("min_rating and rating must match when both are provided.")
-        if self.min_price is not None and self.max_price is not None and self.min_price > self.max_price:
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
             raise ValueError("min_price cannot be greater than max_price.")
         return self
 
@@ -107,29 +115,29 @@ class InternalListingUpsertRequest(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
     vendor_id: uuid.UUID
-    external_id: Optional[str] = Field(default=None, max_length=128)
+    external_id: str | None = Field(default=None, max_length=128)
     business_name: str = Field(min_length=1, max_length=200)
     category: str = Field(min_length=1, max_length=50)
-    custom_category: Optional[str] = Field(default=None, max_length=120)
+    custom_category: str | None = Field(default=None, max_length=120)
     description: str = Field(min_length=1, max_length=2000)
     service_area: str = Field(min_length=1, max_length=200)
-    tags: Optional[list[str] | str] = None
-    cover_image_url: Optional[str] = Field(default=None, max_length=500)
+    tags: list[str] | str | None = None
+    cover_image_url: str | None = Field(default=None, max_length=500)
     average_rating: float = Field(default=0.0, ge=0, le=5)
     total_reviews: int = Field(default=0, ge=0)
     is_verified: bool = False
     approval_status: str = Field(default="approved", max_length=30)
-    status: Optional[str] = Field(default=None, max_length=30)
+    status: str | None = Field(default=None, max_length=30)
     is_approved: bool = False
     search_rank_score: float = 0.0
-    starting_price: Optional[Decimal] = Field(default=None, ge=0)
-    min_package_price: Optional[Decimal] = Field(default=None, ge=0)
-    max_package_price: Optional[Decimal] = Field(default=None, ge=0)
-    currency: Optional[str] = Field(default=None, max_length=10)
+    starting_price: Decimal | None = Field(default=None, ge=0)
+    min_package_price: Decimal | None = Field(default=None, ge=0)
+    max_package_price: Decimal | None = Field(default=None, ge=0)
+    currency: str | None = Field(default=None, max_length=10)
 
     @field_validator("category", "approval_status", "status")
     @classmethod
-    def _normalize_choices(cls, value: Optional[str]) -> Optional[str]:
+    def _normalize_choices(cls, value: str | None) -> str | None:
         if value is None:
             return None
         normalized = value.strip().lower()
@@ -139,7 +147,7 @@ class InternalListingUpsertRequest(BaseModel):
 
     @field_validator("currency")
     @classmethod
-    def _normalize_currency(cls, value: Optional[str]) -> Optional[str]:
+    def _normalize_currency(cls, value: str | None) -> str | None:
         if value is None:
             return None
         normalized = value.strip().upper()
@@ -151,7 +159,7 @@ class InternalListingUpsertRequest(BaseModel):
 
     @field_validator("cover_image_url")
     @classmethod
-    def _validate_public_image_url(cls, value: Optional[str]) -> Optional[str]:
+    def _validate_public_image_url(cls, value: str | None) -> str | None:
         if not value:
             return None
         normalized = value.strip()
@@ -160,7 +168,9 @@ class InternalListingUpsertRequest(BaseModel):
         if not normalized.startswith("https://"):
             raise ValueError("cover_image_url must be HTTPS.")
         if "/media/" in normalized or "vendor_portfolio_uploads" in normalized:
-            raise ValueError("cover_image_url must not reference private media storage.")
+            raise ValueError(
+                "cover_image_url must not reference private media storage."
+            )
         return normalized
 
     @field_validator("tags")
@@ -181,9 +191,21 @@ class InternalListingUpsertRequest(BaseModel):
         if normalized_status not in allowed:
             raise ValueError("approval_status is invalid.")
         if self.is_approved and normalized_status != "approved":
-            raise ValueError("is_approved can be true only when approval_status is approved.")
-        if self.min_package_price is not None and self.max_package_price is not None and self.min_package_price > self.max_package_price:
-            raise ValueError("min_package_price cannot be greater than max_package_price.")
-        if self.starting_price is not None and self.min_package_price is not None and self.starting_price != self.min_package_price:
+            raise ValueError(
+                "is_approved can be true only when approval_status is approved."
+            )
+        if (
+            self.min_package_price is not None
+            and self.max_package_price is not None
+            and self.min_package_price > self.max_package_price
+        ):
+            raise ValueError(
+                "min_package_price cannot be greater than max_package_price."
+            )
+        if (
+            self.starting_price is not None
+            and self.min_package_price is not None
+            and self.starting_price != self.min_package_price
+        ):
             raise ValueError("starting_price must match min_package_price.")
         return self

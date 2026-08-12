@@ -1,15 +1,14 @@
 """Command for updating account profile details."""
 
-from dataclasses import dataclass
-from typing import Optional
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class UpdateProfileCommand:
     user_id: uuid.UUID
-    first_name: Optional[str] = None
-    last_name: Optional[str] = None
+    first_name: str | None = None
+    last_name: str | None = None
 
 
 __all__ = ["UpdateProfileCommand"]

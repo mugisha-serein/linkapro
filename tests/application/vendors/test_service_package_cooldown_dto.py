@@ -1,10 +1,10 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import fields
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import get_type_hints
-import uuid
 
 from application.vendors.packages.dtos import ServicePackageDTO
 from application.vendors.shared.handlers import VendorCommandHandlers
@@ -22,7 +22,7 @@ def _package(
         vendor_id=uuid.uuid4(),
         name="Premium Package",
         description="Complete event service package.",
-        price=Decimal("250000"),
+        price=Decimal(250000),
         currency="RWF",
         package_tier="premier",
         approval_status="waiting_approval",
@@ -63,9 +63,9 @@ def test_package_to_dto_preserves_null_cooldown_timestamps():
 
 
 def test_package_to_dto_preserves_exact_cooldown_timestamps():
-    last_approved_at = datetime(2026, 7, 1, 8, 0, tzinfo=timezone.utc)
-    last_vendor_public_edit_at = datetime(2026, 7, 8, 14, 30, tzinfo=timezone.utc)
-    next_vendor_edit_allowed_at = datetime(2026, 7, 15, 14, 30, tzinfo=timezone.utc)
+    last_approved_at = datetime(2026, 7, 1, 8, 0, tzinfo=UTC)
+    last_vendor_public_edit_at = datetime(2026, 7, 8, 14, 30, tzinfo=UTC)
+    next_vendor_edit_allowed_at = datetime(2026, 7, 15, 14, 30, tzinfo=UTC)
     package = _package(
         last_approved_at=last_approved_at,
         last_vendor_public_edit_at=last_vendor_public_edit_at,

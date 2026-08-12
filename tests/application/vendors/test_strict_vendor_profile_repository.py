@@ -44,9 +44,12 @@ def test_strict_vendor_profile_repository_explicitly_implements_complete_port():
     assert inspect.signature(
         StrictVendorProfileRepository.list_by_status
     ).parameters.keys() == {"self", "status", "page"}
-    assert inspect.signature(StrictVendorProfileRepository.save).parameters[
-        "expected_version"
-    ].kind is inspect.Parameter.KEYWORD_ONLY
+    assert (
+        inspect.signature(StrictVendorProfileRepository.save)
+        .parameters["expected_version"]
+        .kind
+        is inspect.Parameter.KEYWORD_ONLY
+    )
 
 
 def test_strict_vendor_profile_repository_delegates_expected_calls_and_records_them():

@@ -11,4 +11,3 @@ from domain.shared.utils import utc_now
 class DomainEvent:
     event_id: uuid.UUID = field(default_factory=uuid.uuid4)
     occurred_at: datetime = field(default_factory=utc_now)
-

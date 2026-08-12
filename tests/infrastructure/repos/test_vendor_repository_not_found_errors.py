@@ -1,6 +1,6 @@
+import uuid
 from types import SimpleNamespace
 from unittest.mock import Mock
-import uuid
 
 import pytest
 
@@ -8,15 +8,19 @@ from domain.vendors.inquiries.entity import Inquiry
 from domain.vendors.packages.entity import ServicePackage
 from domain.vendors.portfolio.entity import PortfolioImage
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile
+from infrastructure.repos.exceptions import RepositoryNotFoundError
 from infrastructure.repos.inquiries import django_repository as inquiry_repo_module
 from infrastructure.repos.inquiries.django_repository import DjangoInquiryRepository
 from infrastructure.repos.packages import django_repository as package_repo_module
-from infrastructure.repos.packages.django_repository import DjangoServicePackageRepository
+from infrastructure.repos.packages.django_repository import (
+    DjangoServicePackageRepository,
+)
 from infrastructure.repos.portfolio import django_repository as image_repo_module
-from infrastructure.repos.portfolio.django_repository import DjangoPortfolioImageRepository
+from infrastructure.repos.portfolio.django_repository import (
+    DjangoPortfolioImageRepository,
+)
 from infrastructure.repos.profile import django_repository as profile_repo_module
 from infrastructure.repos.profile.django_repository import DjangoVendorProfileRepository
-from infrastructure.repos.exceptions import RepositoryNotFoundError
 
 
 class _MissingManager:
@@ -56,7 +60,9 @@ def _existing_model():
 def test_vendor_profile_repository_translates_missing_user(monkeypatch):
     model = _existing_model()
     monkeypatch.setattr(profile_repo_module, "User", _MissingDjangoUser)
-    monkeypatch.setattr(profile_repo_module.DjangoProfile, "objects", _ExistingObjectManager(model))
+    monkeypatch.setattr(
+        profile_repo_module.DjangoProfile, "objects", _ExistingObjectManager(model)
+    )
 
     profile = VendorProfile(
         id=uuid.uuid4(),
@@ -78,7 +84,9 @@ def test_vendor_profile_repository_translates_missing_user(monkeypatch):
 def test_service_package_repository_translates_missing_vendor(monkeypatch):
     model = _existing_model()
     monkeypatch.setattr(package_repo_module, "DjangoVendor", _MissingDjangoVendor)
-    monkeypatch.setattr(package_repo_module.DjangoPackage, "all_objects", _ExistingObjectManager(model))
+    monkeypatch.setattr(
+        package_repo_module.DjangoPackage, "all_objects", _ExistingObjectManager(model)
+    )
 
     package = ServicePackage(
         id=uuid.uuid4(),
@@ -97,7 +105,9 @@ def test_service_package_repository_translates_missing_vendor(monkeypatch):
 def test_portfolio_image_repository_translates_missing_vendor(monkeypatch):
     model = _existing_model()
     monkeypatch.setattr(image_repo_module, "DjangoVendor", _MissingDjangoVendor)
-    monkeypatch.setattr(image_repo_module.DjangoImage, "objects", _ExistingObjectManager(model))
+    monkeypatch.setattr(
+        image_repo_module.DjangoImage, "objects", _ExistingObjectManager(model)
+    )
 
     image = PortfolioImage(
         id=uuid.uuid4(),
@@ -115,7 +125,9 @@ def test_portfolio_image_repository_translates_missing_vendor(monkeypatch):
 def test_inquiry_repository_translates_missing_vendor(monkeypatch):
     model = _existing_model()
     monkeypatch.setattr(inquiry_repo_module, "DjangoVendor", _MissingDjangoVendor)
-    monkeypatch.setattr(inquiry_repo_module.DjangoInquiry, "objects", _ExistingObjectManager(model))
+    monkeypatch.setattr(
+        inquiry_repo_module.DjangoInquiry, "objects", _ExistingObjectManager(model)
+    )
 
     inquiry = Inquiry(
         id=uuid.uuid4(),

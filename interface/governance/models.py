@@ -1,6 +1,8 @@
 import uuid
+
 from django.db import models
 from django.utils import timezone
+
 from interface.identity.models import User
 
 
@@ -22,7 +24,9 @@ class AuditLog(models.Model):
         HARD_DELETE_PORTFOLIO_MEDIA = "hard_delete_portfolio_media"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    admin = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="admin_actions")
+    admin = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, related_name="admin_actions"
+    )
     action_type = models.CharField(max_length=40, choices=ActionType.choices)
     target_type = models.CharField(max_length=50)
     target_id = models.UUIDField()
@@ -45,11 +49,15 @@ class ContentFlag(models.Model):
         PORTFOLIO_IMAGE = "portfolio_image"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    reported_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="flags_reported")
+    reported_by = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="flags_reported"
+    )
     content_type = models.CharField(max_length=30, choices=ContentType.choices)
     content_id = models.UUIDField()
     reason = models.TextField()
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING
+    )
     admin_notes = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -89,7 +97,9 @@ class MarketplaceProjectionOutbox(models.Model):
     event_type = models.CharField(max_length=40, choices=EventType.choices)
     vendor_id = models.UUIDField(db_index=True)
     payload = models.JSONField(default=dict)
-    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True)
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PENDING, db_index=True
+    )
     attempts = models.PositiveIntegerField(default=0)
     next_attempt_at = models.DateTimeField(default=timezone.now, db_index=True)
     delivered_at = models.DateTimeField(null=True, blank=True)

@@ -1,12 +1,17 @@
 """Password hash value object."""
+
 from dataclasses import dataclass, field
 
-from domain.identity.shared.secret_value import _contains_control_character, _fingerprint_secret
+from domain.identity.shared.secret_value import (
+    _contains_control_character,
+    _fingerprint_secret,
+)
 
 
 @dataclass(frozen=True)
 class PasswordHash:
     """Hashed password value object. The hash is created by the infrastructure layer."""
+
     value: str = field(repr=False)
 
     def __post_init__(self) -> None:

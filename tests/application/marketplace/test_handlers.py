@@ -1,18 +1,18 @@
 import uuid
-import pytest
 from unittest.mock import AsyncMock, Mock
-from datetime import datetime
+
+import pytest
 
 from application.marketplace.commands import (
-    UpdateVendorListingCommand,
     PostReviewCommand,
+    UpdateVendorListingCommand,
 )
-from application.marketplace.queries import GetVendorListingQuery, SearchVendorsQuery
 from application.marketplace.handlers import (
     MarketplaceCommandHandlers,
     MarketplaceQueryHandlers,
 )
-from domain.marketplace.entities import VendorListing, Review
+from application.marketplace.queries import GetVendorListingQuery, SearchVendorsQuery
+from domain.marketplace.entities import VendorListing
 
 
 @pytest.fixture
@@ -63,7 +63,7 @@ class TestMarketplaceCommandHandlers:
             category="photography",
             description="desc",
             service_area="Kigali",
-            cover_image_url=None, 
+            cover_image_url=None,
         )
         result = await command_handlers.update_vendor_listing(cmd)
 
@@ -71,7 +71,9 @@ class TestMarketplaceCommandHandlers:
         mock_listing_repo.save.assert_called_once()
 
     @pytest.mark.asyncio
-    async def test_update_vendor_listing_existing(self, command_handlers, mock_listing_repo):
+    async def test_update_vendor_listing_existing(
+        self, command_handlers, mock_listing_repo
+    ):
         existing = VendorListing(
             id=uuid.uuid4(),
             vendor_id=uuid.uuid4(),
@@ -79,7 +81,7 @@ class TestMarketplaceCommandHandlers:
             category="catering",
             description="old desc",
             service_area="area",
-            cover_image_url=None, 
+            cover_image_url=None,
         )
         mock_listing_repo.get_by_vendor_id.return_value = existing
         mock_listing_repo.save.side_effect = lambda x: x
@@ -114,11 +116,15 @@ class TestMarketplaceQueryHandlers:
     async def test_search_vendors(self, query_handlers, mock_listing_repo):
         query = SearchVendorsQuery(query="Biz", page=1, page_size=10)
 
-        with pytest.raises(RuntimeError, match="Legacy marketplace search handler is disabled"):
+        with pytest.raises(
+            RuntimeError, match="Legacy marketplace search handler is disabled"
+        ):
             await query_handlers.search_vendors(query)
 
     @pytest.mark.asyncio
-    async def test_get_vendor_listing_uses_public_vendor_id(self, query_handlers, mock_listing_repo):
+    async def test_get_vendor_listing_uses_public_vendor_id(
+        self, query_handlers, mock_listing_repo
+    ):
         listing_id = uuid.uuid4()
         vendor_id = uuid.uuid4()
         mock_listing_repo.get_by_vendor_id.return_value = VendorListing(
@@ -131,7 +137,9 @@ class TestMarketplaceQueryHandlers:
             cover_image_url=None,
         )
 
-        result = await query_handlers.get_vendor_listing(GetVendorListingQuery(vendor_id=str(vendor_id)))
+        result = await query_handlers.get_vendor_listing(
+            GetVendorListingQuery(vendor_id=str(vendor_id))
+        )
 
         assert result.id == str(vendor_id)
         assert result.id != str(listing_id)

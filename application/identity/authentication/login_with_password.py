@@ -1,9 +1,20 @@
 """Authenticate an account with email and password."""
 
-from .authenticated_session_issuer import AuthenticationDecision, AuthenticationStatus, AuthenticatedSessionIssuer
 from application.identity.account_lockout import AccountLockoutService
-from application.identity.authentication.login_with_password_command import LoginUserCommand
-from application.identity.shared.ports import EventOutbox, AccountRepository, PasswordHasher
+from application.identity.authentication.login_with_password_command import (
+    LoginUserCommand,
+)
+from application.identity.shared.ports import (
+    AccountRepository,
+    EventOutbox,
+    PasswordHasher,
+)
+
+from .authenticated_session_issuer import (
+    AuthenticatedSessionIssuer,
+    AuthenticationDecision,
+    AuthenticationStatus,
+)
 
 
 class LoginWithPasswordUseCase:
@@ -30,7 +41,9 @@ class LoginWithPasswordUseCase:
         user = self.account_repository.get_by_email(cmd.email)
         if not user:
             self.password_hasher.verify_against_dummy(cmd.plain_password)
-            return self._record_invalid_credentials(account_key, status=AuthenticationStatus.USER_NOT_FOUND)
+            return self._record_invalid_credentials(
+                account_key, status=AuthenticationStatus.USER_NOT_FOUND
+            )
 
         # No role-shape guard here: the repository/rehydrator contract is that
         # every user it returns carries a valid role, so a shapeless user is a
@@ -44,7 +57,9 @@ class LoginWithPasswordUseCase:
             AuthenticationStatus.INVALID_CREDENTIALS,
             AuthenticationStatus.PASSWORD_MISMATCH,
         }:
-            return self._record_invalid_credentials(account_key, user=user, status=decision.status)
+            return self._record_invalid_credentials(
+                account_key, user=user, status=decision.status
+            )
         if decision.status is AuthenticationStatus.MFA_REQUIRED:
             self.account_lockout_service.record_success(account_key)
             return decision

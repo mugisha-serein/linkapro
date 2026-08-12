@@ -4,10 +4,10 @@ import uuid
 
 import pytest
 
-from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.errors import VendorOperationForbidden, VendorVersionConflict
-from application.vendors.shared.handlers import VendorCommandHandlers
 from application.vendors.profile.commands import UpdateVendorBrandingMediaCommand
+from application.vendors.shared.commands import AuthenticatedActor
+from application.vendors.shared.handlers import VendorCommandHandlers
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile
 from domain.vendors.profile.errors import VendorProfileValidationError
 
@@ -16,19 +16,44 @@ class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class AllowOwner:
@@ -152,9 +177,17 @@ def test_update_vendor_branding_media_persists_state_and_event():
     saved, expected_version = aggregate_uow.save_calls[0]
     assert saved is profile
     assert expected_version == 4
-    assert [event.__class__.__name__ for event in aggregate_uow.events] == ["VendorProfileUpdated"]
-    assert result.profile_image_url == "https://res.cloudinary.com/demo/image/upload/profile.jpg"
-    assert result.cover_image_url == "https://res.cloudinary.com/demo/image/upload/cover.jpg"
+    assert [event.__class__.__name__ for event in aggregate_uow.events] == [
+        "VendorProfileUpdated"
+    ]
+    assert (
+        result.profile_image_url
+        == "https://res.cloudinary.com/demo/image/upload/profile.jpg"
+    )
+    assert (
+        result.cover_image_url
+        == "https://res.cloudinary.com/demo/image/upload/cover.jpg"
+    )
     assert profile.profile_image_public_id == "vendors/profile"
     assert profile.cover_image_public_id == "vendors/cover"
     assert result.version == 5

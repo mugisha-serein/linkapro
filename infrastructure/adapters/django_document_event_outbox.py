@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import asdict, is_dataclass
 import json
 import uuid
+from dataclasses import asdict, is_dataclass
 
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
@@ -30,7 +30,9 @@ class DjangoDocumentEventOutboxDispatcher:
                     payload=payload,
                 )
         except IntegrityError:
-            if DocumentDomainEventOutbox.objects.filter(event_id=self._event_id(event)).exists():
+            if DocumentDomainEventOutbox.objects.filter(
+                event_id=self._event_id(event)
+            ).exists():
                 return
             raise
 
@@ -41,11 +43,13 @@ class DjangoDocumentEventOutboxDispatcher:
         required = ("job_id", "occurred_at")
         missing = [name for name in required if getattr(event, name, None) is None]
         if missing:
-            raise ValueError(f"Pending document event is missing: {', '.join(missing)}.")
+            raise ValueError(
+                f"Pending document event is missing: {', '.join(missing)}."
+            )
 
     @staticmethod
     def _event_id(event) -> uuid.UUID:
-        return getattr(event, "outbox_event_id", None) or getattr(event, "event_id")
+        return getattr(event, "outbox_event_id", None) or event.event_id
 
     @staticmethod
     def _event_payload(event) -> dict:
@@ -58,6 +62,6 @@ class DjangoDocumentEventOutboxDispatcher:
             from tasks.document_domain_events import publish_document_domain_event_task
 
             publish_document_domain_event_task.delay(str(event_id))
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             # The durable row remains pending; the retry worker is the recovery path.
             return

@@ -1,7 +1,8 @@
 import uuid
-import pytest
 from dataclasses import fields
-from datetime import datetime, UTC, timedelta
+from datetime import UTC, datetime, timedelta
+
+import pytest
 from freezegun import freeze_time
 
 from domain.identity.account import (
@@ -28,15 +29,23 @@ from domain.identity.authorization import (
     UserRoleChanged,
 )
 from domain.identity.credentials import (
+    Email,
     PasswordChangePolicy,
+    PasswordHash,
     PasswordHistory,
     PasswordReuseNotAllowed,
     PlainPassword,
     UserPasswordChanged,
 )
 from domain.identity.mfa import UserTwoFactorDisabled, UserTwoFactorEnabled
-from domain.identity.oauth import OAuthToken
-from domain.identity.oauth import UserOAuthLinked
+from domain.identity.oauth import (
+    OAuthAccessToken,
+    OAuthLinkingPolicy,
+    OAuthProvider,
+    OAuthRefreshToken,
+    OAuthToken,
+    UserOAuthLinked,
+)
 from domain.identity.verification import (
     InvalidVerificationCode,
     UserVerified,
@@ -44,9 +53,6 @@ from domain.identity.verification import (
     VerificationPolicy,
     VerificationPurpose,
 )
-from domain.identity.credentials import Email, PasswordHash
-from domain.identity.oauth import OAuthAccessToken, OAuthLinkingPolicy, OAuthProvider, OAuthRefreshToken
-
 
 _CODE_KEY = b"test-verification-code-hmac-key"
 
@@ -180,7 +186,7 @@ class TestUserEntity:
             "last_name": "Doe",
             "role": UserRole.PLANNER,
         }
-        kwargs[field_name] = datetime(2025, 1, 1)
+        kwargs[field_name] = datetime(2025, 1, 1)  # noqa: DTZ001 - naive input must be rejected
         with pytest.raises(ValueError, match=field_name):
             User(**kwargs)
 
@@ -658,7 +664,9 @@ class TestUserEntity:
             is_verified=False,
         )
 
-        with pytest.raises(AccountCannotBeActivated, match="verified before activation"):
+        with pytest.raises(
+            AccountCannotBeActivated, match="verified before activation"
+        ):
             user.activate()
 
         assert user.status is AccountStatus.DEACTIVATED_PENDING_VERIFICATION
@@ -669,17 +677,33 @@ class TestUserEntity:
     @pytest.mark.parametrize(
         ("status", "expected", "expected_error"),
         [
-            (AccountStatus.PENDING_VERIFICATION, "unverified", AccountCannotBeActivated),
+            (
+                AccountStatus.PENDING_VERIFICATION,
+                "unverified",
+                AccountCannotBeActivated,
+            ),
             (AccountStatus.ACTIVE, "already_active", None),
             (AccountStatus.DEACTIVATED, "activated", None),
-            (AccountStatus.DEACTIVATED_PENDING_VERIFICATION, "unverified", AccountCannotBeActivated),
-            (AccountStatus.SUSPENDED, "restore_required", AccountMustBeRestoredBeforeActivation),
+            (
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+                "unverified",
+                AccountCannotBeActivated,
+            ),
+            (
+                AccountStatus.SUSPENDED,
+                "restore_required",
+                AccountMustBeRestoredBeforeActivation,
+            ),
             (
                 AccountStatus.SUSPENDED_PENDING_VERIFICATION,
                 "restore_required",
                 AccountMustBeRestoredBeforeActivation,
             ),
-            (AccountStatus.LOCKED, "unlock_required", AccountMustBeUnlockedBeforeActivation),
+            (
+                AccountStatus.LOCKED,
+                "unlock_required",
+                AccountMustBeUnlockedBeforeActivation,
+            ),
             (
                 AccountStatus.LOCKED_PENDING_VERIFICATION,
                 "unlock_required",
@@ -687,7 +711,9 @@ class TestUserEntity:
             ),
         ],
     )
-    def test_activate_transition_table_covers_every_status(self, status, expected, expected_error):
+    def test_activate_transition_table_covers_every_status(
+        self, status, expected, expected_error
+    ):
         user = User(
             id=uuid.uuid4(),
             email=Email("test@example.com"),
@@ -1250,7 +1276,7 @@ class TestOAuthTokenEntity:
                 provider_user_id="12345",
                 access_token="abc",
                 refresh_token=None,
-                expires_at=datetime(2099, 1, 1),
+                expires_at=datetime(2099, 1, 1),  # noqa: DTZ001 - naive input must be rejected
             )
 
     def test_provider_user_id_must_not_be_empty(self):
@@ -1311,7 +1337,7 @@ class TestOAuthTokenEntity:
                 access_token="abc",
                 refresh_token=None,
                 expires_at=datetime(2099, 1, 1, tzinfo=UTC),
-                linked_at=datetime(2026, 1, 1),
+                linked_at=datetime(2026, 1, 1),  # noqa: DTZ001 - naive input must be rejected
             )
 
     def test_update_tokens_requires_timezone_aware_expiry(self):
@@ -1328,7 +1354,7 @@ class TestOAuthTokenEntity:
             token.update_tokens(
                 access_token="new-access",
                 refresh_token="new-refresh",
-                expires_at=datetime(2099, 1, 1),
+                expires_at=datetime(2099, 1, 1),  # noqa: DTZ001 - naive input must be rejected
             )
 
     def test_link_to_reassigns_owner_when_policy_authorizes_relink(self):
@@ -1409,7 +1435,11 @@ class TestOAuthTokenEntity:
         )
 
         with pytest.raises(ValueError, match="timezone-aware"):
-            token.link_to(new_owner_id, policy, occurred_at=datetime(2026, 2, 1))
+            token.link_to(
+                new_owner_id,
+                policy,
+                occurred_at=datetime(2026, 2, 1),  # noqa: DTZ001 - naive input must be rejected
+            )
 
         assert token.user_id == original_owner_id
         assert token.linked_at is None

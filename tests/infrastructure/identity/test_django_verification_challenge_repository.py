@@ -4,7 +4,11 @@ import pytest
 from django.core.cache import cache
 from django.core.exceptions import ImproperlyConfigured
 
-from domain.identity.verification import VerificationCode, VerificationPolicy, VerificationPurpose
+from domain.identity.verification import (
+    VerificationCode,
+    VerificationPolicy,
+    VerificationPurpose,
+)
 from infrastructure.identity.django_verification_challenge_repository import (
     DjangoVerificationChallengeRepository,
     _verification_challenge_key,
@@ -21,7 +25,9 @@ def test_verification_code_hmac_key_fails_closed_when_unset(settings):
 
 def test_django_verification_challenge_repository_round_trips_challenge():
     cache.clear()
-    challenge = VerificationPolicy(code_key=verification_code_hmac_key()).issue_challenge(
+    challenge = VerificationPolicy(
+        code_key=verification_code_hmac_key()
+    ).issue_challenge(
         user_id=uuid.uuid4(),
         purpose=VerificationPurpose.EMAIL,
         code=VerificationCode("code"),

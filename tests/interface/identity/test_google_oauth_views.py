@@ -184,15 +184,23 @@ class TestGoogleOAuthViews:
         settings.FRONTEND_URL = "http://localhost:3000"
 
         with override_settings(REST_FRAMEWORK=_oauth_throttle_config("1/min")):
-            first_response = self.client.get(reverse("google-callback"), REMOTE_ADDR="198.51.100.11")
-            second_response = self.client.get(reverse("google-callback"), REMOTE_ADDR="198.51.100.11")
+            first_response = self.client.get(
+                reverse("google-callback"), REMOTE_ADDR="198.51.100.11"
+            )
+            second_response = self.client.get(
+                reverse("google-callback"), REMOTE_ADDR="198.51.100.11"
+            )
 
         assert first_response.status_code == 302
-        assert first_response.url == "http://localhost:3000/auth/error?reason=missing_code"
+        assert (
+            first_response.url == "http://localhost:3000/auth/error?reason=missing_code"
+        )
         assert second_response.status_code == 429
         assert second_response.data["code"] == "login_rate_limited"
 
-    def test_google_callback_redirects_to_2fa_when_required(self, monkeypatch, settings):
+    def test_google_callback_redirects_to_2fa_when_required(
+        self, monkeypatch, settings
+    ):
         from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
@@ -201,7 +209,9 @@ class TestGoogleOAuthViews:
             _UseCaseResult(requires_2fa=True, temp_token="temp-abc")
         )
         adapter = _AdapterStub()
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: adapter)
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: adapter
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "get_google_login_use_case",
@@ -213,7 +223,9 @@ class TestGoogleOAuthViews:
             lambda state, nonce: SimpleNamespace(role="planner"),
         )
 
-        response = self.client.get(reverse("google-callback"), {"code": "oauth-code", "state": "state"})
+        response = self.client.get(
+            reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+        )
         assert response.status_code == 302
         assert response.url == "http://localhost:3000/auth/2fa"
         assert "temp_token" not in response.url
@@ -227,12 +239,16 @@ class TestGoogleOAuthViews:
         assert use_case.command is adapter.command
         assert use_case.command.signup_role is AccountRole.PLANNER
 
-    def test_google_callback_requires_2fa_without_temp_token_fails_closed(self, monkeypatch, settings, caplog):
+    def test_google_callback_requires_2fa_without_temp_token_fails_closed(
+        self, monkeypatch, settings, caplog
+    ):
         from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub())
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub()
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "get_google_login_use_case",
@@ -245,24 +261,32 @@ class TestGoogleOAuthViews:
         )
 
         with caplog.at_level(logging.ERROR):
-            response = self.client.get(reverse("google-callback"), {"code": "oauth-code", "state": "state"})
+            response = self.client.get(
+                reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+            )
         assert response.status_code == 302
         assert response.url == "http://localhost:3000/auth/error?reason=oauth_failed"
         assert response.cookies["mfa_temp_token"].value == ""
         assert response["Cache-Control"] == "no-store"
 
-        records = [r for r in caplog.records if r.message == "mfa_required_without_temp_token"]
+        records = [
+            r for r in caplog.records if r.message == "mfa_required_without_temp_token"
+        ]
         assert len(records) == 1
         record = records[0]
         assert record.client_ip_hash
         assert record.signup_role == "planner"
 
-    def test_google_callback_redirects_success_with_refresh_cookie_only(self, monkeypatch, settings):
+    def test_google_callback_redirects_success_with_refresh_cookie_only(
+        self, monkeypatch, settings
+    ):
         from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub())
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub()
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "get_google_login_use_case",
@@ -298,7 +322,9 @@ class TestGoogleOAuthViews:
             lambda state, nonce: SimpleNamespace(role="planner"),
         )
 
-        response = self.client.get(reverse("google-callback"), {"code": "oauth-code", "state": "state"})
+        response = self.client.get(
+            reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+        )
         assert response.status_code == 302
         assert response.url == "http://localhost:3000/auth/success"
         assert "access" not in response.url
@@ -310,9 +336,11 @@ class TestGoogleOAuthViews:
         assert response["Cache-Control"] == "no-store"
         assert response["Pragma"] == "no-cache"
 
-    def test_google_callback_persists_pending_link_when_confirmation_required(self, monkeypatch, settings):
-        from interface.identity.views import mfa as google_mfa_views
+    def test_google_callback_persists_pending_link_when_confirmation_required(
+        self, monkeypatch, settings
+    ):
         from application.identity.errors import OAuthAccountLinkRequiresConfirmation
+        from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
@@ -321,16 +349,24 @@ class TestGoogleOAuthViews:
         use_case = _GoogleLoginUseCaseRaisingStub(
             OAuthAccountLinkRequiresConfirmation("requires password confirmation")
         )
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: adapter)
-        monkeypatch.setattr(google_mfa_views, "get_google_login_use_case", lambda: use_case)
-        monkeypatch.setattr(google_mfa_views, "get_pending_oauth_link_store", lambda: store)
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: adapter
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_login_use_case", lambda: use_case
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_pending_oauth_link_store", lambda: store
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
             lambda state, nonce: SimpleNamespace(role="planner"),
         )
 
-        response = self.client.get(reverse("google-callback"), {"code": "oauth-code", "state": "state"})
+        response = self.client.get(
+            reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+        )
 
         assert response.status_code == 302
         assert response.url == "http://localhost:3000/auth/confirm-google-link"
@@ -342,9 +378,11 @@ class TestGoogleOAuthViews:
         assert response["Cache-Control"] == "no-store"
         assert response["Pragma"] == "no-cache"
 
-    def test_google_callback_pending_link_persist_failure_redirects_error(self, monkeypatch, settings):
-        from interface.identity.views import mfa as google_mfa_views
+    def test_google_callback_pending_link_persist_failure_redirects_error(
+        self, monkeypatch, settings
+    ):
         from application.identity.errors import OAuthAccountLinkRequiresConfirmation
+        from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
@@ -355,24 +393,37 @@ class TestGoogleOAuthViews:
         def _failing_store():
             raise RuntimeError("cache down")
 
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub())
-        monkeypatch.setattr(google_mfa_views, "get_google_login_use_case", lambda: use_case)
-        monkeypatch.setattr(google_mfa_views, "get_pending_oauth_link_store", _failing_store)
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub()
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_login_use_case", lambda: use_case
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_pending_oauth_link_store", _failing_store
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
             lambda state, nonce: SimpleNamespace(role="planner"),
         )
 
-        response = self.client.get(reverse("google-callback"), {"code": "oauth-code", "state": "state"})
+        response = self.client.get(
+            reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+        )
 
         assert response.status_code == 302
-        assert response.url == "http://localhost:3000/auth/error?reason=oauth_step_up_required"
+        assert (
+            response.url
+            == "http://localhost:3000/auth/error?reason=oauth_step_up_required"
+        )
         assert "oauth_pending_link" not in response.cookies
 
-    def test_google_callback_unverified_account_redirects_to_verification(self, monkeypatch, settings, caplog):
-        from interface.identity.views import mfa as google_mfa_views
+    def test_google_callback_unverified_account_redirects_to_verification(
+        self, monkeypatch, settings, caplog
+    ):
         from application.identity.errors import EmailVerificationRequiredError
+        from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
@@ -381,8 +432,12 @@ class TestGoogleOAuthViews:
                 "Authentication failed: email_verification_required"
             )
         )
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub())
-        monkeypatch.setattr(google_mfa_views, "get_google_login_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub()
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_login_use_case", lambda: use_case
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
@@ -395,21 +450,28 @@ class TestGoogleOAuthViews:
             )
 
         assert response.status_code == 302
-        assert response.url == "http://localhost:3000/auth/error?reason=email_verification_required"
+        assert (
+            response.url
+            == "http://localhost:3000/auth/error?reason=email_verification_required"
+        )
         assert response["Cache-Control"] == "no-store"
         assert response["Pragma"] == "no-cache"
         assert response.cookies["refresh_token"].value == ""
         assert "oauth_pending_link" not in response.cookies
 
         records = [
-            r for r in caplog.records if r.message == "google_oauth_email_verification_required"
+            r
+            for r in caplog.records
+            if r.message == "google_oauth_email_verification_required"
         ]
         assert len(records) == 1
         assert records[0].signup_role == "planner"
 
-    def test_google_callback_cross_account_relink_still_redirects_error(self, monkeypatch, settings):
-        from interface.identity.views import mfa as google_mfa_views
+    def test_google_callback_cross_account_relink_still_redirects_error(
+        self, monkeypatch, settings
+    ):
         from application.identity.errors import OAuthRelinkRequiresStepUp
+        from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
@@ -417,19 +479,30 @@ class TestGoogleOAuthViews:
         use_case = _GoogleLoginUseCaseRaisingStub(
             OAuthRelinkRequiresStepUp("requires step-up")
         )
-        monkeypatch.setattr(google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub())
-        monkeypatch.setattr(google_mfa_views, "get_google_login_use_case", lambda: use_case)
-        monkeypatch.setattr(google_mfa_views, "get_pending_oauth_link_store", lambda: store)
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_oauth_adapter", lambda: _AdapterStub()
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_google_login_use_case", lambda: use_case
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_pending_oauth_link_store", lambda: store
+        )
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
             lambda state, nonce: SimpleNamespace(role="planner"),
         )
 
-        response = self.client.get(reverse("google-callback"), {"code": "oauth-code", "state": "state"})
+        response = self.client.get(
+            reverse("google-callback"), {"code": "oauth-code", "state": "state"}
+        )
 
         assert response.status_code == 302
-        assert response.url == "http://localhost:3000/auth/error?reason=oauth_step_up_required"
+        assert (
+            response.url
+            == "http://localhost:3000/auth/error?reason=oauth_step_up_required"
+        )
         assert store.saved is None
         assert "oauth_pending_link" not in response.cookies
 
@@ -446,7 +519,9 @@ class TestGoogleOAuthViews:
                 bootstrap_user={"id": "user-123", "email": "oauth@example.com"},
             )
         )
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
 
         response = self.client.post(
             reverse("google-confirm-link"),
@@ -468,23 +543,31 @@ class TestGoogleOAuthViews:
         use_case = _ConfirmLinkUseCaseStub(
             _UseCaseResult(requires_2fa=False, access="access", refresh_token="refresh")
         )
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
         self.client.cookies["oauth_pending_link"] = "cookie-grant"
 
-        response = self.client.post(reverse("google-confirm-link"), {"password": "CorrectPass1!"})
+        response = self.client.post(
+            reverse("google-confirm-link"), {"password": "CorrectPass1!"}
+        )
 
         assert response.status_code == 200
         assert use_case.last_command.grant == "cookie-grant"
         assert use_case.last_command.password.value == "CorrectPass1!"
 
     def test_confirm_oauth_link_wrong_password_is_401(self, monkeypatch, settings):
-        from interface.identity.views import mfa as google_mfa_views
         from application.identity.errors import InvalidCredentialsError
+        from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
-        use_case = _ConfirmLinkUseCaseStub(exc=InvalidCredentialsError("Invalid credentials"))
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        use_case = _ConfirmLinkUseCaseStub(
+            exc=InvalidCredentialsError("Invalid credentials")
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
 
         response = self.client.post(
             reverse("google-confirm-link"),
@@ -494,14 +577,43 @@ class TestGoogleOAuthViews:
         assert response.status_code == 401
         assert response.data["code"] == "invalid_credentials"
 
-    def test_confirm_oauth_link_expired_grant_is_401(self, monkeypatch, settings):
+    def test_confirm_oauth_link_unverified_account_is_401(self, monkeypatch, settings):
+        """An unverified password account completing the confirm-link flow must
+        get a clean email-verification response instead of an unhandled 500
+        (the re-run Google login defers to the verification flow)."""
+        from application.identity.errors import EmailVerificationRequiredError
         from interface.identity.views import mfa as google_mfa_views
+
+        settings.DEBUG = True
+        settings.FRONTEND_URL = "http://localhost:3000"
+        use_case = _ConfirmLinkUseCaseStub(
+            exc=EmailVerificationRequiredError("email verification required")
+        )
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
+
+        response = self.client.post(
+            reverse("google-confirm-link"),
+            {"grant": "grant-123", "password": "CorrectPass1!"},
+        )
+
+        assert response.status_code == 401
+        assert response.data["code"] == "email_verification_required"
+        # The grant was spent by the use case; clear it and never issue auth.
+        assert response.cookies["oauth_pending_link"].value == ""
+        assert response.cookies["refresh_token"].value == ""
+
+    def test_confirm_oauth_link_expired_grant_is_401(self, monkeypatch, settings):
         from application.identity.errors import OAuthLinkGrantInvalidError
+        from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
         use_case = _ConfirmLinkUseCaseStub(exc=OAuthLinkGrantInvalidError("expired"))
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
 
         response = self.client.post(
             reverse("google-confirm-link"),
@@ -520,7 +632,9 @@ class TestGoogleOAuthViews:
         use_case = _ConfirmLinkUseCaseStub(
             _UseCaseResult(requires_2fa=True, temp_token="temp-abc")
         )
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
 
         response = self.client.post(
             reverse("google-confirm-link"),
@@ -532,13 +646,17 @@ class TestGoogleOAuthViews:
         assert response.cookies["mfa_temp_token"].value == "temp-abc"
         assert response.cookies["oauth_pending_link"].value == ""
 
-    def test_confirm_oauth_link_requires_2fa_without_temp_token_fails_closed(self, monkeypatch, settings):
+    def test_confirm_oauth_link_requires_2fa_without_temp_token_fails_closed(
+        self, monkeypatch, settings
+    ):
         from interface.identity.views import mfa as google_mfa_views
 
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
         use_case = _ConfirmLinkUseCaseStub(_UseCaseResult(requires_2fa=True))
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
 
         response = self.client.post(
             reverse("google-confirm-link"),
@@ -560,7 +678,9 @@ class TestGoogleOAuthViews:
         use_case = _ConfirmLinkUseCaseStub(
             _UseCaseResult(requires_2fa=False, access="access", refresh_token="refresh")
         )
-        monkeypatch.setattr(google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case)
+        monkeypatch.setattr(
+            google_mfa_views, "get_confirm_oauth_link_use_case", lambda: use_case
+        )
 
         with override_settings(REST_FRAMEWORK=_oauth_throttle_config("1/min")):
             first_response = self.client.post(
@@ -582,7 +702,9 @@ class TestGoogleOAuthViews:
         settings.DEBUG = True
         settings.FRONTEND_URL = "http://localhost:3000"
 
-        response = self.client.get(reverse("google-callback"), {"error": "access_denied"})
+        response = self.client.get(
+            reverse("google-callback"), {"error": "access_denied"}
+        )
 
         assert response.status_code == 302
         assert response.url == "http://localhost:3000/auth/error?reason=access_denied"

@@ -18,7 +18,9 @@ class DocumentVerificationResult:
 class DocumentVerificationAdapter:
     """Optional ODCR/OCR preflight adapter for verification documents."""
 
-    UNAVAILABLE_SUMMARY = "Automated document verification is unavailable; queued for manual review."
+    UNAVAILABLE_SUMMARY = (
+        "Automated document verification is unavailable; queued for manual review."
+    )
 
     def verify(self, *, document_id: str, file_url: str) -> DocumentVerificationResult:
         enabled = bool(getattr(settings, "ODCR_ENABLED", False))
@@ -26,7 +28,9 @@ class DocumentVerificationAdapter:
         api_key = getattr(settings, "ODCR_API_KEY", "")
 
         if not enabled or not api_url or not api_key:
-            return DocumentVerificationResult(status="unavailable", summary=self.UNAVAILABLE_SUMMARY)
+            return DocumentVerificationResult(
+                status="unavailable", summary=self.UNAVAILABLE_SUMMARY
+            )
 
         try:
             import requests
@@ -41,8 +45,13 @@ class DocumentVerificationAdapter:
             response.raise_for_status()
             payload = response.json()
         except Exception:
-            logger.exception("Document verification preflight failed.", extra={"document_id": document_id})
-            return DocumentVerificationResult(status="unavailable", summary=self.UNAVAILABLE_SUMMARY)
+            logger.exception(
+                "Document verification preflight failed.",
+                extra={"document_id": document_id},
+            )
+            return DocumentVerificationResult(
+                status="unavailable", summary=self.UNAVAILABLE_SUMMARY
+            )
 
         status = str(payload.get("status") or "needs_manual_review")
         score = self._normalize_score(payload.get("score"))

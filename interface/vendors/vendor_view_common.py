@@ -1,69 +1,111 @@
 import logging
 import uuid
-import httpx
 from pathlib import Path
-from rest_framework.views import APIView
-from rest_framework.response import Response
-from rest_framework import status
-from rest_framework.exceptions import ValidationError as DRFValidationError
-from rest_framework.permissions import AllowAny, IsAuthenticated
+
+import httpx
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Max, Prefetch
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_exempt
-from interface.common.permissions import IsVendor, IsAdmin
-from interface.common.api_responses import api_error, api_success
-from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
+from rest_framework import status
+from rest_framework.exceptions import ValidationError as DRFValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
+from rest_framework.permissions import AllowAny, IsAuthenticated
+from rest_framework.response import Response
+from rest_framework.views import APIView
 
-from .serializers import (
-    VendorProfileSerializer,
-    PortfolioImageSerializer,
-    ServicePackageSerializer,
-    InquirySerializer,
-    SubmitForReviewSerializer,
-    ReorderImagesSerializer,
-    VerificationDocumentUploadSerializer,
-    VendorPublicProfileSerializer,
-)
-from .models import PortfolioImage as PortfolioImageModel
-from .models import VerificationDocument
-from .models import VendorProfile as VendorProfileModel
-from .models import ServicePackage as ServicePackageModel
-from .throttles import PublicVendorInquiryThrottle
-from .services import get_command_handlers, get_query_handlers
 from application.vendors.inquiries.commands import SendInquiryCommand
-from application.vendors.packages.commands import CreateServicePackageCommand, UpdateServicePackageCommand, DeactivateServicePackageCommand, ActivateServicePackageCommand
-from application.vendors.portfolio.commands import AddPortfolioImageCommand, DeletePortfolioImageCommand, ReorderPortfolioImagesCommand
-from application.vendors.profile.commands import CreateVendorProfileCommand, UpdateVendorProfileCommand, SubmitVendorForReviewCommand
-from application.vendors.shared.commands import AuthenticatedActor, ResourceVersion
-from application.vendors.inquiries.queries import ListInquiriesQuery
-from application.vendors.packages.queries import ListServicePackagesQuery
-from application.vendors.portfolio.queries import ListPortfolioImagesQuery
-from application.vendors.profile.queries import GetVendorOnboardingStateQuery, GetVendorQuery
 from application.vendors.inquiries.dtos import InquiryDTO
+from application.vendors.inquiries.queries import ListInquiriesQuery
+from application.vendors.packages.commands import (
+    ActivateServicePackageCommand,
+    CreateServicePackageCommand,
+    DeactivateServicePackageCommand,
+    UpdateServicePackageCommand,
+)
 from application.vendors.packages.dtos import ServicePackageDTO
+from application.vendors.packages.queries import ListServicePackagesQuery
+from application.vendors.portfolio.commands import (
+    AddPortfolioImageCommand,
+    DeletePortfolioImageCommand,
+    ReorderPortfolioImagesCommand,
+)
 from application.vendors.portfolio.dtos import PortfolioImageDTO
+from application.vendors.portfolio.queries import ListPortfolioImagesQuery
+from application.vendors.profile.commands import (
+    CreateVendorProfileCommand,
+    SubmitVendorForReviewCommand,
+    UpdateVendorProfileCommand,
+)
 from application.vendors.profile.dtos import VendorProfileDTO
-from domain.vendors.profile.entity import VendorProfile, profile_completion_errors_for
+from application.vendors.profile.queries import (
+    GetVendorOnboardingStateQuery,
+    GetVendorQuery,
+)
+from application.vendors.shared.commands import (
+    AuthenticatedActor,
+    ResourceVersion,
+)
 from domain.vendors.packages.rules import PackageValidationError
-from domain.vendors.shared.aggregate import ConcurrentVendorUpdate, VendorDomainError
+from domain.vendors.profile.entity import VendorProfile, profile_completion_errors_for
+from domain.vendors.shared.aggregate import (
+    ConcurrentVendorUpdate,
+    VendorDomainError,
+)
 from domain.vendors.shared.pagination import PageRequest
 from infrastructure.adapters.cloudinary_adapter import CloudinaryAdapter
-from .api_contracts import map_vendor_exception, resolve_expected_version, response_with_version, vendor_error_response
+from interface.common.api_responses import api_error, api_success
+from interface.common.permissions import IsAdmin, IsVendor
 
+from .api_contracts import (
+    map_vendor_exception,
+    resolve_expected_version,
+    response_with_version,
+    vendor_error_response,
+)
+from .models import (
+    PortfolioImage as PortfolioImageModel,
+)
+from .models import (
+    ServicePackage as ServicePackageModel,
+)
+from .models import (
+    VendorProfile as VendorProfileModel,
+)
+from .models import (
+    VerificationDocument,
+)
+from .serializers import (
+    InquirySerializer,
+    PortfolioImageSerializer,
+    ReorderImagesSerializer,
+    ServicePackageSerializer,
+    SubmitForReviewSerializer,
+    VendorProfileSerializer,
+    VendorPublicProfileSerializer,
+    VerificationDocumentUploadSerializer,
+)
+from .services import get_command_handlers, get_query_handlers
+from .throttles import PublicVendorInquiryThrottle
 
 VENDOR_PROFILE_INCOMPLETE_CODE = "vendor_profile_incomplete"
-VENDOR_PROFILE_INCOMPLETE_DETAIL = "Vendor profile setup is required before accessing this resource."
+VENDOR_PROFILE_INCOMPLETE_DETAIL = (
+    "Vendor profile setup is required before accessing this resource."
+)
 VENDOR_SUSPENDED_CODE = "vendor_suspended"
 VENDOR_SUSPENDED_DETAIL = "Your vendor account is suspended. Please contact support."
 ALLOWED_PORTFOLIO_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 ALLOWED_PORTFOLIO_VIDEO_TYPES = {"video/mp4", "video/webm", "video/quicktime"}
-ALLOWED_PORTFOLIO_MEDIA_TYPES = ALLOWED_PORTFOLIO_IMAGE_TYPES | ALLOWED_PORTFOLIO_VIDEO_TYPES
+ALLOWED_PORTFOLIO_MEDIA_TYPES = (
+    ALLOWED_PORTFOLIO_IMAGE_TYPES | ALLOWED_PORTFOLIO_VIDEO_TYPES
+)
 ALLOWED_VENDOR_BRANDING_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 VIDEO_PORTFOLIO_MAX_UPLOAD_SIZE = 10 * 1024 * 1024
 PDF_MIME_TYPE = "application/pdf"
-DOCUMENT_RECEIVED_MESSAGE = "Document received. Verification will continue automatically."
+DOCUMENT_RECEIVED_MESSAGE = (
+    "Document received. Verification will continue automatically."
+)
 logger = logging.getLogger(__name__)
 PORTFOLIO_MEDIA_INVALID_CODE = "portfolio_media_invalid"
 PORTFOLIO_MEDIA_INVALID_MESSAGE = "Upload a valid portfolio image or highlight video."
@@ -72,7 +114,10 @@ VENDOR_COVER_IMAGE_INVALID_CODE = "vendor_cover_image_invalid"
 VENDOR_PROFILE_MEDIA_UPLOAD_FAILED_CODE = "vendor_profile_media_upload_failed"
 VENDOR_PACKAGE_INTEGRITY_CODE = "vendor_package_integrity_error"
 VENDOR_PACKAGE_PAGINATION_CODE = "vendor_package_pagination_invalid"
-CREATE_VENDOR_PROFILE_ACTION = {"method": "POST", "path": "/api/django/vendors/profile/"}
+CREATE_VENDOR_PROFILE_ACTION = {
+    "method": "POST",
+    "path": "/api/django/vendors/profile/",
+}
 
 
 def _actor(request) -> AuthenticatedActor:
@@ -107,7 +152,9 @@ def _profile_completion_errors(profile: object | None) -> dict[str, list[str]]:
         return {}
     if hasattr(profile, "get_profile_completion_errors"):
         return profile.get_profile_completion_errors()
-    return profile_completion_errors_for(profile, VendorProfile.required_profile_fields())
+    return profile_completion_errors_for(
+        profile, VendorProfile.required_profile_fields()
+    )
 
 
 def _vendor_onboarding_state(profile: object | None) -> dict:
@@ -169,13 +216,17 @@ def _vendor_onboarding_state(profile: object | None) -> dict:
         "must_complete_profile": True,
         "can_submit_for_review": is_complete,
         "marketplace_visible": False,
-        "action": dict(CREATE_VENDOR_PROFILE_ACTION) if is_draft and not is_complete else None,
+        "action": dict(CREATE_VENDOR_PROFILE_ACTION)
+        if is_draft and not is_complete
+        else None,
     }
 
 
 def _get_vendor_onboarding_state(request) -> dict:
     try:
-        return get_query_handlers().get_vendor_onboarding_state(GetVendorOnboardingStateQuery(actor=_actor(request)))
+        return get_query_handlers().get_vendor_onboarding_state(
+            GetVendorOnboardingStateQuery(actor=_actor(request))
+        )
     except VendorDomainError:
         profile = VendorProfileModel.objects.filter(user_id=request.user.id).first()
         if profile is None:
@@ -205,7 +256,9 @@ def _onboarding_message(profile: object | None, onboarding: dict) -> str:
 
 def _get_public_marketplace_stats(vendor_id) -> dict:
     settings_module = getattr(settings, "SETTINGS_MODULE", "")
-    base_url = (getattr(settings, "FASTAPI_INTERNAL_URL", None) or "").strip().rstrip("/")
+    base_url = (
+        (getattr(settings, "FASTAPI_INTERNAL_URL", None) or "").strip().rstrip("/")
+    )
     if not base_url or settings_module.endswith(".test"):
         return {"average_rating": 0, "total_reviews": 0}
     try:
@@ -217,7 +270,10 @@ def _get_public_marketplace_stats(vendor_id) -> dict:
             "total_reviews": payload.get("total_reviews", 0),
         }
     except (httpx.HTTPError, ValueError, TypeError):
-        logger.warning("Public marketplace rating summary unavailable.", extra={"vendor_id": str(vendor_id)})
+        logger.warning(
+            "Public marketplace rating summary unavailable.",
+            extra={"vendor_id": str(vendor_id)},
+        )
         return {"average_rating": 0, "total_reviews": 0}
 
 
@@ -241,7 +297,9 @@ def _vendor_profile_incomplete_response(
 
 
 def _vendor_suspended_response() -> Response:
-    onboarding = _vendor_onboarding_state(type("SuspendedProfile", (), {"status": VendorProfileModel.Status.SUSPENDED})())
+    onboarding = _vendor_onboarding_state(
+        type("SuspendedProfile", (), {"status": VendorProfileModel.Status.SUSPENDED})()
+    )
     return Response(
         {
             "code": VENDOR_SUSPENDED_CODE,
@@ -259,7 +317,9 @@ def _get_current_vendor_profile(request, *, require_workspace: bool = False):
     try:
         profile = query_handlers.get_vendor_by_user(request.user.id)
     except VendorDomainError:
-        model_profile = VendorProfileModel.objects.filter(user_id=request.user.id).first()
+        model_profile = VendorProfileModel.objects.filter(
+            user_id=request.user.id
+        ).first()
         if model_profile is None:
             raise
         profile = _profile_dto_from_model(model_profile)
@@ -280,7 +340,11 @@ def _get_current_vendor_profile(request, *, require_workspace: bool = False):
     if require_workspace:
         if profile.status == VendorProfileModel.Status.SUSPENDED:
             return None, _vendor_suspended_response()
-        if profile.status in {VendorProfileModel.Status.DRAFT, VendorProfileModel.Status.REJECTED} or completion_errors:
+        if (
+            profile.status
+            in {VendorProfileModel.Status.DRAFT, VendorProfileModel.Status.REJECTED}
+            or completion_errors
+        ):
             return None, _vendor_profile_incomplete_response(profile, completion_errors)
     return profile, None
 
@@ -312,10 +376,11 @@ def _serialize_profile(dto: VendorProfileDTO, *, message: str | None = None) -> 
     return payload
 
 
-def _validation_error_response(errors, *, profile: VendorProfileDTO | None = None) -> Response:
+def _validation_error_response(
+    errors, *, profile: VendorProfileDTO | None = None
+) -> Response:
     field_errors = {
-        key: [str(message) for message in value]
-        for key, value in dict(errors).items()
+        key: [str(message) for message in value] for key, value in dict(errors).items()
     }
     onboarding = _vendor_onboarding_state(profile)
     return Response(
@@ -330,7 +395,9 @@ def _validation_error_response(errors, *, profile: VendorProfileDTO | None = Non
     )
 
 
-def _stable_package_integrity_response(exc: Exception, *, status_code=status.HTTP_409_CONFLICT) -> Response:
+def _stable_package_integrity_response(
+    exc: Exception, *, status_code=status.HTTP_409_CONFLICT
+) -> Response:
     field_errors = getattr(exc, "field_errors", {}) or {}
     code = getattr(exc, "code", VENDOR_PACKAGE_INTEGRITY_CODE)
     return Response(
@@ -401,24 +468,33 @@ def _page_request_from_query(request) -> tuple[PageRequest | None, Response | No
                 "code": VENDOR_PACKAGE_PAGINATION_CODE,
                 "message": "Package pagination parameters are invalid.",
                 "detail": "Use integer limit 1-100 and offset 0-10000.",
-                "field_errors": {"pagination": ["Use integer limit 1-100 and offset 0-10000."]},
+                "field_errors": {
+                    "pagination": ["Use integer limit 1-100 and offset 0-10000."]
+                },
             },
             status=status.HTTP_400_BAD_REQUEST,
         )
 
 
 def _has_submitted_verification_document(vendor_id) -> bool:
-    return VerificationDocument.objects.filter(vendor_id=vendor_id).exclude(
-        upload_status=VerificationDocument.UploadStatus.FAILED,
-    ).exclude(
-        verification_status__in=[
-            VerificationDocument.VerificationStatus.FAILED,
-            VerificationDocument.VerificationStatus.REJECTED,
-        ],
-    ).exists()
+    return (
+        VerificationDocument.objects.filter(vendor_id=vendor_id)
+        .exclude(
+            upload_status=VerificationDocument.UploadStatus.FAILED,
+        )
+        .exclude(
+            verification_status__in=[
+                VerificationDocument.VerificationStatus.FAILED,
+                VerificationDocument.VerificationStatus.REJECTED,
+            ],
+        )
+        .exists()
+    )
 
 
-def _portfolio_media_error(message: str, *, status_code=status.HTTP_400_BAD_REQUEST) -> Response:
+def _portfolio_media_error(
+    message: str, *, status_code=status.HTTP_400_BAD_REQUEST
+) -> Response:
     return Response(
         {
             "code": PORTFOLIO_MEDIA_INVALID_CODE,
@@ -429,7 +505,9 @@ def _portfolio_media_error(message: str, *, status_code=status.HTTP_400_BAD_REQU
     )
 
 
-def _log_portfolio_validation_failure(request, profile, uploaded_media, message: str) -> None:
+def _log_portfolio_validation_failure(
+    request, profile, uploaded_media, message: str
+) -> None:
     filename = getattr(uploaded_media, "name", "") or ""
     logger.warning(
         "Portfolio media upload rejected.",
@@ -437,7 +515,11 @@ def _log_portfolio_validation_failure(request, profile, uploaded_media, message:
             "user_id": str(getattr(request.user, "id", "")),
             "vendor_id": str(getattr(profile, "id", "")) if profile else None,
             "upload_filename": filename,
-            "upload_content_type": (getattr(uploaded_media, "content_type", "") or "").lower() if uploaded_media else None,
+            "upload_content_type": (
+                getattr(uploaded_media, "content_type", "") or ""
+            ).lower()
+            if uploaded_media
+            else None,
             "upload_file_size": getattr(uploaded_media, "size", None),
             "upload_extension": Path(filename).suffix.lower(),
             "validation_code": PORTFOLIO_MEDIA_INVALID_CODE,
@@ -481,12 +563,18 @@ def _infer_image_content_type(extension: str, header: bytes) -> str | None:
     return None
 
 
-def _branding_media_error(kind: str, message: str, *, status_code=status.HTTP_400_BAD_REQUEST) -> Response:
+def _branding_media_error(
+    kind: str, message: str, *, status_code=status.HTTP_400_BAD_REQUEST
+) -> Response:
     is_cover = kind == "cover"
     return Response(
         {
-            "code": VENDOR_COVER_IMAGE_INVALID_CODE if is_cover else VENDOR_PROFILE_IMAGE_INVALID_CODE,
-            "message": "Upload a valid vendor cover image." if is_cover else "Upload a valid vendor profile image.",
+            "code": VENDOR_COVER_IMAGE_INVALID_CODE
+            if is_cover
+            else VENDOR_PROFILE_IMAGE_INVALID_CODE,
+            "message": "Upload a valid vendor cover image."
+            if is_cover
+            else "Upload a valid vendor profile image.",
             "detail": message,
             "field_errors": {"image": [message]},
         },
@@ -494,4 +582,130 @@ def _branding_media_error(kind: str, message: str, *, status_code=status.HTTP_40
     )
 
 
-__all__ = [name for name in globals() if not name.startswith("__")]
+# Static re-export list. This module is a shared facade for the vendor
+# views that `from ..vendor_view_common import *`; the list mirrors the
+# previous dynamic `globals()` comprehension (including the underscore-
+# prefixed helpers the views import by name) so star-import behavior is
+# unchanged while ruff can see the re-exports and won't prune the imports
+# as unused. New public names (imports or helpers) used by the views via
+# the star import MUST be added to this list too.
+__all__ = [
+    "ALLOWED_PORTFOLIO_IMAGE_TYPES",
+    "ALLOWED_PORTFOLIO_MEDIA_TYPES",
+    "ALLOWED_PORTFOLIO_VIDEO_TYPES",
+    "ALLOWED_VENDOR_BRANDING_IMAGE_TYPES",
+    "CREATE_VENDOR_PROFILE_ACTION",
+    "DOCUMENT_RECEIVED_MESSAGE",
+    "PDF_MIME_TYPE",
+    "PORTFOLIO_MEDIA_INVALID_CODE",
+    "PORTFOLIO_MEDIA_INVALID_MESSAGE",
+    "VENDOR_COVER_IMAGE_INVALID_CODE",
+    "VENDOR_PACKAGE_INTEGRITY_CODE",
+    "VENDOR_PACKAGE_PAGINATION_CODE",
+    "VENDOR_PROFILE_IMAGE_INVALID_CODE",
+    "VENDOR_PROFILE_INCOMPLETE_CODE",
+    "VENDOR_PROFILE_INCOMPLETE_DETAIL",
+    "VENDOR_PROFILE_MEDIA_UPLOAD_FAILED_CODE",
+    "VENDOR_SUSPENDED_CODE",
+    "VENDOR_SUSPENDED_DETAIL",
+    "VIDEO_PORTFOLIO_MAX_UPLOAD_SIZE",
+    "APIView",
+    "ActivateServicePackageCommand",
+    "AddPortfolioImageCommand",
+    "AllowAny",
+    "AuthenticatedActor",
+    "CloudinaryAdapter",
+    "ConcurrentVendorUpdate",
+    "CreateServicePackageCommand",
+    "CreateVendorProfileCommand",
+    "DRFValidationError",
+    "DeactivateServicePackageCommand",
+    "DeletePortfolioImageCommand",
+    "FormParser",
+    "GetVendorOnboardingStateQuery",
+    "GetVendorQuery",
+    "InquiryDTO",
+    "InquirySerializer",
+    "IntegrityError",
+    "IsAdmin",
+    "IsAuthenticated",
+    "IsVendor",
+    "JSONParser",
+    "ListInquiriesQuery",
+    "ListPortfolioImagesQuery",
+    "ListServicePackagesQuery",
+    "Max",
+    "MultiPartParser",
+    "PackageValidationError",
+    "PageRequest",
+    "Path",
+    "PortfolioImageDTO",
+    "PortfolioImageModel",
+    "PortfolioImageSerializer",
+    "Prefetch",
+    "PublicVendorInquiryThrottle",
+    "ReorderImagesSerializer",
+    "ReorderPortfolioImagesCommand",
+    "ResourceVersion",
+    "Response",
+    "SendInquiryCommand",
+    "ServicePackageDTO",
+    "ServicePackageModel",
+    "ServicePackageSerializer",
+    "SubmitForReviewSerializer",
+    "SubmitVendorForReviewCommand",
+    "UpdateServicePackageCommand",
+    "UpdateVendorProfileCommand",
+    "VendorDomainError",
+    "VendorProfile",
+    "VendorProfileDTO",
+    "VendorProfileModel",
+    "VendorProfileSerializer",
+    "VendorPublicProfileSerializer",
+    "VerificationDocument",
+    "VerificationDocumentUploadSerializer",
+    "_actor",
+    "_add_error_contract",
+    "_add_success_contract",
+    "_branding_media_error",
+    "_get_current_vendor_profile",
+    "_get_public_marketplace_stats",
+    "_get_vendor_onboarding_state",
+    "_has_submitted_verification_document",
+    "_infer_image_content_type",
+    "_is_private_portfolio_upload_url",
+    "_log_portfolio_validation_failure",
+    "_message_from_response",
+    "_normalize_response_contract",
+    "_onboarding_message",
+    "_page_request_from_query",
+    "_portfolio_media_error",
+    "_profile_completion_errors",
+    "_profile_dto_from_model",
+    "_safe_portfolio_display_url",
+    "_safe_public_branding_url",
+    "_serialize_profile",
+    "_stable_package_integrity_response",
+    "_validation_error_response",
+    "_vendor_onboarding_state",
+    "_vendor_profile_incomplete_response",
+    "_vendor_suspended_response",
+    "api_error",
+    "api_success",
+    "csrf_exempt",
+    "get_command_handlers",
+    "get_query_handlers",
+    "httpx",
+    "logger",
+    "logging",
+    "map_vendor_exception",
+    "method_decorator",
+    "profile_completion_errors_for",
+    "resolve_expected_version",
+    "response_with_version",
+    "settings",
+    "status",
+    "transaction",
+    "uuid",
+    "vendor_error_response",
+]

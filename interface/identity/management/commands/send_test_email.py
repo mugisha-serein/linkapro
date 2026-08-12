@@ -23,9 +23,15 @@ class Command(BaseCommand):
                 fail_silently=False,
             )
         except Exception as exc:
-            raise CommandError(f"Test email failed: {exc.__class__.__name__}: {exc}") from exc
+            raise CommandError(
+                f"Test email failed: {exc.__class__.__name__}: {exc}"
+            ) from exc
 
         if sent_count != 1:
             raise CommandError("Test email was not sent.")
 
-        self.stdout.write(self.style.SUCCESS(f"Test email sent to {recipient} using {settings.EMAIL_BACKEND}"))
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"Test email sent to {recipient} using {settings.EMAIL_BACKEND}"
+            )
+        )

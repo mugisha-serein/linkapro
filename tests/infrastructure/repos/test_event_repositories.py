@@ -1,27 +1,47 @@
 import uuid
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
+
 import pytest
 
 from domain.events.entities import (
-    Event, Checklist, ChecklistItem, BudgetLine, GuestEntry, TimelineBlock,
-    EventType, ChecklistItemStatus, BudgetCategory, RSVPStatus, DietaryRestriction
+    BudgetCategory,
+    BudgetLine,
+    Checklist,
+    ChecklistItem,
+    ChecklistItemStatus,
+    DietaryRestriction,
+    Event,
+    EventType,
+    GuestEntry,
+    RSVPStatus,
+    TimelineBlock,
 )
-from infrastructure.repos.django_event_repository import DjangoEventRepository
-from infrastructure.repos.django_checklist_repository import DjangoChecklistRepository
-from infrastructure.repos.django_checklist_item_repository import DjangoChecklistItemRepository
-from infrastructure.repos.django_budget_line_repository import DjangoBudgetLineRepository
-from infrastructure.repos.django_guest_entry_repository import DjangoGuestEntryRepository
-from infrastructure.repos.django_timeline_block_repository import DjangoTimelineBlockRepository
-from interface.identity.models import User
-from interface.events.models import Event as DjangoEvent
 from domain.events.shared.money import Money
+from infrastructure.repos.django_budget_line_repository import (
+    DjangoBudgetLineRepository,
+)
+from infrastructure.repos.django_checklist_item_repository import (
+    DjangoChecklistItemRepository,
+)
+from infrastructure.repos.django_checklist_repository import DjangoChecklistRepository
+from infrastructure.repos.django_event_repository import DjangoEventRepository
+from infrastructure.repos.django_guest_entry_repository import (
+    DjangoGuestEntryRepository,
+)
+from infrastructure.repos.django_timeline_block_repository import (
+    DjangoTimelineBlockRepository,
+)
+from interface.events.models import Event as DjangoEvent
+from interface.identity.models import User
 
 pytestmark = pytest.mark.django_db
 
 
 class TestDjangoEventRepository:
     def test_save_and_retrieve(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         repo = DjangoEventRepository()
         event = Event(
             id=uuid.uuid4(),
@@ -43,32 +63,56 @@ class TestDjangoEventRepository:
         assert retrieved.venue == "Beach Resort"
 
     def test_list_by_planner(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
-        other_user = User.objects.create_user(email="other@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
+        other_user = User.objects.create_user(
+            email="other@test.com", password="p", role="planner"
+        )
         repo = DjangoEventRepository()
-        repo.save(Event(
-            id=uuid.uuid4(), planner_id=user.id, name="Event1",
-            event_type=EventType.CORPORATE, event_date=date(2025, 1, 1)
-        ))
-        repo.save(Event(
-            id=uuid.uuid4(), planner_id=user.id, name="Event2",
-            event_type=EventType.TRAVEL, event_date=date(2025, 2, 1)
-        ))
-        repo.save(Event(
-            id=uuid.uuid4(), planner_id=other_user.id, name="OtherEvent",
-            event_type=EventType.WEDDING, event_date=date(2025, 3, 1)
-        ))
+        repo.save(
+            Event(
+                id=uuid.uuid4(),
+                planner_id=user.id,
+                name="Event1",
+                event_type=EventType.CORPORATE,
+                event_date=date(2025, 1, 1),
+            )
+        )
+        repo.save(
+            Event(
+                id=uuid.uuid4(),
+                planner_id=user.id,
+                name="Event2",
+                event_type=EventType.TRAVEL,
+                event_date=date(2025, 2, 1),
+            )
+        )
+        repo.save(
+            Event(
+                id=uuid.uuid4(),
+                planner_id=other_user.id,
+                name="OtherEvent",
+                event_type=EventType.WEDDING,
+                event_date=date(2025, 3, 1),
+            )
+        )
         events = repo.list_by_planner(user.id)
         assert len(events) == 2
         names = {e.name for e in events}
         assert names == {"Event1", "Event2"}
 
     def test_update_existing(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         repo = DjangoEventRepository()
         event = Event(
-            id=uuid.uuid4(), planner_id=user.id, name="Old Name",
-            event_type=EventType.CORPORATE, event_date=date(2025, 1, 1)
+            id=uuid.uuid4(),
+            planner_id=user.id,
+            name="Old Name",
+            event_type=EventType.CORPORATE,
+            event_date=date(2025, 1, 1),
         )
         repo.save(event)
         event.name = "New Name"
@@ -79,11 +123,16 @@ class TestDjangoEventRepository:
         assert updated.expected_guests == 150
 
     def test_delete(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         repo = DjangoEventRepository()
         event = Event(
-            id=uuid.uuid4(), planner_id=user.id, name="Delete Me",
-            event_type=EventType.OTHER, event_date=date(2025, 1, 1)
+            id=uuid.uuid4(),
+            planner_id=user.id,
+            name="Delete Me",
+            event_type=EventType.OTHER,
+            event_date=date(2025, 1, 1),
         )
         repo.save(event)
         assert repo.get_by_id(event.id) is not None
@@ -93,7 +142,9 @@ class TestDjangoEventRepository:
 
 class TestDjangoChecklistRepository:
     def test_save_and_list_by_event(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
@@ -110,7 +161,9 @@ class TestDjangoChecklistRepository:
         assert checklists[0].name == "To Do"
 
     def test_delete(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
@@ -123,11 +176,14 @@ class TestDjangoChecklistRepository:
 
 class TestDjangoChecklistItemRepository:
     def test_save_and_list_by_checklist(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
         from interface.events.models import Checklist as DjangoChecklist
+
         checklist = DjangoChecklist.objects.create(event=event, name="Checklist")
         repo = DjangoChecklistItemRepository()
         item = ChecklistItem(
@@ -146,15 +202,29 @@ class TestDjangoChecklistItemRepository:
         assert items[0].assigned_to == "Planner"
 
     def test_order_preserved(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
         from interface.events.models import Checklist as DjangoChecklist
+
         checklist = DjangoChecklist.objects.create(event=event, name="Checklist")
         repo = DjangoChecklistItemRepository()
-        repo.save(ChecklistItem(id=uuid.uuid4(), checklist_id=checklist.id, description="First", order=0))
-        repo.save(ChecklistItem(id=uuid.uuid4(), checklist_id=checklist.id, description="Second", order=1))
+        repo.save(
+            ChecklistItem(
+                id=uuid.uuid4(), checklist_id=checklist.id, description="First", order=0
+            )
+        )
+        repo.save(
+            ChecklistItem(
+                id=uuid.uuid4(),
+                checklist_id=checklist.id,
+                description="Second",
+                order=1,
+            )
+        )
         items = repo.list_by_checklist(checklist.id)
         assert items[0].description == "First"
         assert items[1].description == "Second"
@@ -162,7 +232,9 @@ class TestDjangoChecklistItemRepository:
 
 class TestDjangoBudgetLineRepository:
     def test_crud(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
@@ -187,7 +259,9 @@ class TestDjangoBudgetLineRepository:
 
 class TestDjangoGuestEntryRepository:
     def test_save_and_list(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
@@ -204,7 +278,7 @@ class TestDjangoGuestEntryRepository:
             table_assignment="Table 5",
             notes="Allergic to nuts",
         )
-        saved = repo.save(guest)
+        repo.save(guest)
         guests = repo.list_by_event(event.id)
         assert len(guests) == 1
         assert guests[0].full_name == "John Doe"
@@ -213,13 +287,15 @@ class TestDjangoGuestEntryRepository:
 
 class TestDjangoTimelineBlockRepository:
     def test_save_and_list_by_event(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
         repo = DjangoTimelineBlockRepository()
-        start = datetime(2025, 6, 15, 14, 0, tzinfo=timezone.utc)
-        end = datetime(2025, 6, 15, 15, 0, tzinfo=timezone.utc)
+        start = datetime(2025, 6, 15, 14, 0, tzinfo=UTC)
+        end = datetime(2025, 6, 15, 15, 0, tzinfo=UTC)
         block = TimelineBlock(
             id=uuid.uuid4(),
             event_id=event.id,
@@ -230,29 +306,43 @@ class TestDjangoTimelineBlockRepository:
             location="Chapel",
             order=0,
         )
-        saved = repo.save(block)
+        repo.save(block)
         blocks = repo.list_by_event(event.id)
         assert len(blocks) == 1
         assert blocks[0].title == "Ceremony"
 
     def test_order_preserved(self):
-        user = User.objects.create_user(email="planner@test.com", password="p", role="planner")
+        user = User.objects.create_user(
+            email="planner@test.com", password="p", role="planner"
+        )
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
         repo = DjangoTimelineBlockRepository()
-        start1 = datetime(2025, 1, 1, 10, 0, tzinfo=timezone.utc)
-        end1 = datetime(2025, 1, 1, 11, 0, tzinfo=timezone.utc)
-        start2 = datetime(2025, 1, 1, 11, 0, tzinfo=timezone.utc)
-        end2 = datetime(2025, 1, 1, 12, 0, tzinfo=timezone.utc)
-        repo.save(TimelineBlock(
-            id=uuid.uuid4(), event_id=event.id, title="First",
-            start_time=start1, end_time=end1, order=0
-        ))
-        repo.save(TimelineBlock(
-            id=uuid.uuid4(), event_id=event.id, title="Second",
-            start_time=start2, end_time=end2, order=1
-        ))
+        start1 = datetime(2025, 1, 1, 10, 0, tzinfo=UTC)
+        end1 = datetime(2025, 1, 1, 11, 0, tzinfo=UTC)
+        start2 = datetime(2025, 1, 1, 11, 0, tzinfo=UTC)
+        end2 = datetime(2025, 1, 1, 12, 0, tzinfo=UTC)
+        repo.save(
+            TimelineBlock(
+                id=uuid.uuid4(),
+                event_id=event.id,
+                title="First",
+                start_time=start1,
+                end_time=end1,
+                order=0,
+            )
+        )
+        repo.save(
+            TimelineBlock(
+                id=uuid.uuid4(),
+                event_id=event.id,
+                title="Second",
+                start_time=start2,
+                end_time=end2,
+                order=1,
+            )
+        )
         blocks = repo.list_by_event(event.id)
         assert blocks[0].title == "First"
         assert blocks[1].title == "Second"
