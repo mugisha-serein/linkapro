@@ -1,7 +1,14 @@
 """Unlock a locked identity account."""
 
-from application.identity.authorization.unlock_account_command import UnlockAccountCommand
-from application.identity.shared.ports import Clock, EventOutbox, AccountRepository, IdentityUnitOfWork
+from application.identity.authorization.unlock_account_command import (
+    UnlockAccountCommand,
+)
+from application.identity.shared.ports import (
+    AccountRepository,
+    Clock,
+    EventOutbox,
+    IdentityUnitOfWork,
+)
 from domain.identity.authorization import AccountAdministrationPolicy
 
 from ._account_administration import (

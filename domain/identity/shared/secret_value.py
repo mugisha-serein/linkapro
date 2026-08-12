@@ -1,4 +1,5 @@
 """Sensitive string value object helpers."""
+
 import hashlib
 from dataclasses import dataclass, field
 
@@ -21,6 +22,7 @@ class SecretValue:
     ``reveal_for_provider_sync``) so the reveal path is explicit and there is
     no generic alias that could be misused in logs or serialization.
     """
+
     value: str = field(repr=False)
 
     def __post_init__(self) -> None:

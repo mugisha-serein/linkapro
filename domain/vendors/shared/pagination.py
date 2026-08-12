@@ -5,6 +5,7 @@ from typing import Generic, TypeVar
 
 T = TypeVar("T")
 
+
 @dataclass(frozen=True)
 class PageRequest:
     limit: int = 50
@@ -13,9 +14,9 @@ class PageRequest:
 
     def __post_init__(self) -> None:
         if not isinstance(self.limit, int) or isinstance(self.limit, bool):
-            raise ValueError("Page limit must be an integer.")
+            raise ValueError("Page limit must be an integer.")  # noqa: TRY004 - ValueError is this module's validation contract
         if not isinstance(self.offset, int) or isinstance(self.offset, bool):
-            raise ValueError("Page offset must be an integer.")
+            raise ValueError("Page offset must be an integer.")  # noqa: TRY004 - ValueError is this module's validation contract
         if self.limit < 1 or self.limit > 100:
             raise ValueError("Page limit must be between 1 and 100.")
         if self.offset < 0 or self.offset > 10_000:
@@ -29,8 +30,11 @@ class PageRequest:
             if len(cursor) > 512:
                 raise ValueError("Page cursor must be 512 characters or fewer.")
             if self.offset != 0:
-                raise ValueError("Cursor pagination cannot be combined with a nonzero offset.")
+                raise ValueError(
+                    "Cursor pagination cannot be combined with a nonzero offset."
+                )
             object.__setattr__(self, "cursor", cursor)
+
 
 @dataclass(frozen=True)
 class Page(Generic[T]):
@@ -42,8 +46,12 @@ class Page(Generic[T]):
 
     def __post_init__(self) -> None:
         if not isinstance(self.items, list):
-            raise ValueError("Page items must be a list.")
-        if not isinstance(self.total, int) or isinstance(self.total, bool) or self.total < 0:
+            raise ValueError("Page items must be a list.")  # noqa: TRY004 - ValueError is this module's validation contract
+        if (
+            not isinstance(self.total, int)
+            or isinstance(self.total, bool)
+            or self.total < 0
+        ):
             raise ValueError("Page total must be a nonnegative integer.")
         PageRequest(limit=self.limit, offset=self.offset)
         if len(self.items) > self.limit:

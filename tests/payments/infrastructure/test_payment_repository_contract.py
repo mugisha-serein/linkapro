@@ -4,15 +4,18 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from domain.shared.utils import utc_now
 from interface.identity.models import User
-from interface.payments.models import ApiKey, Payment as DjangoPayment
+from interface.payments.models import ApiKey
+from interface.payments.models import Payment as DjangoPayment
 from payments.domain.entities import Payment as DomainPayment
 from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
 from payments.domain.value_objects import Currency, Money
 from payments.infrastructure.key_manager import create_api_key
-from payments.infrastructure.repositories import DjangoPaymentRepository, DjangoApiKeyRepository
-from domain.shared.utils import utc_now
-
+from payments.infrastructure.repositories import (
+    DjangoApiKeyRepository,
+    DjangoPaymentRepository,
+)
 
 pytestmark = pytest.mark.django_db(transaction=True)
 
@@ -92,15 +95,15 @@ def test_velocity_context_uses_valid_orm_aggregation(key_provider):
         role="planner",
     )
 
-    base_kwargs = dict(
-        user_id=user.id,
-        amount=Money(1000, Currency("RWF")),
-        method=PaymentMethod.CARD,
-        environment=PaymentEnv.TEST,
-        status=PaymentStatus.PENDING,
-        created_at=utc_now(),
-        expires_at=utc_now() + timedelta(days=1),
-    )
+    base_kwargs = {
+        "user_id": user.id,
+        "amount": Money(1000, Currency("RWF")),
+        "method": PaymentMethod.CARD,
+        "environment": PaymentEnv.TEST,
+        "status": PaymentStatus.PENDING,
+        "created_at": utc_now(),
+        "expires_at": utc_now() + timedelta(days=1),
+    }
 
     repo.save(
         DomainPayment(

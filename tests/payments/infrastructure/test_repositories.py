@@ -1,19 +1,20 @@
 import json
 import secrets
-from typing import Optional
-from django.core.exceptions import ObjectDoesNotExist
-from django.db import transaction
+
 import redis
 from django.conf import settings
 
-from payments.application.ports import IPaymentRepository, IKeyProvider
-from payments.domain.entities import Payment as DomainPayment, AuditEvent
-from payments.domain.value_objects import Money, Currency, EncryptedField
-from payments.domain.enums import PaymentStatus, PaymentMethod, PaymentEnv
-from interface.payments.models import Payment as DjangoPayment, WebhookEvent, AuditLog
 from interface.identity.models import User
-from payments.infrastructure.crypto import encrypt_field, decrypt_field
-from payments.helpers.encryption import encrypted_field_to_json, encrypted_field_from_json
+from interface.payments.models import Payment as DjangoPayment
+from payments.application.ports import IKeyProvider, IPaymentRepository
+from payments.domain.entities import Payment as DomainPayment
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.value_objects import Currency, EncryptedField, Money
+from payments.helpers.encryption import (
+    encrypted_field_from_json,
+    encrypted_field_to_json,
+)
+from payments.infrastructure.crypto import decrypt_field, encrypt_field
 
 
 class DjangoPaymentRepository(IPaymentRepository):
@@ -34,7 +35,7 @@ class DjangoPaymentRepository(IPaymentRepository):
 
         # Encrypt fields and replace in domain entity
         if payment.metadata:
-            plain_bytes = json.dumps(payment.metadata).encode('utf-8')
+            plain_bytes = json.dumps(payment.metadata).encode("utf-8")
             ef = encrypt_field(plain_bytes, dek)
             ef = EncryptedField(
                 ciphertext=ef.ciphertext,
@@ -45,7 +46,7 @@ class DjangoPaymentRepository(IPaymentRepository):
             payment.metadata = encrypted_field_to_json(ef)
 
         if payment.provider_reference:
-            plain_bytes = payment.provider_reference.encode('utf-8')
+            plain_bytes = payment.provider_reference.encode("utf-8")
             ef = encrypt_field(plain_bytes, dek)
             ef = EncryptedField(
                 ciphertext=ef.ciphertext,
@@ -56,7 +57,7 @@ class DjangoPaymentRepository(IPaymentRepository):
             payment.provider_reference = json.dumps(encrypted_field_to_json(ef))
 
         if payment.context_reference:
-            plain_bytes = payment.context_reference.encode('utf-8')
+            plain_bytes = payment.context_reference.encode("utf-8")
             ef = encrypt_field(plain_bytes, dek)
             ef = EncryptedField(
                 ciphertext=ef.ciphertext,
@@ -79,9 +80,13 @@ class DjangoPaymentRepository(IPaymentRepository):
         django_payment.status = payment.status.value
         django_payment.reference = payment.reference
         django_payment.idempotency_key = payment.idempotency_key
-        django_payment.provider_reference = payment.provider_reference  # now encrypted JSON string
-        django_payment.context_reference = payment.context_reference    # encrypted JSON string
-        django_payment.metadata = payment.metadata                      # encrypted JSON dict
+        django_payment.provider_reference = (
+            payment.provider_reference
+        )  # now encrypted JSON string
+        django_payment.context_reference = (
+            payment.context_reference
+        )  # encrypted JSON string
+        django_payment.metadata = payment.metadata  # encrypted JSON dict
         django_payment.environment = payment.environment.value
         django_payment.expires_at = payment.expires_at
         django_payment.dek_encrypted = wrapped_dek
@@ -103,19 +108,19 @@ class DjangoPaymentRepository(IPaymentRepository):
         if dek and metadata:
             ef = encrypted_field_from_json(metadata)
             plain_bytes = decrypt_field(ef, dek)
-            metadata = json.loads(plain_bytes.decode('utf-8'))
+            metadata = json.loads(plain_bytes.decode("utf-8"))
 
         provider_reference = model.provider_reference
         if dek and provider_reference:
             ef = encrypted_field_from_json(json.loads(provider_reference))
             plain_bytes = decrypt_field(ef, dek)
-            provider_reference = plain_bytes.decode('utf-8')
+            provider_reference = plain_bytes.decode("utf-8")
 
         context_reference = model.context_reference
         if dek and context_reference:
             ef = encrypted_field_from_json(json.loads(context_reference))
             plain_bytes = decrypt_field(ef, dek)
-            context_reference = plain_bytes.decode('utf-8')
+            context_reference = plain_bytes.decode("utf-8")
 
         currency = Currency(model.currency)
         money = Money(minor_units=model.amount_minor, currency=currency)

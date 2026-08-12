@@ -3,9 +3,11 @@ from unittest.mock import Mock
 
 import pytest
 
-from application.identity.credentials.change_password_command import ChangePasswordCommand
-from application.identity.credentials.setup_password_command import SetupPasswordCommand
 from application.identity.credentials import ChangePasswordUseCase, SetupPasswordUseCase
+from application.identity.credentials.change_password_command import (
+    ChangePasswordCommand,
+)
+from application.identity.credentials.setup_password_command import SetupPasswordCommand
 from application.identity.errors import InvalidCredentialsError
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import (
@@ -44,7 +46,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True
@@ -61,7 +62,11 @@ class FakeRevokeAllSessionsUseCase:
         self.calls.append({"user_id": user_id, "reason": reason})
 
 
-def _user(password_hash: PasswordHash | None = PasswordHash("hash:CurrentPass1!")) -> User:
+def _user(
+    password_hash: PasswordHash | None = PasswordHash(  # noqa: B008 - immutable value object
+        "hash:CurrentPass1!"
+    ),
+) -> User:
     return User(
         id=uuid.uuid4(),
         email=Email("user@example.com"),
@@ -77,7 +82,9 @@ def test_change_password_validates_history_and_dispatches_entity_event():
     user = _user()
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
-    account_repository.get_password_history.return_value = PasswordHistory([PasswordHash("hash:CurrentPass1!")])
+    account_repository.get_password_history.return_value = PasswordHistory(
+        [PasswordHash("hash:CurrentPass1!")]
+    )
     account_repository.save.side_effect = lambda saved_user: saved_user
     event_outbox = Mock()
     revoke_all_sessions_use_case = FakeRevokeAllSessionsUseCase()
@@ -202,7 +209,9 @@ def test_setup_password_rejects_recently_used_password():
     user = _user(password_hash=None)
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
-    account_repository.get_password_history.return_value = PasswordHistory([PasswordHash("hash:OldValidPass1!")])
+    account_repository.get_password_history.return_value = PasswordHistory(
+        [PasswordHash("hash:OldValidPass1!")]
+    )
     event_outbox = Mock()
 
     with pytest.raises(PasswordReuseNotAllowed):
@@ -351,7 +360,9 @@ def test_setup_password_commits_before_session_revocation_failure_propagates():
     account_repository.get_password_history.return_value = PasswordHistory()
     account_repository.save.side_effect = lambda saved_user: saved_user
     revoke_all_sessions_use_case = Mock()
-    revoke_all_sessions_use_case.execute.side_effect = RuntimeError("session revocation failed")
+    revoke_all_sessions_use_case.execute.side_effect = RuntimeError(
+        "session revocation failed"
+    )
     unit_of_work = RecordingUnitOfWork()
 
     with pytest.raises(RuntimeError, match="session revocation failed"):

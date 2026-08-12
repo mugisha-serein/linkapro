@@ -133,7 +133,9 @@ class ChangePasswordView(APIView):
                 request=request,
             )
         try:
-            get_change_password_use_case().execute(serializer.to_command(user_id=request.user.id))
+            get_change_password_use_case().execute(
+                serializer.to_command(user_id=request.user.id)
+            )
         except InvalidCredentialsError:
             return api_error(
                 code="invalid_credentials",
@@ -146,7 +148,9 @@ class ChangePasswordView(APIView):
             return api_error(
                 code="password_change_validation_failed",
                 message="Please fix the highlighted fields.",
-                field_errors={"new_password": ["Choose a password you have not used recently."]},
+                field_errors={
+                    "new_password": ["Choose a password you have not used recently."]
+                },
                 status=status.HTTP_400_BAD_REQUEST,
                 request=request,
             )

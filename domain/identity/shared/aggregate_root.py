@@ -1,4 +1,5 @@
 """Aggregate-root event collection helpers."""
+
 from dataclasses import dataclass, field
 
 

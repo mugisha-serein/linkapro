@@ -5,12 +5,11 @@ from __future__ import annotations
 from django.db import IntegrityError
 from django.utils import timezone
 
-from application.identity.shared.ports import SESSION_ID_CLAIM
 from application.identity.shared.mappers import session_bootstrap_payload_from_values
-from infrastructure.identity.django_models import identity_session_model, user_model
+from application.identity.shared.ports import SESSION_ID_CLAIM
 from domain.identity.sessions import IdentitySession as DomainIdentitySession
 from domain.identity.sessions import SessionId, SessionStatus, TokenFamily
-
+from infrastructure.identity.django_models import identity_session_model, user_model
 
 DEFAULT_DEVICE_LABEL = "Unknown device"
 
@@ -41,17 +40,23 @@ def create_identity_session(
     return str(identity_session.id)
 
 
-def touch_identity_session(session_id: str | None, token_family: str | None = None) -> None:
+def touch_identity_session(
+    session_id: str | None, token_family: str | None = None
+) -> None:
     if not session_id:
         return
 
     filters = {"id": session_id, "revoked_at__isnull": True}
     if token_family:
         filters["token_family"] = token_family
-    identity_session_model().objects.filter(**filters).update(last_seen_at=timezone.now())
+    identity_session_model().objects.filter(**filters).update(
+        last_seen_at=timezone.now()
+    )
 
 
-def identity_session_is_active(session_id: str | None, token_family: str | None = None) -> bool:
+def identity_session_is_active(
+    session_id: str | None, token_family: str | None = None
+) -> bool:
     if not session_id:
         return True
 
@@ -82,20 +87,28 @@ def revoke_identity_session(
 
 
 def revoke_all_identity_sessions(*, user_id, reason: str = "session_revoked") -> int:
-    return identity_session_model().objects.filter(
-        user_id=user_id,
-        revoked_at__isnull=True,
-    ).update(
-        revoked_at=timezone.now(),
-        revoked_reason=reason[:255],
+    return (
+        identity_session_model()
+        .objects.filter(
+            user_id=user_id,
+            revoked_at__isnull=True,
+        )
+        .update(
+            revoked_at=timezone.now(),
+            revoked_reason=reason[:255],
+        )
     )
 
 
 def list_active_identity_sessions(*, user_id) -> tuple[DomainIdentitySession, ...]:
-    sessions = identity_session_model().objects.filter(
-        user_id=user_id,
-        revoked_at__isnull=True,
-    ).order_by("-last_seen_at", "-created_at")
+    sessions = (
+        identity_session_model()
+        .objects.filter(
+            user_id=user_id,
+            revoked_at__isnull=True,
+        )
+        .order_by("-last_seen_at", "-created_at")
+    )
     return tuple(_to_domain_session(session) for session in sessions)
 
 
@@ -127,7 +140,9 @@ def _to_domain_session(session) -> DomainIdentitySession:
     return DomainIdentitySession(
         id=SessionId(str(session.id)),
         user_id=session.user_id,
-        token_family=TokenFamily(session.token_family, revoked=bool(session.revoked_at)),
+        token_family=TokenFamily(
+            session.token_family, revoked=bool(session.revoked_at)
+        ),
         status=status,
         revoked_at=session.revoked_at,
         revoked_reason=session.revoked_reason or None,

@@ -1,23 +1,26 @@
 import uuid
-from typing import Optional, List
+
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import Event as DomainEvent, EventType
+from domain.events.entities import Event as DomainEvent
+from domain.events.entities import EventType
 from domain.events.interfaces import IEventRepository
 from interface.events.models import Event as DjangoEvent
 from interface.identity.models import User as DjangoUser
 
 
 class DjangoEventRepository(IEventRepository):
-    def get_by_id(self, event_id: uuid.UUID) -> Optional[DomainEvent]:
+    def get_by_id(self, event_id: uuid.UUID) -> DomainEvent | None:
         try:
             event = DjangoEvent.objects.select_related("planner").get(id=event_id)
             return self._to_domain(event)
         except ObjectDoesNotExist:
             return None
 
-    def list_by_planner(self, planner_id: uuid.UUID) -> List[DomainEvent]:
-        events = DjangoEvent.objects.filter(planner_id=planner_id).select_related("planner")
+    def list_by_planner(self, planner_id: uuid.UUID) -> list[DomainEvent]:
+        events = DjangoEvent.objects.filter(planner_id=planner_id).select_related(
+            "planner"
+        )
         return [self._to_domain(e) for e in events]
 
     def save(self, domain_event: DomainEvent) -> DomainEvent:

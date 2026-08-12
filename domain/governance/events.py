@@ -1,5 +1,5 @@
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 from datetime import datetime
 
 from .entities import AdminActionType

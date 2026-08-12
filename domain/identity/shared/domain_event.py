@@ -1,4 +1,5 @@
 """Base identity domain event."""
+
 import uuid
 from dataclasses import dataclass, field
 from datetime import datetime

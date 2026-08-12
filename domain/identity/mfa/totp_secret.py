@@ -1,15 +1,20 @@
 """TOTP secret value object."""
+
 import base64
 import binascii
 import re
 from dataclasses import dataclass, field
 
-from domain.identity.shared.secret_value import _contains_control_character, _fingerprint_secret
+from domain.identity.shared.secret_value import (
+    _contains_control_character,
+    _fingerprint_secret,
+)
 
 
 @dataclass(frozen=True)
 class TOTPSecret:
     """Base32‑encoded TOTP secret."""
+
     value: str = field(repr=False)
 
     def __post_init__(self):
@@ -18,7 +23,7 @@ class TOTPSecret:
         normalized = self.value.strip().upper()
         object.__setattr__(self, "value", normalized)
         unpadded = normalized.rstrip("=")
-        if not re.match(r'^[A-Z2-7]+=*$', normalized):
+        if not re.match(r"^[A-Z2-7]+=*$", normalized):
             raise ValueError("Invalid TOTP secret format")
         try:
             base64.b32decode(normalized, casefold=False)

@@ -3,8 +3,8 @@ from domain.identity.sessions import (
     RefreshTokenReuseDetected,
     RefreshTokenSnapshot,
     RotatedTokenIds,
-    SessionRevoked,
     SessionPolicy,
+    SessionRevoked,
     TokenFamily,
 )
 

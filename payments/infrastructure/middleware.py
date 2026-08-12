@@ -1,15 +1,13 @@
 import hashlib
 import hmac
+import logging
 import secrets
 import time
-import json
-import logging
-from typing import Optional
-from django.http import HttpResponse, JsonResponse
+
 from django.core.cache import cache
+from django.http import HttpResponse, JsonResponse
 
 from interface.common.redis_config import get_redis_client
-from payments.application.ports import IApiKeyRepository
 from payments.infrastructure.repositories import DjangoApiKeyRepository
 
 logger = logging.getLogger(__name__)
@@ -21,7 +19,7 @@ class HmacRequestValidator:
         self._redis_client = None
         self.api_key_repo = DjangoApiKeyRepository()
         self.max_time_diff = 300  # 5 minutes
-        self.nonce_ttl = 900      # 15 minutes
+        self.nonce_ttl = 900  # 15 minutes
         self.max_failures = 10
         self.failure_window = 300  # 5 minutes
 
@@ -32,8 +30,10 @@ class HmacRequestValidator:
 
         # Skip if not a protected method (e.g., GET status may be public? We require auth for all)
         # Webhook endpoint uses different auth; skip HMAC for webhook
-        if request.path.endswith("/webhooks/flutterwave/") or \
-           "/.well-known/payment-public-key" in request.path:
+        if (
+            request.path.endswith("/webhooks/flutterwave/")
+            or "/.well-known/payment-public-key" in request.path
+        ):
             return self.get_response(request)
 
         # Dashboard/browser payment requests are protected by JWT auth in DRF.
@@ -60,7 +60,7 @@ class HmacRequestValidator:
     def redis_client(self, value):
         self._redis_client = value
 
-    def _validate_request(self, request) -> Optional[HttpResponse]:
+    def _validate_request(self, request) -> HttpResponse | None:
         # Extract headers
         timestamp_str = request.headers.get("X-Timestamp")
         nonce = request.headers.get("X-Nonce")
@@ -104,7 +104,10 @@ class HmacRequestValidator:
 
         # Check scopes based on endpoint
         required_scope = self._get_required_scope(request)
-        if required_scope not in key_data["scopes"] and "full_access" not in key_data["scopes"]:
+        if (
+            required_scope not in key_data["scopes"]
+            and "full_access" not in key_data["scopes"]
+        ):
             self._record_failure(request)
             return JsonResponse({"error": "Insufficient scope"}, status=403)
 
@@ -118,9 +121,7 @@ class HmacRequestValidator:
             return JsonResponse({"error": "Invalid API key"}, status=401)
 
         expected_signature = hmac.new(
-            secret.encode(),
-            canonical.encode(),
-            hashlib.sha256
+            secret.encode(), canonical.encode(), hashlib.sha256
         ).hexdigest()
 
         if not secrets.compare_digest(expected_signature, signature):
@@ -139,7 +140,7 @@ class HmacRequestValidator:
         return None
 
     def _build_canonical(self, request, timestamp: str, nonce: str) -> str:
-        body = request.body.decode('utf-8') if request.body else ""
+        body = request.body.decode("utf-8") if request.body else ""
         body_hash = hashlib.sha256(body.encode()).hexdigest()
         return f"{request.method}\n{request.path}\n{timestamp}\n{nonce}\n{body_hash}"
 
@@ -167,11 +168,11 @@ class HmacRequestValidator:
                     logger.exception("hmac_redis_unavailable")
 
     def _get_client_ip(self, request) -> str:
-        x_forwarded_for = request.META.get('HTTP_X_FORWARDED_FOR')
+        x_forwarded_for = request.META.get("HTTP_X_FORWARDED_FOR")
         if x_forwarded_for:
-            ip = x_forwarded_for.split(',')[0].strip()
+            ip = x_forwarded_for.split(",")[0].strip()
         else:
-            ip = request.META.get('REMOTE_ADDR')
+            ip = request.META.get("REMOTE_ADDR")
         return ip
 
     def _get_redis_client_or_none(self):

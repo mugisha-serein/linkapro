@@ -1,20 +1,25 @@
 from __future__ import annotations
-from typing import Any
 
 import json
 import logging
 import re
 import secrets
 import uuid
-from typing import Optional
-from django.contrib.auth.hashers import is_password_usable
-from django.conf import settings
-from django.core.exceptions import ObjectDoesNotExist
+from typing import Any
 
-from domain.identity.account import AccountStatus, User as DomainUser, UserRole as DomainRole
+from django.conf import settings
+from django.contrib.auth.hashers import is_password_usable
+
+from application.identity.shared.ports import AccountRepository, TotpSecretRepository
+from domain.identity.account import AccountStatus
+from domain.identity.account import User as DomainUser
+from domain.identity.account import UserRole as DomainRole
 from domain.identity.credentials import Email, PasswordHash, PasswordHistory
 from domain.identity.mfa import TOTPSecret
-from application.identity.shared.ports import TotpSecretRepository, AccountRepository
+from infrastructure.identity.django_models import (
+    password_history_entry_model,
+    user_model,
+)
 from payments.application.ports import IKeyProvider
 from payments.domain.value_objects import EncryptedField
 from payments.helpers.encryption import (
@@ -24,8 +29,6 @@ from payments.helpers.encryption import (
 )
 from payments.infrastructure.crypto import decrypt_field, encrypt_field
 from payments.infrastructure.vault_key_provider import VaultKeyProvider
-from infrastructure.identity.django_models import password_history_entry_model, user_model
-
 
 logger = logging.getLogger(__name__)
 
@@ -38,7 +41,7 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
     def __init__(self, key_provider: IKeyProvider | None = None) -> None:
         self.key_provider = key_provider or VaultKeyProvider()
 
-    def get_by_id(self, user_id: uuid.UUID) -> Optional[DomainUser]:
+    def get_by_id(self, user_id: uuid.UUID) -> DomainUser | None:
         DjangoUser = user_model()
         try:
             user = DjangoUser.objects.get(id=user_id)
@@ -46,7 +49,7 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             return None
         return self._to_domain(user)
 
-    def get_by_email(self, email: Email) -> Optional[DomainUser]:
+    def get_by_email(self, email: Email) -> DomainUser | None:
         DjangoUser = user_model()
         try:
             user = DjangoUser.objects.get(email__iexact=str(email))
@@ -100,9 +103,9 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             hashes.append(PasswordHash(user.password))
         hashes.extend(
             PasswordHash(entry.password_hash)
-            for entry in DjangoPasswordHistoryEntry.objects.filter(user=user).order_by("-created_at")[
-                : self._password_history_limit()
-            ]
+            for entry in DjangoPasswordHistoryEntry.objects.filter(user=user).order_by(
+                "-created_at"
+            )[: self._password_history_limit()]
         )
         return PasswordHistory(hashes, max_entries=self._password_history_limit())
 
@@ -136,7 +139,9 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         except (ValueError, TypeError):
             role = None
         if role is None:
-            raise ValueError(f"User {model.id} has no valid role; refusing to rehydrate")
+            raise ValueError(
+                f"User {model.id} has no valid role; refusing to rehydrate"
+            )
 
         status = self._status_from_model(model)
         # status is authoritative on the read path: DomainUser.__init__ uses it
@@ -146,7 +151,9 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         return DomainUser(
             id=model.id,
             email=Email(model.email),
-            password_hash=PasswordHash(model.password) if model.password and is_password_usable(model.password) else None,
+            password_hash=PasswordHash(model.password)
+            if model.password and is_password_usable(model.password)
+            else None,
             first_name=model.first_name or "",
             last_name=model.last_name or "",
             role=role,
@@ -159,11 +166,13 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             updated_at=model.updated_at,
             last_login=model.last_login,
         )
-    
+
     def set_totp_secret(self, user_id: uuid.UUID, secret: TOTPSecret) -> None:
         dek = secrets.token_bytes(32)
         wrapped_dek = self.key_provider.wrap_dek(dek)
-        encrypted = encrypt_field(secret.reveal_for_totp_verification().encode("utf-8"), dek)
+        encrypted = encrypt_field(
+            secret.reveal_for_totp_verification().encode("utf-8"), dek
+        )
         encrypted_with_dek = EncryptedField(
             ciphertext=encrypted.ciphertext,
             iv=encrypted.iv,
@@ -175,7 +184,7 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             two_factor_enabled=True,
         )
 
-    def _status_from_model(self, model: DjangoUser) -> AccountStatus:
+    def _status_from_model(self, model: DjangoUser) -> AccountStatus:  # noqa: F821 - lazy Django model alias bound per method
         raw_status = (model.status or "").strip()
         if raw_status:
             try:
@@ -194,7 +203,7 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             return AccountStatus.DEACTIVATED
         return AccountStatus.DEACTIVATED_PENDING_VERIFICATION
 
-    def get_totp_secret(self, user_id: uuid.UUID) -> Optional[TOTPSecret]:
+    def get_totp_secret(self, user_id: uuid.UUID) -> TOTPSecret | None:
         DjangoUser = user_model()
         try:
             user = DjangoUser.objects.get(id=user_id)
@@ -216,23 +225,24 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         except Exception as exc:
             # Fail closed: a Vault outage or corrupted/tampered ciphertext must
             # never surface as a raw 500 through the MFA login flow.
-            logger.error(
+            logger.exception(
                 "totp_secret_decrypt_failed",
                 extra={"user_id": str(user_id), "error_type": exc.__class__.__name__},
-                exc_info=True,
             )
             return None
         return TOTPSecret(plaintext)
 
     @staticmethod
-    def _legacy_totp_secret(value: str, user_id: uuid.UUID) -> Optional[TOTPSecret]:
+    def _legacy_totp_secret(value: str, user_id: uuid.UUID) -> TOTPSecret | None:
         if not _BASE32_SECRET_RE.fullmatch(value.strip().upper()):
-            logger.error(
+            logger.exception(
                 "totp_secret_unrecognized_value",
                 extra={"user_id": str(user_id)},
             )
             return None
-        logger.warning("totp_secret_plaintext_value_detected", extra={"user_id": str(user_id)})
+        logger.warning(
+            "totp_secret_plaintext_value_detected", extra={"user_id": str(user_id)}
+        )
         return TOTPSecret(value)
 
     def clear_totp_secret(self, user_id: uuid.UUID) -> None:
@@ -243,13 +253,17 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
 
     def _remember_password_hash(self, user: Any, password_hash: str) -> None:
         DjangoPasswordHistoryEntry = password_history_entry_model()
-        DjangoPasswordHistoryEntry.objects.create(user=user, password_hash=password_hash)
+        DjangoPasswordHistoryEntry.objects.create(
+            user=user, password_hash=password_hash
+        )
         keep_ids = list(
             DjangoPasswordHistoryEntry.objects.filter(user=user)
             .order_by("-created_at")
             .values_list("id", flat=True)[: self._password_history_limit()]
         )
-        DjangoPasswordHistoryEntry.objects.filter(user=user).exclude(id__in=keep_ids).delete()
+        DjangoPasswordHistoryEntry.objects.filter(user=user).exclude(
+            id__in=keep_ids
+        ).delete()
 
     def _password_history_limit(self) -> int:
         return int(getattr(settings, "PASSWORD_HISTORY_LIMIT", 5))

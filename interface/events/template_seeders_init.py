@@ -27,38 +27,126 @@ STAGES: tuple[tuple[str, str], ...] = (
 
 DEFAULT_ROWS: dict[str, list[tuple[str, str, Decimal, str]]] = {
     "proposal-engagement": [
-        ("planning", "Engagement planning meeting", Decimal("50000"), "Confirm families, date, and expectations."),
-        ("photography", "Proposal photography", Decimal("150000"), "Capture engagement memories."),
-        ("decor", "Simple engagement decoration", Decimal("100000"), "Prepare a small setup."),
+        (
+            "planning",
+            "Engagement planning meeting",
+            Decimal(50000),
+            "Confirm families, date, and expectations.",
+        ),
+        (
+            "photography",
+            "Proposal photography",
+            Decimal(150000),
+            "Capture engagement memories.",
+        ),
+        (
+            "decor",
+            "Simple engagement decoration",
+            Decimal(100000),
+            "Prepare a small setup.",
+        ),
     ],
     "gufata-irembo": [
-        ("venue", "Family meeting venue", Decimal("200000"), "Reserve location for Gufata Irembo."),
-        ("catering", "Food and drinks", Decimal("350000"), "Plan refreshments for families."),
-        ("photography", "Photo and video coverage", Decimal("250000"), "Document the ceremony."),
+        (
+            "venue",
+            "Family meeting venue",
+            Decimal(200000),
+            "Reserve location for Gufata Irembo.",
+        ),
+        (
+            "catering",
+            "Food and drinks",
+            Decimal(350000),
+            "Plan refreshments for families.",
+        ),
+        (
+            "photography",
+            "Photo and video coverage",
+            Decimal(250000),
+            "Document the ceremony.",
+        ),
     ],
     "civil-marriage": [
-        ("documents", "Civil marriage documents", Decimal("50000"), "Prepare required documents."),
-        ("transportation", "Transport to civil office", Decimal("80000"), "Arrange movement for couple and witnesses."),
-        ("attire", "Civil ceremony attire", Decimal("200000"), "Prepare formal attire."),
+        (
+            "documents",
+            "Civil marriage documents",
+            Decimal(50000),
+            "Prepare required documents.",
+        ),
+        (
+            "transportation",
+            "Transport to civil office",
+            Decimal(80000),
+            "Arrange movement for couple and witnesses.",
+        ),
+        ("attire", "Civil ceremony attire", Decimal(200000), "Prepare formal attire."),
     ],
     "gusaba-gukwa-dote": [
-        ("venue", "Traditional ceremony venue", Decimal("500000"), "Book ceremony location."),
-        ("catering", "Traditional ceremony catering", Decimal("900000"), "Food and drinks for guests."),
-        ("entertainment", "Traditional dance group", Decimal("250000"), "Book cultural entertainment."),
+        (
+            "venue",
+            "Traditional ceremony venue",
+            Decimal(500000),
+            "Book ceremony location.",
+        ),
+        (
+            "catering",
+            "Traditional ceremony catering",
+            Decimal(900000),
+            "Food and drinks for guests.",
+        ),
+        (
+            "entertainment",
+            "Traditional dance group",
+            Decimal(250000),
+            "Book cultural entertainment.",
+        ),
     ],
     "church-wedding": [
-        ("venue", "Ceremony support", Decimal("150000"), "Confirm ceremony requirements."),
-        ("decor", "Flowers and decoration", Decimal("300000"), "Confirm allowed decoration."),
-        ("photography", "Ceremony photo and video", Decimal("350000"), "Capture ceremony moments."),
+        (
+            "venue",
+            "Ceremony support",
+            Decimal(150000),
+            "Confirm ceremony requirements.",
+        ),
+        (
+            "decor",
+            "Flowers and decoration",
+            Decimal(300000),
+            "Confirm allowed decoration.",
+        ),
+        (
+            "photography",
+            "Ceremony photo and video",
+            Decimal(350000),
+            "Capture ceremony moments.",
+        ),
     ],
     "wedding-reception": [
-        ("venue", "Reception hall", Decimal("1200000"), "Book reception venue."),
-        ("catering", "Reception catering", Decimal("2500000"), "Food and drinks for guests."),
-        ("entertainment", "DJ / sound / MC", Decimal("600000"), "Book reception entertainment and protocol."),
+        ("venue", "Reception hall", Decimal(1200000), "Book reception venue."),
+        (
+            "catering",
+            "Reception catering",
+            Decimal(2500000),
+            "Food and drinks for guests.",
+        ),
+        (
+            "entertainment",
+            "DJ / sound / MC",
+            Decimal(600000),
+            "Book reception entertainment and protocol.",
+        ),
     ],
 }
 
-VENDOR_CATEGORIES = {"photography", "catering", "decor", "venue", "entertainment", "transportation", "attire"}
+VENDOR_CATEGORIES = {
+    "photography",
+    "catering",
+    "decor",
+    "venue",
+    "entertainment",
+    "transportation",
+    "attire",
+}
 
 
 def _required_stage_names() -> list[str]:
@@ -123,7 +211,9 @@ def seed_rwanda_wedding_template() -> dict[str, int | str]:
             totals["budget_items"] = int(totals["budget_items"]) + 1
             totals["tasks"] = int(totals["tasks"]) + 1
 
-        for order, category in enumerate(sorted({row[0] for row in rows if row[0] in VENDOR_CATEGORIES}), start=1):
+        for order, category in enumerate(
+            sorted({row[0] for row in rows if row[0] in VENDOR_CATEGORIES}), start=1
+        ):
             maximum_budget = sum(row[2] for row in rows if row[0] == category)
             EventVendorRequirementTemplate.objects.create(
                 stage=stage,
@@ -139,7 +229,9 @@ def seed_rwanda_wedding_template() -> dict[str, int | str]:
             f"Is the date and location confirmed for {name.lower()}?",
         ]
         for order, prompt in enumerate(questions, start=1):
-            EventQuestionTemplate.objects.create(stage=stage, prompt=prompt, order=order)
+            EventQuestionTemplate.objects.create(
+                stage=stage, prompt=prompt, order=order
+            )
             totals["questions"] = int(totals["questions"]) + 1
 
     return totals

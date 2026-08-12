@@ -1,10 +1,12 @@
-from dataclasses import dataclass
-from datetime import datetime, timezone
 import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
 
 import pytest
 
-from infrastructure.identity.django_identity_event_outbox import DjangoIdentityEventOutboxDispatcher
+from infrastructure.identity.django_identity_event_outbox import (
+    DjangoIdentityEventOutboxDispatcher,
+)
 
 
 @dataclass(frozen=True)
@@ -34,7 +36,7 @@ class _NestedUnsafeEvent:
 def test_identity_event_payload_rejects_secret_shaped_keys():
     event = _UnsafeEvent(
         user_id=uuid.uuid4(),
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         event_id=uuid.uuid4(),
         reset_token="raw-token",
     )
@@ -46,7 +48,7 @@ def test_identity_event_payload_rejects_secret_shaped_keys():
 def test_identity_event_payload_rejects_nested_secret_shaped_keys():
     event = _NestedUnsafeEvent(
         user_id=uuid.uuid4(),
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         event_id=uuid.uuid4(),
         metadata={"delivery": {"totp_secret": "raw-secret"}},
     )
@@ -58,7 +60,7 @@ def test_identity_event_payload_rejects_nested_secret_shaped_keys():
 def test_identity_event_payload_keeps_auth_token_version_out_of_payload():
     event = _Event(
         user_id=uuid.uuid4(),
-        occurred_at=datetime.now(timezone.utc),
+        occurred_at=datetime.now(UTC),
         event_id=uuid.uuid4(),
         auth_token_version=3,
     )

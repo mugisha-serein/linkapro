@@ -1,6 +1,8 @@
 import uuid
-import pytest
 from unittest.mock import MagicMock
+
+import pytest
+
 from application.identity.sessions import RefreshSessionUseCase
 from domain.identity.sessions import MalformedRefreshToken, RefreshTokenReuseDetected
 from infrastructure.identity.jwt_token_service import JWTTokenService
@@ -24,23 +26,21 @@ class TestTheftDetection:
         mock = MagicMock()
         mock.is_token_revoked_for_user.return_value = False
         mock.token_version_matches_active_user.return_value = True
-        mock.get_bootstrap_claims.side_effect = (
-            lambda user_id, session_id=None: {
-                "id": str(user_id),
-                "email": "user@example.com",
-                "role": "planner",
-                "first_name": "Test",
-                "last_name": "User",
-                "is_active": True,
-                "is_verified": True,
-                "has_password": True,
-                "requires_password_setup": False,
-                "two_factor_enabled": False,
-                "auth_token_version": 0,
-                "is_authenticated": True,
-                **({"session_id": str(session_id)} if session_id else {}),
-            }
-        )
+        mock.get_bootstrap_claims.side_effect = lambda user_id, session_id=None: {
+            "id": str(user_id),
+            "email": "user@example.com",
+            "role": "planner",
+            "first_name": "Test",
+            "last_name": "User",
+            "is_active": True,
+            "is_verified": True,
+            "has_password": True,
+            "requires_password_setup": False,
+            "two_factor_enabled": False,
+            "auth_token_version": 0,
+            "is_authenticated": True,
+            **({"session_id": str(session_id)} if session_id else {}),
+        }
         return mock
 
     @pytest.fixture
@@ -53,8 +53,11 @@ class TestTheftDetection:
             token_service=JWTTokenService(),
         )
 
-    def _create_refresh_token_str(self, jti=None, family=None, env="test", include_family=True):
+    def _create_refresh_token_str(
+        self, jti=None, family=None, env="test", include_family=True
+    ):
         from rest_framework_simplejwt.tokens import RefreshToken
+
         token = RefreshToken()
         token["user_id"] = str(uuid.uuid4())
         token["jti"] = jti or str(uuid.uuid4())

@@ -13,14 +13,13 @@ from application.identity.verification import (
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email, PasswordHash
 from domain.identity.verification import (
-    VerificationCode,
     VerificationChallengeIssued,
     VerificationChallengeResent,
+    VerificationCode,
     VerificationPolicy,
     VerificationResendPolicy,
     VerificationResendTooSoon,
 )
-
 
 _CODE_KEY = b"test-verification-code-hmac-key"
 
@@ -170,7 +169,9 @@ def test_resend_email_verification_respects_cooldown():
 
 def test_resend_email_verification_persists_resend_and_sends_token():
     user = _user()
-    policy = VerificationPolicy(resend_cooldown=timedelta(seconds=0), code_key=_CODE_KEY)
+    policy = VerificationPolicy(
+        resend_cooldown=timedelta(seconds=0), code_key=_CODE_KEY
+    )
     challenge = policy.issue_challenge(
         user_id=user.id,
         purpose="email",

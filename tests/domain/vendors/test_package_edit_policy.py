@@ -6,7 +6,12 @@ import pytest
 
 from domain.shared.utils import utc_now
 from domain.vendors.packages.errors import PackageValidationError
-from domain.vendors.packages.rules import PackageEditCooldownError, ensure_vendor_package_edit_allowed, mark_vendor_package_public_edit, package_public_fields_changed
+from domain.vendors.packages.rules import (
+    PackageEditCooldownError,
+    ensure_vendor_package_edit_allowed,
+    mark_vendor_package_public_edit,
+    package_public_fields_changed,
+)
 
 
 def package(**overrides):
@@ -30,10 +35,14 @@ def package(**overrides):
 
 
 def test_naive_timestamps_are_rejected():
-    pkg = package(last_approved_at=datetime(2025, 1, 1))
+    pkg = package(
+        last_approved_at=datetime(2025, 1, 1)  # noqa: DTZ001 - naive input must be rejected
+    )
 
     with pytest.raises(PackageValidationError) as exc_info:
-        ensure_vendor_package_edit_allowed(pkg, public_fields_changed=True, now=utc_now())
+        ensure_vendor_package_edit_allowed(
+            pkg, public_fields_changed=True, now=utc_now()
+        )
 
     assert "last_approved_at" in exc_info.value.field_errors
 
@@ -49,7 +58,9 @@ def test_whitespace_only_changes_do_not_reset_approval():
         currency=" rwf ",
         package_tier=" Standard ",
     )
-    markers = mark_vendor_package_public_edit(pkg, now=utc_now(), public_fields_changed=changed)
+    markers = mark_vendor_package_public_edit(
+        pkg, now=utc_now(), public_fields_changed=changed
+    )
 
     assert changed is False
     assert markers == {}

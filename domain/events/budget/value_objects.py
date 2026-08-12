@@ -10,4 +10,3 @@ class BudgetCategory(str, Enum):
     TRANSPORTATION = "transportation"
     ATTIRE = "attire"
     OTHER = "other"
-

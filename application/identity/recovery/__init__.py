@@ -5,24 +5,24 @@ from .request_password_reset import (
     RequestPasswordResetResult,
     RequestPasswordResetUseCase,
 )
-from .reset_password_command import (
-    PasswordResetTokenInput,
-    ResetPasswordCommand,
-    SecurityMetadataHash,
-)
 from .reset_password import (
     PasswordResetResult,
     PasswordResetVerification,
     ResetPasswordCommandHandler,
 )
+from .reset_password_command import (
+    PasswordResetTokenInput,
+    ResetPasswordCommand,
+    SecurityMetadataHash,
+)
 
 __all__ = [
     "NO_ACTIVE_ACCOUNT_REASON",
     "PasswordResetResult",
+    "PasswordResetTokenInput",
     "PasswordResetVerification",
     "RequestPasswordResetResult",
     "RequestPasswordResetUseCase",
-    "PasswordResetTokenInput",
     "ResetPasswordCommand",
     "ResetPasswordCommandHandler",
     "SecurityMetadataHash",

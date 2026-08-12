@@ -1,19 +1,20 @@
-from dataclasses import dataclass
 import uuid
-from typing import Optional
+from dataclasses import dataclass
+
 
 @dataclass(frozen=True)
 class UpdateVendorListingCommand:
     vendor_id: uuid.UUID
-    business_name: Optional[str] = None
-    category: Optional[str] = None
-    description: Optional[str] = None
-    service_area: Optional[str] = None
-    cover_image_url: Optional[str] = None
+    business_name: str | None = None
+    category: str | None = None
+    description: str | None = None
+    service_area: str | None = None
+    cover_image_url: str | None = None
+
 
 @dataclass(frozen=True)
 class PostReviewCommand:
     vendor_id: uuid.UUID
     author_user_id: uuid.UUID
     rating: int
-    comment: Optional[str] = None
+    comment: str | None = None

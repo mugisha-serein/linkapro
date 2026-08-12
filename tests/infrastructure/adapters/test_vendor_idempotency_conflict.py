@@ -1,13 +1,15 @@
 from __future__ import annotations
 
-from types import SimpleNamespace
 import uuid
+from types import SimpleNamespace
 
 import pytest
 
 from application.vendors.errors import VendorConflict, VendorIdempotencyConflict
 from infrastructure.adapters import django_vendor_idempotency as idempotency_module
-from infrastructure.adapters.django_vendor_idempotency import DjangoVendorIdempotencyAdapter
+from infrastructure.adapters.django_vendor_idempotency import (
+    DjangoVendorIdempotencyAdapter,
+)
 
 
 class FakeManager:

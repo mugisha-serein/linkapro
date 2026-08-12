@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Optional
-import uuid
+
 
 @dataclass(frozen=True)
 class InquiryDTO:
@@ -17,9 +17,9 @@ class InquiryDTO:
     vendor_id: uuid.UUID
     client_name: str
     client_email: str
-    client_phone: Optional[str]
+    client_phone: str | None
     message: str
-    event_date: Optional[date]
+    event_date: date | None
     is_read: bool
     created_at: datetime
     version: int

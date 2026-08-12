@@ -1,7 +1,7 @@
+import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import Optional, Dict, Any
-import uuid
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -11,7 +11,7 @@ class AuditLogDTO:
     action_type: str
     target_type: str
     target_id: uuid.UUID
-    details: Dict[str, Any]
+    details: dict[str, Any]
     created_at: datetime
 
 
@@ -23,7 +23,7 @@ class ContentFlagDTO:
     content_id: uuid.UUID
     reason: str
     status: str
-    admin_notes: Optional[str]
+    admin_notes: str | None
     created_at: datetime
 
 

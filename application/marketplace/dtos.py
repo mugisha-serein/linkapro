@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
 from decimal import Decimal
 
 
@@ -11,14 +10,14 @@ class VendorListingDTO:
     category: str
     description: str
     service_area: str
-    cover_image_url: Optional[str]
+    cover_image_url: str | None
     average_rating: float
     total_reviews: int
     is_verified: bool
-    starting_price: Optional[Decimal] = None
-    min_package_price: Optional[Decimal] = None
-    max_package_price: Optional[Decimal] = None
-    currency: Optional[str] = None
+    starting_price: Decimal | None = None
+    min_package_price: Decimal | None = None
+    max_package_price: Decimal | None = None
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
@@ -27,7 +26,7 @@ class ReviewDTO:
     vendor_id: str
     author_user_id: str
     rating: int
-    comment: Optional[str]
+    comment: str | None
     created_at: datetime
 
 

@@ -7,7 +7,11 @@ from application.identity.shared.ports import MfaEnrollmentState
 from domain.identity.mfa import MfaMethod, MfaPolicy
 from domain.identity.shared import SystemClock
 from domain.identity.verification import VerificationCode
-from infrastructure.identity.django_mfa_challenge_store import DjangoMfaEnrollmentStore, _enrollment_key, _replay_key
+from infrastructure.identity.django_mfa_challenge_store import (
+    DjangoMfaEnrollmentStore,
+    _enrollment_key,
+    _replay_key,
+)
 
 
 def test_mfa_enrollment_store_round_trips_typed_state():

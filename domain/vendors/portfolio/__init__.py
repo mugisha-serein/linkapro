@@ -6,7 +6,10 @@ from domain.vendors.portfolio.entity import (
     PortfolioUploadStatus,
     PortfolioVisibilityStatus,
 )
-from domain.vendors.portfolio.errors import InvalidPortfolioTransition, PortfolioValidationError
+from domain.vendors.portfolio.errors import (
+    InvalidPortfolioTransition,
+    PortfolioValidationError,
+)
 from domain.vendors.portfolio.events import (
     PortfolioCaptionUpdated,
     PortfolioMediaApproved,

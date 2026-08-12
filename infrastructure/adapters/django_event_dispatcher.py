@@ -20,6 +20,7 @@ timeline_block_added = Signal()
 
 export_requested = Signal()
 
+
 class DjangoEventDispatcher:
     def dispatch(self, event) -> None:
         event_type = type(event).__name__
@@ -30,7 +31,6 @@ class DjangoEventDispatcher:
             "BudgetLineAdded": budget_line_added,
             "GuestAdded": guest_added,
             "TimelineBlockAdded": timeline_block_added,
-
             # documents
             "ExportRequested": export_requested,
         }
@@ -43,6 +43,9 @@ class DjangoEventDispatcher:
             try:
                 self.dispatch(event)
             except Exception:
-                logger.exception("Failed to dispatch payment domain event after commit", extra={"event_type": type(event).__name__})
+                logger.exception(
+                    "Failed to dispatch payment domain event after commit",
+                    extra={"event_type": type(event).__name__},
+                )
 
         transaction.on_commit(_dispatch)

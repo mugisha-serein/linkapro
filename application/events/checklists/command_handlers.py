@@ -2,20 +2,22 @@
 
 import uuid
 
-from domain.events.checklists.errors import ChecklistNotFound
-from domain.events.checklists.entity import Checklist
-from domain.events.checklists.interfaces import IChecklistItemRepository, IChecklistRepository
-from domain.events.checklists.item import ChecklistItem
-from domain.events.checklists.value_objects import ChecklistItemStatus
-from domain.events.domain_events import ChecklistCreated
-from domain.shared.utils import utc_now
-
 from application.events.commands import (
     AddChecklistItemCommand,
     CreateChecklistCommand,
     UpdateChecklistItemCommand,
 )
 from application.events.dtos import ChecklistDTO, ChecklistItemDTO
+from domain.events.checklists.entity import Checklist
+from domain.events.checklists.errors import ChecklistNotFound
+from domain.events.checklists.interfaces import (
+    IChecklistItemRepository,
+    IChecklistRepository,
+)
+from domain.events.checklists.item import ChecklistItem
+from domain.events.checklists.value_objects import ChecklistItemStatus
+from domain.events.domain_events import ChecklistCreated
+from domain.shared.utils import utc_now
 
 
 class ChecklistCommandHandlers:
@@ -37,7 +39,9 @@ class ChecklistCommandHandlers:
         )
         saved = self.checklist_repo.save(checklist)
         self.event_dispatcher.dispatch(
-            ChecklistCreated(checklist_id=saved.id, event_id=saved.event_id, occurred_at=utc_now())
+            ChecklistCreated(
+                checklist_id=saved.id, event_id=saved.event_id, occurred_at=utc_now()
+            )
         )
         return self._to_checklist_dto(saved)
 
@@ -55,7 +59,9 @@ class ChecklistCommandHandlers:
         saved = self.checklist_item_repo.save(item)
         return self._to_item_dto(saved)
 
-    def update_checklist_item(self, cmd: UpdateChecklistItemCommand) -> ChecklistItemDTO:
+    def update_checklist_item(
+        self, cmd: UpdateChecklistItemCommand
+    ) -> ChecklistItemDTO:
         item = self.checklist_item_repo.get_by_id(cmd.item_id)
         if not item:
             raise ChecklistNotFound("Checklist item not found")

@@ -1,15 +1,20 @@
 import json
 import logging
-from typing import Optional, Tuple
 
 from celery import shared_task
 from django.utils import timezone
 
 from interface.payments.models import WebhookEvent
-from payments.application.commands import ExpireStalePaymentsCommand, ProcessWebhookCommand
+from payments.application.commands import (
+    ExpireStalePaymentsCommand,
+    ProcessWebhookCommand,
+)
 from payments.helpers.encryption import encrypted_field_from_json
 from payments.infrastructure.crypto import decrypt_field
-from payments.infrastructure.factories import build_payment_command_handlers, build_payment_key_provider
+from payments.infrastructure.factories import (
+    build_payment_command_handlers,
+    build_payment_key_provider,
+)
 from payments.infrastructure.retry_scheduler import CeleryRetryScheduler
 
 logger = logging.getLogger(__name__)
@@ -31,11 +36,15 @@ TERMINAL_WEBHOOK_STATUSES = {
 
 def _decrypt_retry_payload(event: WebhookEvent, key_provider=None) -> dict:
     if not isinstance(event.payload, dict):
-        raise ValueError(f"Webhook event {event.event_id} payload must be a JSON object")
+        raise ValueError(  # noqa: TRY004 - ValueError is this module's validation contract
+            f"Webhook event {event.event_id} payload must be a JSON object"
+        )
 
     if {"ciphertext", "iv", "tag", "dek_encrypted"}.issubset(event.payload.keys()):
         if not event.dek_encrypted:
-            raise ValueError(f"Webhook event {event.event_id} is missing encrypted payload metadata")
+            raise ValueError(
+                f"Webhook event {event.event_id} is missing encrypted payload metadata"
+            )
 
         if key_provider is None:
             key_provider = build_payment_key_provider()
@@ -47,7 +56,9 @@ def _decrypt_retry_payload(event: WebhookEvent, key_provider=None) -> dict:
     return event.payload
 
 
-def _load_retry_event(provider_reference: str) -> Tuple[Optional[WebhookEvent], Optional[dict]]:
+def _load_retry_event(
+    provider_reference: str,
+) -> tuple[WebhookEvent | None, dict | None]:
     key_provider = build_payment_key_provider()
     candidates = WebhookEvent.objects.filter(
         status__in=list(RETRYABLE_WEBHOOK_STATUSES | TERMINAL_WEBHOOK_STATUSES)
@@ -88,7 +99,11 @@ def process_webhook_retry(self, provider_reference: str):
             extra={"provider_reference": provider_reference, "attempt": attempt},
         )
         CeleryRetryScheduler().reset_webhook_retry(provider_reference)
-        return {"status": "missing_event", "provider_reference": provider_reference, "attempt": attempt}
+        return {
+            "status": "missing_event",
+            "provider_reference": provider_reference,
+            "attempt": attempt,
+        }
 
     if event.status in TERMINAL_WEBHOOK_STATUSES:
         logger.info(
@@ -151,7 +166,7 @@ def process_webhook_retry(self, provider_reference: str):
             CeleryRetryScheduler().reset_webhook_retry(provider_reference)
             raise
 
-        raise self.retry(exc=exc, countdown=min(30 * (2 ** self.request.retries), 300))
+        raise self.retry(exc=exc, countdown=min(30 * (2**self.request.retries), 300))
 
     refreshed = WebhookEvent.objects.filter(event_id=event.event_id).first()
     final_status = refreshed.status if refreshed else event.status

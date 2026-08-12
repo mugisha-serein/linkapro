@@ -1,15 +1,14 @@
 """Command for restoring a suspended account."""
 
-from dataclasses import dataclass
-from typing import Optional
 import uuid
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
 class RestoreAccountCommand:
     actor_id: uuid.UUID
     target_user_id: uuid.UUID
-    reason: Optional[str] = None
+    reason: str | None = None
 
 
 __all__ = ["RestoreAccountCommand"]

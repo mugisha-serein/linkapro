@@ -8,8 +8,8 @@ import httpx
 from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 
-from interface.vendors.models import VendorProfile
 from infrastructure.security.service_auth import build_service_headers, utc_timestamp
+from interface.vendors.models import VendorProfile
 
 logger = logging.getLogger(__name__)
 
@@ -128,11 +128,15 @@ def sync_vendor_payload_to_marketplace(
         shared_secret=config["shared_secret"],
     )
     response.raise_for_status()
-    logger.info("Marketplace projection payload synced.", extra={"vendor_id": str(vendor_id)})
+    logger.info(
+        "Marketplace projection payload synced.", extra={"vendor_id": str(vendor_id)}
+    )
     return response.json()
 
 
-def _send_signed_request(*, method: str, url: str, path: str, payload: dict[str, Any], shared_secret: str) -> httpx.Response:
+def _send_signed_request(
+    *, method: str, url: str, path: str, payload: dict[str, Any], shared_secret: str
+) -> httpx.Response:
     body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     headers = {
         "Content-Type": "application/json",
@@ -149,8 +153,12 @@ def _send_signed_request(*, method: str, url: str, path: str, payload: dict[str,
 
 
 def _get_marketplace_config() -> dict[str, str] | None:
-    base_url = (getattr(settings, "FASTAPI_INTERNAL_URL", None) or "").strip().rstrip("/")
-    shared_secret = (getattr(settings, "FASTAPI_INTERNAL_SHARED_SECRET", None) or "").strip()
+    base_url = (
+        (getattr(settings, "FASTAPI_INTERNAL_URL", None) or "").strip().rstrip("/")
+    )
+    shared_secret = (
+        getattr(settings, "FASTAPI_INTERNAL_SHARED_SECRET", None) or ""
+    ).strip()
 
     if base_url and shared_secret:
         return {"base_url": base_url, "shared_secret": shared_secret}
@@ -164,7 +172,9 @@ def _get_marketplace_config() -> dict[str, str] | None:
 
 def _allow_unconfigured_projection() -> bool:
     settings_module = getattr(settings, "SETTINGS_MODULE", "")
-    return bool(getattr(settings, "DEBUG", False)) or settings_module.endswith((".development", ".test"))
+    return bool(getattr(settings, "DEBUG", False)) or settings_module.endswith(
+        (".development", ".test")
+    )
 
 
 def _is_vendor_listable(vendor: VendorProfile) -> bool:
@@ -185,7 +195,9 @@ def _vendor_payload(vendor: VendorProfile) -> dict[str, Any]:
         "vendor_id": str(vendor.id),
         "business_name": vendor.business_name,
         "category": vendor.category,
-        "custom_category": vendor.custom_category if vendor.category == VendorProfile.Category.OTHER else None,
+        "custom_category": vendor.custom_category
+        if vendor.category == VendorProfile.Category.OTHER
+        else None,
         "description": vendor.description,
         "service_area": vendor.service_area,
         "cover_image_url": _safe_public_cover_image_url(vendor),

@@ -1,10 +1,12 @@
 """Centralized construction for payment infrastructure and handlers."""
-from typing import Optional
 
-from payments.application.ports import IKeyProvider
 from payments.application.handlers import PaymentCommandHandlers
+from payments.application.ports import IKeyProvider
 from payments.application.query_handlers import PaymentQueryHandlers
 from payments.infrastructure.audit_logger import DjangoAuditLogger
+from payments.infrastructure.django_event_outbox import (
+    DjangoPaymentEventOutboxDispatcher,
+)
 from payments.infrastructure.expiry_scanner import DjangoExpiryScanner
 from payments.infrastructure.flutterwave_gateway import FlutterwaveGateway
 from payments.infrastructure.repositories import (
@@ -13,14 +15,15 @@ from payments.infrastructure.repositories import (
 )
 from payments.infrastructure.retry_scheduler import CeleryRetryScheduler
 from payments.infrastructure.vault_key_provider import VaultKeyProvider
-from payments.infrastructure.django_event_outbox import DjangoPaymentEventOutboxDispatcher
 
 
 def build_payment_key_provider() -> VaultKeyProvider:
     return VaultKeyProvider()
 
 
-def build_payment_expiry_scanner(key_provider: Optional[IKeyProvider] = None) -> DjangoExpiryScanner:
+def build_payment_expiry_scanner(
+    key_provider: IKeyProvider | None = None,
+) -> DjangoExpiryScanner:
     if key_provider is None:
         key_provider = build_payment_key_provider()
     return DjangoExpiryScanner(key_provider)

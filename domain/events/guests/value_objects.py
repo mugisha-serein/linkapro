@@ -16,4 +16,3 @@ class DietaryRestriction(str, Enum):
     HALAL = "halal"
     KOSHER = "kosher"
     OTHER = "other"
-

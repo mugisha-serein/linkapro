@@ -1,4 +1,5 @@
 """Account lifecycle rules."""
+
 from .account_errors import AccountCannotBeActivated
 
 

@@ -6,16 +6,16 @@ the identity session, minting the access/refresh pair (optionally carrying the
 MFA challenge with a single-use temp token. It has no opinion on *whether* a
 login is allowed; that decision belongs to ``LoginEvaluator``.
 """
+
 from application.identity.dtos import AuthenticationResult
-from application.identity.shared.mappers import session_bootstrap_payload
 from application.identity.shared.dtos import TokenClaims
+from application.identity.shared.mappers import session_bootstrap_payload
 from application.identity.shared.ports import MfaChallengeRepository, SessionRepository
 from domain.identity.mfa import MfaChallengePolicy, MfaMethod
 from domain.identity.sessions import TokenFamily
 from domain.shared.utils import utc_now
 
 from .authentication_status import AuthenticationStatus
-
 
 AuthenticationDecision = AuthenticationResult
 
@@ -33,7 +33,9 @@ class TokenSessionIssuer:
         self.mfa_challenge_repository = mfa_challenge_repository
         self.mfa_policy = mfa_policy or MfaChallengePolicy()
 
-    def issue_authenticated_login(self, user, *, step_up: bool = False) -> AuthenticationDecision:
+    def issue_authenticated_login(
+        self, user, *, step_up: bool = False
+    ) -> AuthenticationDecision:
         """Mint a fresh authenticated session/token pair (no MFA involved)."""
         return self._issue_authenticated_tokens(user, step_up=step_up)
 
@@ -53,7 +55,9 @@ class TokenSessionIssuer:
                 now=utc_now(),
             )
             self.mfa_challenge_repository.save(challenge)
-            temp_token = self.token_service.create_temp_token(str(user.id), str(challenge.id))
+            temp_token = self.token_service.create_temp_token(
+                str(user.id), str(challenge.id)
+            )
             if not temp_token:
                 raise RuntimeError("MFA temp token generation failed")
             return AuthenticationDecision(
@@ -63,7 +67,9 @@ class TokenSessionIssuer:
             )
         return self._issue_authenticated_tokens(user)
 
-    def _issue_authenticated_tokens(self, user, *, step_up: bool = False) -> AuthenticationDecision:
+    def _issue_authenticated_tokens(
+        self, user, *, step_up: bool = False
+    ) -> AuthenticationDecision:
         token_family = TokenFamily.issue()
         session_id = self.session_store.create_identity_session(
             user_id=str(user.id),
@@ -101,4 +107,4 @@ class TokenSessionIssuer:
         )
 
 
-__all__ = ["TokenSessionIssuer", "AuthenticationDecision"]
+__all__ = ["AuthenticationDecision", "TokenSessionIssuer"]

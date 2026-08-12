@@ -1,15 +1,20 @@
 import uuid
-import pytest
 from unittest.mock import Mock
 
-from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
+import pytest
+
+from application.identity.account_lockout import (
+    AccountLockoutConfig,
+    AccountLockoutService,
+)
 from application.identity.authentication import (
-    AuthenticationDecision,
-    AuthenticationStatus,
     AuthenticatedSessionIssuer,
+    AuthenticationStatus,
     LoginWithPasswordUseCase,
 )
-from application.identity.authentication.login_with_password_command import LoginUserCommand
+from application.identity.authentication.login_with_password_command import (
+    LoginUserCommand,
+)
 from domain.identity.account import User, UserRole
 from domain.identity.authentication import FailedAttemptCounter
 from domain.identity.credentials import Email, PasswordHash, PlainPassword

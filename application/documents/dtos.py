@@ -1,7 +1,6 @@
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
-import uuid
 
 
 @dataclass(frozen=True)
@@ -10,6 +9,6 @@ class ExportJobDTO:
     event_id: uuid.UUID
     export_type: str
     status: str
-    file_url: Optional[str]
-    error_message: Optional[str]
+    file_url: str | None
+    error_message: str | None
     created_at: datetime

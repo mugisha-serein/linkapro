@@ -1,4 +1,5 @@
 """Verification challenge purposes."""
+
 from enum import Enum
 
 

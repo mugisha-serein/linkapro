@@ -1,5 +1,7 @@
 from django.contrib import admin
-from .models import User, OAuthToken
+
+from .models import OAuthToken, User
+
 
 @admin.register(User)
 class UserAdmin(admin.ModelAdmin):
@@ -16,6 +18,7 @@ class UserAdmin(admin.ModelAdmin):
     ]
     list_filter = ["role", "status", "is_active", "is_verified"]
     search_fields = ["email", "first_name", "last_name"]
+
 
 @admin.register(OAuthToken)
 class OAuthTokenAdmin(admin.ModelAdmin):

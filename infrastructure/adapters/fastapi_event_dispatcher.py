@@ -1,12 +1,13 @@
 import asyncio
 from collections import defaultdict
-from typing import Any, Callable, Dict, List
+from collections.abc import Callable
+from typing import Any, ClassVar
 
 
 class FastAPIEventDispatcher:
     """Simple in‑process event dispatcher for FastAPI."""
-    
-    _handlers: Dict[str, List[Callable]] = defaultdict(list)
+
+    _handlers: ClassVar[dict[str, list[Callable]]] = defaultdict(list)
 
     @classmethod
     def register(cls, event_type: str, handler: Callable) -> None:

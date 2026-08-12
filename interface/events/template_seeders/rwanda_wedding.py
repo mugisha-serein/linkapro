@@ -15,15 +15,24 @@ from interface.events.models import (
     EventVendorRequirementTemplate,
 )
 
-
 RWANDA_WEDDING_TEMPLATE_SLUG = "rwanda-wedding-workspace"
-RWANDA_WEDDING_TEMPLATE_MISSING_MESSAGE = "Rwanda wedding template seed files are missing from deployment."
+RWANDA_WEDDING_TEMPLATE_MISSING_MESSAGE = (
+    "Rwanda wedding template seed files are missing from deployment."
+)
 
 STAGES = (
-    ("Proposal / Engagement planning", "proposal-engagement", "proposal_full_planner.xlsx"),
+    (
+        "Proposal / Engagement planning",
+        "proposal-engagement",
+        "proposal_full_planner.xlsx",
+    ),
     ("Gufata Irembo", "gufata-irembo", "Gufata_Irembo_Professional_Budget.xlsx"),
     ("Civil Marriage", "civil-marriage", "Rwanda_Civil_Marriage_Budget.xlsx"),
-    ("Gusaba / Gukwa / Dote", "gusaba-gukwa-dote", "Rwandan_Traditional_Wedding_Dote_Budget.xlsx"),
+    (
+        "Gusaba / Gukwa / Dote",
+        "gusaba-gukwa-dote",
+        "Rwandan_Traditional_Wedding_Dote_Budget.xlsx",
+    ),
     ("Church Wedding", "church-wedding", "Rwanda_Church_Wedding_Budget.xlsx"),
     ("Wedding Reception", "wedding-reception", "Rwandan_Wedding_Reception_Budget.xlsx"),
 )
@@ -52,12 +61,14 @@ def decimal_value(value):
     try:
         return Decimal(str(value or 0).replace(",", ""))
     except (InvalidOperation, ValueError):
-        return Decimal("0")
+        return Decimal(0)
 
 
 def normalized_category(value):
     text = str(value or "other").lower()
-    return next((category for key, category in CATEGORY_MAP.items() if key in text), "other")
+    return next(
+        (category for key, category in CATEGORY_MAP.items() if key in text), "other"
+    )
 
 
 def budget_rows(workbook):
@@ -67,17 +78,28 @@ def budget_rows(workbook):
         (
             index
             for index, row in enumerate(rows)
-            if any("item" in str(cell).lower() or "cost item" in str(cell).lower() for cell in row if cell)
+            if any(
+                "item" in str(cell).lower() or "cost item" in str(cell).lower()
+                for cell in row
+                if cell
+            )
         ),
         None,
     )
     if header_index is None:
         return []
     headers = [str(value or "").lower() for value in rows[header_index]]
-    item_index = next((index for index, value in enumerate(headers) if "item" in value), 0)
-    category_index = next((index for index, value in enumerate(headers) if "category" in value), item_index)
+    item_index = next(
+        (index for index, value in enumerate(headers) if "item" in value), 0
+    )
+    category_index = next(
+        (index for index, value in enumerate(headers) if "category" in value),
+        item_index,
+    )
     estimate_indexes = [
-        index for index, value in enumerate(headers) if "estimated cost" in value or "low (rwf)" in value
+        index
+        for index, value in enumerate(headers)
+        if "estimated cost" in value or "low (rwf)" in value
     ]
     estimate_index = (
         estimate_indexes[-1]
@@ -91,7 +113,9 @@ def budget_rows(workbook):
             min(item_index + 1, len(headers) - 1),
         )
     )
-    notes_index = next((index for index, value in enumerate(headers) if "note" in value), None)
+    notes_index = next(
+        (index for index, value in enumerate(headers) if "note" in value), None
+    )
     parsed = []
     for row in rows[header_index + 1 :]:
         item = row[item_index] if item_index < len(row) else None
@@ -101,8 +125,19 @@ def budget_rows(workbook):
         if not isinstance(estimate_source, (int, float, Decimal)):
             continue
         category = row[category_index] if category_index < len(row) else "Other"
-        notes = row[notes_index] if notes_index is not None and notes_index < len(row) else ""
-        parsed.append((str(category or "Other"), str(item), decimal_value(estimate_source), str(notes or "")))
+        notes = (
+            row[notes_index]
+            if notes_index is not None and notes_index < len(row)
+            else ""
+        )
+        parsed.append(
+            (
+                str(category or "Other"),
+                str(item),
+                decimal_value(estimate_source),
+                str(notes or ""),
+            )
+        )
     return parsed
 
 
@@ -118,7 +153,9 @@ def wedding_docs_dir():
 
 
 def validate_seed_files(docs_dir):
-    missing_files = [filename for _, _, filename in STAGES if not (docs_dir / filename).exists()]
+    missing_files = [
+        filename for _, _, filename in STAGES if not (docs_dir / filename).exists()
+    ]
     if missing_files:
         raise ImproperlyConfigured(RWANDA_WEDDING_TEMPLATE_MISSING_MESSAGE)
 
@@ -129,7 +166,9 @@ def has_official_stage_order(template):
         stage_names == [name for name, _, _ in STAGES]
         and EventTaskTemplate.objects.filter(stage__template=template).exists()
         and EventBudgetItemTemplate.objects.filter(stage__template=template).exists()
-        and EventVendorRequirementTemplate.objects.filter(stage__template=template).exists()
+        and EventVendorRequirementTemplate.objects.filter(
+            stage__template=template
+        ).exists()
         and EventQuestionTemplate.objects.filter(stage__template=template).exists()
     )
 
@@ -152,7 +191,13 @@ def seed_rwanda_wedding_template() -> dict:
     )
     template.stages.all().delete()
 
-    totals = {"stages": 0, "tasks": 0, "budget_items": 0, "vendor_requirements": 0, "questions": 0}
+    totals = {
+        "stages": 0,
+        "tasks": 0,
+        "budget_items": 0,
+        "vendor_requirements": 0,
+        "questions": 0,
+    }
     for stage_order, (name, slug, filename) in enumerate(STAGES, start=1):
         workbook = load_workbook(docs_dir / filename, read_only=True, data_only=True)
         stage = EventStageTemplate.objects.create(
@@ -188,7 +233,9 @@ def seed_rwanda_wedding_template() -> dict:
         for category, item, estimate, _ in rows:
             vendor_category = normalized_category(f"{category} {item}")
             if vendor_category != "other":
-                categories[vendor_category] = categories.get(vendor_category, Decimal("0")) + estimate
+                categories[vendor_category] = (
+                    categories.get(vendor_category, Decimal(0)) + estimate
+                )
         for order, (category, maximum_budget) in enumerate(categories.items(), start=1):
             EventVendorRequirementTemplate.objects.create(
                 stage=stage,
@@ -205,10 +252,14 @@ def seed_rwanda_wedding_template() -> dict:
         ]
         if slug == "church-wedding" and len(workbook.worksheets) > 1:
             questions.extend(
-                str(row[0]) for row in workbook.worksheets[1].iter_rows(min_row=2, values_only=True) if row[0]
+                str(row[0])
+                for row in workbook.worksheets[1].iter_rows(min_row=2, values_only=True)
+                if row[0]
             )
         for order, prompt in enumerate(questions, start=1):
-            EventQuestionTemplate.objects.create(stage=stage, prompt=prompt, order=order)
+            EventQuestionTemplate.objects.create(
+                stage=stage, prompt=prompt, order=order
+            )
             totals["questions"] += 1
 
     return {"template": template, "totals": totals}
@@ -216,7 +267,9 @@ def seed_rwanda_wedding_template() -> dict:
 
 def ensure_rwanda_wedding_template() -> EventTemplate:
     template = (
-        EventTemplate.objects.filter(event_type="wedding", country__iexact="Rwanda", is_active=True)
+        EventTemplate.objects.filter(
+            event_type="wedding", country__iexact="Rwanda", is_active=True
+        )
         .prefetch_related("stages")
         .order_by("-version", "-updated_at")
         .first()

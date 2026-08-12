@@ -1,7 +1,7 @@
 """Unlink an OAuth provider from an account."""
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from application.identity.errors import (
     OAuthUnlinkWouldRemoveOnlyAuthenticationMethod,
@@ -34,7 +34,11 @@ class UnlinkOAuthProviderUseCase:
 
         linked_identities = self.oauth_repository.list_by_user(user.id)
         target_link = next(
-            (identity for identity in linked_identities if identity.provider == cmd.provider),
+            (
+                identity
+                for identity in linked_identities
+                if identity.provider == cmd.provider
+            ),
             None,
         )
         if target_link is None:

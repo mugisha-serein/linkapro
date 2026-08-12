@@ -1,7 +1,7 @@
 """Command for suspending an account."""
 
-from dataclasses import dataclass
 import uuid
+from dataclasses import dataclass
 
 from domain.identity.shared.security_reason import SecurityReason
 

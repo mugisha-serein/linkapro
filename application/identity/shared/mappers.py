@@ -17,7 +17,9 @@ def account_derived_fields(
     has_password: bool,
 ) -> dict:
     return {
-        "display_name": _display_name(first_name=first_name, last_name=last_name, email=email),
+        "display_name": _display_name(
+            first_name=first_name, last_name=last_name, email=email
+        ),
         "requires_password_setup": not has_password,
         "onboarding_complete": bool(is_verified and has_password),
     }

@@ -1,6 +1,9 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
-from application.identity.account_lockout import AccountLockoutConfig, AccountLockoutService
+from application.identity.account_lockout import (
+    AccountLockoutConfig,
+    AccountLockoutService,
+)
 from domain.identity.authentication import FailedAttemptCounter
 
 
@@ -29,7 +32,7 @@ class MemoryAuthenticationAttemptRepository:
 
 def test_account_lockout_service_persists_failures_and_locks_account():
     repository = MemoryAuthenticationAttemptRepository()
-    now = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, tzinfo=UTC)
     service = AccountLockoutService(
         repository=repository,
         config=AccountLockoutConfig(
@@ -60,7 +63,7 @@ def test_account_lockout_service_resets_on_success():
             observation_window_seconds=900,
             lock_duration_seconds=600,
         ),
-        now=lambda: datetime(2026, 1, 1, tzinfo=timezone.utc),
+        now=lambda: datetime(2026, 1, 1, tzinfo=UTC),
     )
 
     service.record_failure("account-key")

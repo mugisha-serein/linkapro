@@ -1,6 +1,5 @@
-from dataclasses import dataclass
 import uuid
-from typing import Optional
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -52,7 +51,7 @@ class FlagContentCommand:
 class ResolveFlagCommand:
     admin_id: uuid.UUID
     flag_id: uuid.UUID
-    notes: Optional[str] = None
+    notes: str | None = None
     dismiss: bool = False
 
 

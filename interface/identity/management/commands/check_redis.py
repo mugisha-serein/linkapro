@@ -16,16 +16,24 @@ class Command(BaseCommand):
         parser.add_argument("--ping", action="store_true", help="Attempt Redis PING.")
 
     def handle(self, *args, **options):
-        redis_url = validate_redis_url(getattr(settings, "REDIS_URL", ""), required=True)
+        redis_url = validate_redis_url(
+            getattr(settings, "REDIS_URL", ""), required=True
+        )
         self.stdout.write(f"REDIS_URL={mask_redis_url(redis_url)}")
-        self.stdout.write(f"TLS={'enabled' if redis_uses_tls(redis_url) else 'disabled'}")
+        self.stdout.write(
+            f"TLS={'enabled' if redis_uses_tls(redis_url) else 'disabled'}"
+        )
 
         if options["ping"]:
             try:
                 client = get_redis_client()
                 client.ping()
             except Exception as exc:
-                raise CommandError(f"Redis ping failed: {exc.__class__.__name__}") from exc
+                raise CommandError(
+                    f"Redis ping failed: {exc.__class__.__name__}"
+                ) from exc
             self.stdout.write(self.style.SUCCESS("Redis ping succeeded."))
         else:
-            self.stdout.write("Redis URL validation succeeded. Use --ping to test connectivity.")
+            self.stdout.write(
+                "Redis URL validation succeeded. Use --ping to test connectivity."
+            )

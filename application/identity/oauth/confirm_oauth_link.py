@@ -10,8 +10,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field, replace
 
-from application.identity.errors import InvalidCredentialsError, OAuthLinkGrantInvalidError
-from application.identity.oauth.google_login import GoogleLoginResult, GoogleLoginUseCase
+from application.identity.errors import (
+    InvalidCredentialsError,
+    OAuthLinkGrantInvalidError,
+)
+from application.identity.oauth.google_login import (
+    GoogleLoginResult,
+    GoogleLoginUseCase,
+)
 from application.identity.shared.ports import (
     AccountRepository,
     Clock,

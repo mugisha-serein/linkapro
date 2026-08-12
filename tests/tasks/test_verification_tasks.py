@@ -168,7 +168,7 @@ def test_batch_size_limits_attempts():
     _create_user("one@example.com")
     _create_user("two@example.com")
 
-    result, use_case = _run(batch_size=1)
+    result, _use_case = _run(batch_size=1)
 
     assert result["attempted"] == 1
     assert result["sent"] == 1

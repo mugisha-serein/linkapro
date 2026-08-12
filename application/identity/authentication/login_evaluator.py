@@ -7,6 +7,7 @@ may authenticate), maps a denial onto the wire-level status (``LOCKED`` vs
 login is allowed — delegates issuance (MFA challenge or token pair) to the
 ``TokenSessionIssuer`` collaborator.
 """
+
 from application.identity.dtos import AuthenticationResult
 from application.identity.shared.ports import PasswordHasher
 from domain.identity.authentication import (
@@ -17,7 +18,6 @@ from domain.identity.authentication import (
 
 from .authentication_status import AuthenticationStatus
 from .token_session_issuer import TokenSessionIssuer
-
 
 AuthenticationDecision = AuthenticationResult
 
@@ -34,12 +34,19 @@ class LoginEvaluator:
     ) -> AuthenticationDecision:
         eligibility = evaluate_authentication_eligibility(user)
         rejection = self.rejection_decision(user, eligibility)
-        if rejection is not None and rejection.status is not AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED:
+        if (
+            rejection is not None
+            and rejection.status is not AuthenticationStatus.EMAIL_VERIFICATION_REQUIRED
+        ):
             return rejection
         if not user.password_hash:
-            return AuthenticationDecision(AuthenticationStatus.SOCIAL_LOGIN_ONLY, user=user)
+            return AuthenticationDecision(
+                AuthenticationStatus.SOCIAL_LOGIN_ONLY, user=user
+            )
         if not password_hasher.verify(plain_password, user.password_hash):
-            return AuthenticationDecision(AuthenticationStatus.PASSWORD_MISMATCH, user=user)
+            return AuthenticationDecision(
+                AuthenticationStatus.PASSWORD_MISMATCH, user=user
+            )
         if rejection is not None:
             # The email-verification signal is deferred until the password is
             # confirmed so the response never reveals whether an address is

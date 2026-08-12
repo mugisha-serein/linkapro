@@ -1,10 +1,12 @@
 import uuid
 from datetime import timedelta
+
 import pytest
-from payments.domain.entities import Payment, InvalidTransitionError
-from payments.domain.value_objects import Money, Currency
-from payments.domain.enums import PaymentStatus, PaymentMethod, PaymentEnv
+
 from domain.shared.utils import utc_now
+from payments.domain.entities import InvalidTransitionError, Payment
+from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
+from payments.domain.value_objects import Currency, Money
 
 
 class TestPayment:
@@ -52,7 +54,9 @@ class TestPayment:
         )
         now = utc_now()
         with pytest.raises(InvalidTransitionError):
-            payment.transition_to(PaymentStatus.SUCCESS, now)  # from INITIATED not allowed
+            payment.transition_to(
+                PaymentStatus.SUCCESS, now
+            )  # from INITIATED not allowed
 
     def test_metadata_validation(self):
         with pytest.raises(ValueError, match="metadata cannot exceed 10 keys"):

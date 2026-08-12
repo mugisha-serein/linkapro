@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from ..vendor_view_common import *
-from ..vendor_view_common import _get_current_vendor_profile
-from ..vendor_view_common import _actor
-from ..vendor_view_common import _portfolio_media_error
-from ..vendor_view_common import _log_portfolio_validation_failure
-from ..vendor_view_common import _safe_portfolio_display_url
-from ..vendor_view_common import _normalize_response_contract
+from ..vendor_view_common import (
+    _actor,
+    _get_current_vendor_profile,
+    _log_portfolio_validation_failure,
+    _normalize_response_contract,
+    _portfolio_media_error,
+    _safe_portfolio_display_url,
+)
 
 
 class PortfolioImageView(APIView):
@@ -15,7 +17,9 @@ class PortfolioImageView(APIView):
 
     def get(self, request):
         """List portfolio images for the current vendor."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
         query_handlers = get_query_handlers()
@@ -28,18 +32,26 @@ class PortfolioImageView(APIView):
         """Upload a new portfolio image/video (via Celery task)."""
         profile, error_response = _get_current_vendor_profile(request)
         if error_response:
-            if getattr(error_response, "status_code", None) == status.HTTP_404_NOT_FOUND:
+            if (
+                getattr(error_response, "status_code", None)
+                == status.HTTP_404_NOT_FOUND
+            ):
                 return _portfolio_media_error(
                     "Complete your vendor profile before uploading portfolio media.",
                     status_code=status.HTTP_400_BAD_REQUEST,
                 )
             return error_response
-        if profile.status in {VendorProfileModel.Status.REJECTED, VendorProfileModel.Status.SUSPENDED}:
+        if profile.status in {
+            VendorProfileModel.Status.REJECTED,
+            VendorProfileModel.Status.SUSPENDED,
+        }:
             onboarding = _vendor_onboarding_state(profile)
             message = _onboarding_message(profile, onboarding)
             return Response(
                 {
-                    "code": VENDOR_SUSPENDED_CODE if profile.status == VendorProfileModel.Status.SUSPENDED else VENDOR_PROFILE_INCOMPLETE_CODE,
+                    "code": VENDOR_SUSPENDED_CODE
+                    if profile.status == VendorProfileModel.Status.SUSPENDED
+                    else VENDOR_PROFILE_INCOMPLETE_CODE,
                     "message": message,
                     "field_errors": {"media": [message]},
                     "onboarding": onboarding,
@@ -52,17 +64,23 @@ class PortfolioImageView(APIView):
         if not uploaded_media:
             return _portfolio_media_error("No portfolio media file provided.")
 
-        validation_error, media_type, dimensions = self._validate_portfolio_media(uploaded_media)
+        validation_error, media_type, dimensions = self._validate_portfolio_media(
+            uploaded_media
+        )
         if validation_error:
             message = validation_error["field_errors"]["media"][0]
             _log_portfolio_validation_failure(request, profile, uploaded_media, message)
             return Response(validation_error, status=status.HTTP_400_BAD_REQUEST)
 
-        serializer = PortfolioImageSerializer(data={"caption": request.data.get("caption", "")})
+        serializer = PortfolioImageSerializer(
+            data={"caption": request.data.get("caption", "")}
+        )
         serializer.is_valid(raise_exception=True)
 
         image_id = uuid.uuid4()
-        shared_upload = self._upload_portfolio_media(uploaded_media, media_type, str(image_id))
+        shared_upload = self._upload_portfolio_media(
+            uploaded_media, media_type, str(image_id)
+        )
         command_handlers = get_command_handlers()
         cmd = AddPortfolioImageCommand(
             actor=_actor(request),
@@ -102,7 +120,10 @@ class PortfolioImageView(APIView):
             processing_deferred = True
             image.upload_status = PortfolioImageModel.UploadStatus.PROCESSING_DEFERRED
             image.save(update_fields=["upload_status", "updated_at"])
-            logger.exception("Vendor portfolio media dispatch deferred.", extra={"image_id": str(image.id)})
+            logger.exception(
+                "Vendor portfolio media dispatch deferred.",
+                extra={"image_id": str(image.id)},
+            )
         return Response(
             {
                 "status": "queued",
@@ -116,7 +137,9 @@ class PortfolioImageView(APIView):
 
     def delete(self, request, image_id):
         """Delete a portfolio image."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return _normalize_response_contract(
                 error_response,
@@ -192,9 +215,13 @@ class PortfolioImageView(APIView):
     def _serialize_image(self, dto: PortfolioImageDTO) -> dict:
         return {
             "id": str(dto.id),
-            "secure_url": _safe_portfolio_display_url(dto.cloudinary_secure_url, dto.secure_url),
+            "secure_url": _safe_portfolio_display_url(
+                dto.cloudinary_secure_url, dto.secure_url
+            ),
             "local_preview_url": None,
-            "display_url": _safe_portfolio_display_url(dto.cloudinary_secure_url, dto.secure_url),
+            "display_url": _safe_portfolio_display_url(
+                dto.cloudinary_secure_url, dto.secure_url
+            ),
             "media_type": dto.media_type,
             "caption": dto.caption,
             "order": dto.order,
@@ -207,7 +234,9 @@ class PortfolioImageView(APIView):
             "original_filename": dto.original_filename,
             "mime_type": dto.mime_type,
             "file_size": dto.file_size,
-            "cloudinary_secure_url": _safe_portfolio_display_url(dto.cloudinary_secure_url),
+            "cloudinary_secure_url": _safe_portfolio_display_url(
+                dto.cloudinary_secure_url
+            ),
             "width": dto.width,
             "height": dto.height,
             "duration_seconds": dto.duration_seconds,
@@ -218,7 +247,9 @@ class PortfolioImageView(APIView):
             "version": dto.version,
         }
 
-    def _upload_portfolio_media(self, uploaded_media, media_type: str, media_id: str) -> dict:
+    def _upload_portfolio_media(
+        self, uploaded_media, media_type: str, media_id: str
+    ) -> dict:
         if hasattr(uploaded_media, "seek"):
             uploaded_media.seek(0)
         adapter = CloudinaryAdapter()
@@ -234,9 +265,13 @@ class PortfolioImageView(APIView):
     def _serialize_model_image(self, image: PortfolioImageModel) -> dict:
         return {
             "id": str(image.id),
-            "secure_url": _safe_portfolio_display_url(image.cloudinary_secure_url, image.secure_url),
+            "secure_url": _safe_portfolio_display_url(
+                image.cloudinary_secure_url, image.secure_url
+            ),
             "local_preview_url": None,
-            "display_url": _safe_portfolio_display_url(image.cloudinary_secure_url, image.secure_url),
+            "display_url": _safe_portfolio_display_url(
+                image.cloudinary_secure_url, image.secure_url
+            ),
             "media_type": image.media_type,
             "caption": image.caption,
             "order": image.order,
@@ -249,7 +284,9 @@ class PortfolioImageView(APIView):
             "original_filename": image.original_filename,
             "mime_type": image.mime_type,
             "file_size": image.file_size,
-            "cloudinary_secure_url": _safe_portfolio_display_url(image.cloudinary_secure_url),
+            "cloudinary_secure_url": _safe_portfolio_display_url(
+                image.cloudinary_secure_url
+            ),
             "width": image.width,
             "height": image.height,
             "duration_seconds": image.duration_seconds,
@@ -260,26 +297,44 @@ class PortfolioImageView(APIView):
             "version": image.version,
         }
 
-    def _validate_portfolio_media(self, uploaded_media) -> tuple[dict | None, str | None, dict]:
+    def _validate_portfolio_media(
+        self, uploaded_media
+    ) -> tuple[dict | None, str | None, dict]:
         content_type = (getattr(uploaded_media, "content_type", "") or "").lower()
         filename = uploaded_media.name or ""
         extension = Path(filename).suffix.lower()
-        current_position = uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        current_position = (
+            uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        )
         try:
             uploaded_media.seek(0)
             header = uploaded_media.read(128)
         finally:
             try:
                 uploaded_media.seek(current_position or 0)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - deliberate boundary catch
                 pass
 
         inferred_type = self._infer_media_content_type(extension, header)
-        effective_content_type = content_type if content_type in ALLOWED_PORTFOLIO_MEDIA_TYPES else inferred_type
+        effective_content_type = (
+            content_type
+            if content_type in ALLOWED_PORTFOLIO_MEDIA_TYPES
+            else inferred_type
+        )
         if not effective_content_type:
-            return self._invalid_media("Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."), None, {}
+            return (
+                self._invalid_media(
+                    "Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."
+                ),
+                None,
+                {},
+            )
 
-        media_type = PortfolioImageModel.MediaType.IMAGE if effective_content_type in ALLOWED_PORTFOLIO_IMAGE_TYPES else PortfolioImageModel.MediaType.VIDEO
+        media_type = (
+            PortfolioImageModel.MediaType.IMAGE
+            if effective_content_type in ALLOWED_PORTFOLIO_IMAGE_TYPES
+            else PortfolioImageModel.MediaType.VIDEO
+        )
         max_upload_size = (
             getattr(settings, "VENDOR_PORTFOLIO_MAX_UPLOAD_SIZE", 4 * 1024 * 1024)
             if media_type == PortfolioImageModel.MediaType.IMAGE
@@ -288,26 +343,60 @@ class PortfolioImageView(APIView):
         if uploaded_media.size > max_upload_size:
             if media_type == PortfolioImageModel.MediaType.VIDEO:
                 return self._invalid_media("Videos must be 10MB or smaller."), None, {}
-            return self._invalid_media(f"Image file is too large. Maximum size is {max_upload_size // (1024 * 1024)}MB."), None, {}
+            return (
+                self._invalid_media(
+                    f"Image file is too large. Maximum size is {max_upload_size // (1024 * 1024)}MB."
+                ),
+                None,
+                {},
+            )
 
         if media_type == PortfolioImageModel.MediaType.IMAGE:
             if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
-                return self._invalid_media("Only JPEG, PNG, or WEBP image files are allowed."), None, {}
-            if effective_content_type != self._infer_media_content_type(extension, header):
-                return self._invalid_media("Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."), None, {}
+                return (
+                    self._invalid_media(
+                        "Only JPEG, PNG, or WEBP image files are allowed."
+                    ),
+                    None,
+                    {},
+                )
+            if effective_content_type != self._infer_media_content_type(
+                extension, header
+            ):
+                return (
+                    self._invalid_media(
+                        "Only JPEG, PNG, WEBP images or MP4/WEBM videos are allowed."
+                    ),
+                    None,
+                    {},
+                )
             dimensions_error, dimensions = self._image_dimensions(uploaded_media)
             if dimensions_error:
                 return dimensions_error, None, {}
             return None, media_type, dimensions
 
         if extension not in {".mp4", ".webm", ".mov"}:
-            return self._invalid_media("Only MP4, WEBM, or MOV highlight videos are allowed."), None, {}
+            return (
+                self._invalid_media(
+                    "Only MP4, WEBM, or MOV highlight videos are allowed."
+                ),
+                None,
+                {},
+            )
         if effective_content_type != self._infer_media_content_type(extension, header):
-            return self._invalid_media("This video could not be read. Upload a valid MP4, WEBM, or MOV highlight video."), None, {}
+            return (
+                self._invalid_media(
+                    "This video could not be read. Upload a valid MP4, WEBM, or MOV highlight video."
+                ),
+                None,
+                {},
+            )
         return None, media_type, {}
 
     def _image_dimensions(self, uploaded_media) -> tuple[dict | None, dict]:
-        current_position = uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        current_position = (
+            uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        )
         try:
             from PIL import Image
 
@@ -317,17 +406,21 @@ class PortfolioImageView(APIView):
             uploaded_media.seek(0)
             with Image.open(uploaded_media) as image:
                 width, height = image.size
-        except Exception:
-            return self._invalid_media("This image could not be read. Upload a valid image."), {}
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
+            return self._invalid_media(
+                "This image could not be read. Upload a valid image."
+            ), {}
         finally:
             try:
                 uploaded_media.seek(current_position or 0)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - deliberate boundary catch
                 pass
         min_width = int(getattr(settings, "VENDOR_PORTFOLIO_MIN_IMAGE_WIDTH", 800))
         min_height = int(getattr(settings, "VENDOR_PORTFOLIO_MIN_IMAGE_HEIGHT", 600))
         if width < min_width or height < min_height:
-            return self._invalid_media("This image is too small. Upload a clearer, higher-resolution photo."), {}
+            return self._invalid_media(
+                "This image is too small. Upload a clearer, higher-resolution photo."
+            ), {}
         return None, {"width": width, "height": height}
 
     def _infer_media_content_type(self, extension: str, header: bytes) -> str | None:
@@ -335,7 +428,11 @@ class PortfolioImageView(APIView):
             return "image/jpeg"
         if extension == ".png" and header.startswith(b"\x89PNG\r\n\x1a\n"):
             return "image/png"
-        if extension == ".webp" and header.startswith(b"RIFF") and header[8:12] == b"WEBP":
+        if (
+            extension == ".webp"
+            and header.startswith(b"RIFF")
+            and header[8:12] == b"WEBP"
+        ):
             return "image/webp"
         if extension in {".mp4", ".mov"} and b"ftyp" in header[:128]:
             return "video/mp4" if extension == ".mp4" else "video/quicktime"
@@ -356,16 +453,24 @@ class PortfolioImageReorderView(APIView):
 
     def post(self, request):
         """Reorder portfolio images."""
-        profile, error_response = _get_current_vendor_profile(request, require_workspace=True)
+        profile, error_response = _get_current_vendor_profile(
+            request, require_workspace=True
+        )
         if error_response:
             return error_response
 
         serializer = ReorderImagesSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        image_ids = [uuid.UUID(str(id_str)) for id_str in serializer.validated_data["image_ids"]]
+        image_ids = [
+            uuid.UUID(str(id_str)) for id_str in serializer.validated_data["image_ids"]
+        ]
         expected_versions = tuple(
-            ResourceVersion(resource_id=uuid.UUID(str(image_id)), expected_version=version)
-            for image_id, version in serializer.validated_data["expected_versions"].items()
+            ResourceVersion(
+                resource_id=uuid.UUID(str(image_id)), expected_version=version
+            )
+            for image_id, version in serializer.validated_data[
+                "expected_versions"
+            ].items()
         )
 
         cmd = ReorderPortfolioImagesCommand(
@@ -383,4 +488,6 @@ class PortfolioImageReorderView(APIView):
             if mapped is not None:
                 return mapped
             raise
-        return Response([PortfolioImageView._serialize_image(None, img) for img in reordered.items])
+        return Response(
+            [PortfolioImageView._serialize_image(None, img) for img in reordered.items]
+        )

@@ -3,15 +3,21 @@ from decimal import Decimal
 import pytest
 
 from domain.vendors.shared.pagination import PageRequest
-from infrastructure.repos.packages.django_repository import DjangoServicePackageRepository
+from infrastructure.repos.packages.django_repository import (
+    DjangoServicePackageRepository,
+)
 from tests.factories import create_service_package, create_vendor_profile
 
 pytestmark = pytest.mark.django_db
 
 
 def test_service_package_repository_search_filters_text_tier_and_vendor():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
-    other_vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
+    other_vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     matching = create_service_package(
         vendor=vendor,
         name="Wedding Gold Package",

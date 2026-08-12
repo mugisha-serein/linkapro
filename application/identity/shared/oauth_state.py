@@ -9,8 +9,7 @@ import json
 import secrets
 import time
 from dataclasses import dataclass
-from typing import Any, Optional, Protocol
-
+from typing import Any, Protocol
 
 ALLOWED_OAUTH_SIGNUP_ROLES = frozenset({"planner", "vendor"})
 OAUTH_STATE_COOKIE_NAME = "oauth_state_nonce"
@@ -31,14 +30,11 @@ class OAuthStateResult:
 
 
 class OAuthStateCache(Protocol):
-    def set(self, key: str, value: Any, timeout: int) -> None:
-        ...
+    def set(self, key: str, value: Any, timeout: int) -> None: ...
 
-    def get(self, key: str) -> Any | None:
-        ...
+    def get(self, key: str) -> Any | None: ...
 
-    def delete(self, key: str) -> None:
-        ...
+    def delete(self, key: str) -> None: ...
 
 
 def _signing_key(signing_key: str | bytes) -> bytes:
@@ -65,7 +61,11 @@ def issue_oauth_state(
         "nonce": nonce,
     }
     state = _encode_signed_payload(payload, signing_key=signing_key)
-    state_cache.set(_cache_key(nonce, signing_key=signing_key), {"role": role, "exp": expires_at}, timeout=_STATE_TTL_SECONDS)
+    state_cache.set(
+        _cache_key(nonce, signing_key=signing_key),
+        {"role": role, "exp": expires_at},
+        timeout=_STATE_TTL_SECONDS,
+    )
     return OAuthStateChallenge(state=state, nonce=nonce)
 
 
@@ -75,7 +75,7 @@ def consume_oauth_state(
     *,
     signing_key: str | bytes,
     state_cache: OAuthStateCache,
-) -> Optional[OAuthStateResult]:
+) -> OAuthStateResult | None:
     if not state or not cookie_nonce:
         return None
 
@@ -145,28 +145,40 @@ def clear_oauth_state_cookie(
 
 
 def _encode_signed_payload(payload: dict, *, signing_key: str | bytes) -> str:
-    payload_b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
+    payload_b64 = base64.urlsafe_b64encode(
+        json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    )
     payload_b64 = payload_b64.decode("utf-8").rstrip("=")
-    signature = hmac.new(_signing_key(signing_key), payload_b64.encode("utf-8"), hashlib.sha256).hexdigest()
+    signature = hmac.new(
+        _signing_key(signing_key), payload_b64.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
     return f"{payload_b64}.{signature}"
 
 
-def _decode_signed_payload(state: str | None, *, signing_key: str | bytes) -> Optional[dict]:
+def _decode_signed_payload(
+    state: str | None, *, signing_key: str | bytes
+) -> dict | None:
     if not state or "." not in state:
         return None
     payload_b64, signature = state.rsplit(".", 1)
-    expected = hmac.new(_signing_key(signing_key), payload_b64.encode("utf-8"), hashlib.sha256).hexdigest()
+    expected = hmac.new(
+        _signing_key(signing_key), payload_b64.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
     if not hmac.compare_digest(expected, signature):
         return None
 
     padding = "=" * (-len(payload_b64) % 4)
     try:
-        payload = json.loads(base64.urlsafe_b64decode(payload_b64 + padding).decode("utf-8"))
+        payload = json.loads(
+            base64.urlsafe_b64decode(payload_b64 + padding).decode("utf-8")
+        )
     except (json.JSONDecodeError, ValueError, UnicodeDecodeError):
         return None
     return payload
 
 
 def _cache_key(nonce: str, *, signing_key: str | bytes) -> str:
-    nonce_hash = hmac.new(_signing_key(signing_key), nonce.encode("utf-8"), hashlib.sha256).hexdigest()
+    nonce_hash = hmac.new(
+        _signing_key(signing_key), nonce.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
     return f"oauth_state_nonce:{nonce_hash}"

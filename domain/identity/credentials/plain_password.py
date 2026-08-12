@@ -1,7 +1,11 @@
 """Plain password value object."""
+
 from dataclasses import dataclass, field
 
-from domain.identity.shared.secret_value import _contains_control_character, _fingerprint_secret
+from domain.identity.shared.secret_value import (
+    _contains_control_character,
+    _fingerprint_secret,
+)
 
 
 class WeakPasswordError(ValueError):
@@ -11,6 +15,7 @@ class WeakPasswordError(ValueError):
 @dataclass(frozen=True)
 class PlainPassword:
     """Plain-text password used only during registration/password change. Never stored."""
+
     value: str = field(repr=False)
 
     def __post_init__(self) -> None:

@@ -39,7 +39,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         users = self._get_candidates(options["emails"], options.get("before"))
         if not users:
-            self.stdout.write(self.style.WARNING("No matching password-based users found."))
+            self.stdout.write(
+                self.style.WARNING("No matching password-based users found.")
+            )
             return
 
         self.stdout.write(f"Found {users.count()} candidate user(s).")
@@ -67,7 +69,7 @@ class Command(BaseCommand):
 
         if before:
             try:
-                before_date = datetime.strptime(before, "%Y-%m-%d").date()
+                before_date = datetime.strptime(before, "%Y-%m-%d").date()  # noqa: DTZ007 - date-only parse; timezone not applicable
             except ValueError as exc:
                 raise CommandError("--before must use YYYY-MM-DD") from exc
             cutoff = timezone.make_aware(datetime.combine(before_date, time.max))

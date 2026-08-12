@@ -1,6 +1,7 @@
 import json
-from jwcrypto import jwk, jwe
+
 from django.conf import settings
+from jwcrypto import jwe, jwk
 
 
 class JweEnvelopeAdapter:
@@ -11,7 +12,7 @@ class JweEnvelopeAdapter:
     def private_key(self):
         if self._private_key is None:
             key_data = settings.JWE_PRIVATE_KEY
-            self._private_key = jwk.JWK.from_pem(key_data.encode('utf-8'))
+            self._private_key = jwk.JWK.from_pem(key_data.encode("utf-8"))
         return self._private_key
 
     def get_public_jwk(self) -> dict:
@@ -23,7 +24,7 @@ class JweEnvelopeAdapter:
             token = jwe.JWE()
             # Pass key directly – this is the standard approach
             token.deserialize(jwe_compact, key=self.private_key)
-            plaintext = token.payload.decode('utf-8')
+            plaintext = token.payload.decode("utf-8")
             return json.loads(plaintext)
         except Exception as e:
             raise ValueError("JWE decryption failed") from e
@@ -32,8 +33,9 @@ class JweEnvelopeAdapter:
         try:
             public_key = jwk.JWK(**recipient_public_jwk)
             protected = {"alg": "ECDH-ES+A256KW", "enc": "A256GCM", "typ": "JWE"}
-            token = jwe.JWE(plaintext=json.dumps(payload).encode('utf-8'),
-                            protected=protected)
+            token = jwe.JWE(
+                plaintext=json.dumps(payload).encode("utf-8"), protected=protected
+            )
             token.add_recipient(public_key)
             return token.serialize(compact=True)
         except Exception as e:

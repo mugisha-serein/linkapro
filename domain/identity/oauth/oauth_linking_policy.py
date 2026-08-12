@@ -48,7 +48,10 @@ class OAuthLinkingPolicy:
                 provider_identity_owned_by_another_account=False,
             )
 
-        if existing_account_link and existing_account_link.provider_user_id != provider_user_id:
+        if (
+            existing_account_link
+            and existing_account_link.provider_user_id != provider_user_id
+        ):
             raise ValueError("Google identity does not match existing linked account")
 
         owned_by_other_account = bool(
@@ -66,9 +69,8 @@ class OAuthLinkingPolicy:
         # a password grants that identity a full login path to the account.
         # That must not happen on the strength of a verified provider email
         # alone; the account owner has to re-authenticate (step-up) first.
-        step_up_required = (
-            action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT
-            and bool(account.password_hash)
+        step_up_required = action is OAuthLinkingAction.LINK_EXISTING_ACCOUNT and bool(
+            account.password_hash
         )
 
         return OAuthLinkingDecision(

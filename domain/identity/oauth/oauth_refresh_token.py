@@ -1,4 +1,5 @@
 """OAuth refresh token value object."""
+
 from domain.identity.shared.secret_value import SecretValue
 
 

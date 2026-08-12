@@ -1,6 +1,5 @@
-from domain.events.budget.entity import BudgetLine
-
 from application.events.budget.dtos import BudgetLineDTO
+from domain.events.budget.entity import BudgetLine
 
 
 def to_budget_dto(b: BudgetLine) -> BudgetLineDTO:

@@ -7,7 +7,10 @@ from rest_framework.views import APIView
 from application.identity.errors import InvalidCredentialsError, UserNotFoundError
 from application.identity.verification import VerifyEmailCommand
 from domain.identity.credentials import Email, InvalidEmailError
-from domain.identity.verification import EmailVerificationToken, VerificationResendTooSoon
+from domain.identity.verification import (
+    EmailVerificationToken,
+    VerificationResendTooSoon,
+)
 from interface.common.api_responses import api_error, api_success
 from interface.identity.services import (
     get_command_handlers,
@@ -81,7 +84,9 @@ class RequestEmailVerificationView(APIView):
                 request=request,
             )
         try:
-            get_request_email_verification_use_case().execute(user_id=request.user.id)
+            result = get_request_email_verification_use_case().execute(
+                user_id=request.user.id
+            )
         except (UserNotFoundError, ValueError):
             return api_error(
                 code="email_verification_request_failed",
@@ -153,7 +158,9 @@ class VerifyEmailView(APIView):
         return self._verify_email(request)
 
     def _verify_email(self, request):
-        token = str(request.data.get("token") or request.query_params.get("token") or "").strip()
+        token = str(
+            request.data.get("token") or request.query_params.get("token") or ""
+        ).strip()
         if not token:
             return api_error(
                 code="email_verification_invalid",

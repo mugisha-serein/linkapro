@@ -56,7 +56,9 @@ def _serialize_challenge(challenge: MfaChallenge) -> dict:
         "expires_at": challenge.expires_at.isoformat(),
         "max_attempts": challenge.max_attempts,
         "attempt_count": challenge.attempt_count,
-        "consumed_at": challenge.consumed_at.isoformat() if challenge.consumed_at else None,
+        "consumed_at": challenge.consumed_at.isoformat()
+        if challenge.consumed_at
+        else None,
     }
 
 
@@ -94,12 +96,16 @@ def _serialize_enrollment_state(state: MfaEnrollmentState) -> dict:
         "expires_at": challenge.expires_at.isoformat(),
         "max_attempts": challenge.max_attempts,
         "attempt_count": challenge.attempt_count,
-        "consumed_at": challenge.consumed_at.isoformat() if challenge.consumed_at else None,
+        "consumed_at": challenge.consumed_at.isoformat()
+        if challenge.consumed_at
+        else None,
         "secret": state.secret,
     }
 
 
-def _deserialize_enrollment_state(value, *, user_id: uuid.UUID) -> MfaEnrollmentState | None:
+def _deserialize_enrollment_state(
+    value, *, user_id: uuid.UUID
+) -> MfaEnrollmentState | None:
     if isinstance(value, MfaEnrollmentState):
         return value
     if isinstance(value, str):
@@ -145,7 +151,9 @@ class DjangoMfaEnrollmentStore(MfaEnrollmentRepository):
         )
 
     def get(self, user_id: uuid.UUID) -> MfaEnrollmentState | None:
-        return _deserialize_enrollment_state(cache.get(_enrollment_key(user_id)), user_id=user_id)
+        return _deserialize_enrollment_state(
+            cache.get(_enrollment_key(user_id)), user_id=user_id
+        )
 
     def consume(self, user_id: uuid.UUID) -> None:
         cache.delete(_enrollment_key(user_id))
@@ -154,7 +162,9 @@ class DjangoMfaEnrollmentStore(MfaEnrollmentRepository):
 class DjangoMfaChallengeRepository(MfaChallengeRepository):
     def save(self, challenge: MfaChallenge) -> None:
         ttl = max(int((challenge.expires_at - utc_now()).total_seconds()), 1)
-        cache.set(_challenge_key(challenge.id), _serialize_challenge(challenge), timeout=ttl)
+        cache.set(
+            _challenge_key(challenge.id), _serialize_challenge(challenge), timeout=ttl
+        )
 
     def get(self, challenge_id: uuid.UUID) -> MfaChallenge | None:
         return _deserialize_challenge(cache.get(_challenge_key(challenge_id)))
@@ -164,8 +174,14 @@ class DjangoMfaReplayStore(MfaReplayStore):
     def has_been_used(self, challenge_id: uuid.UUID, token: VerificationCode) -> bool:
         return bool(cache.get(_replay_key(challenge_id, token)))
 
-    def mark_used(self, challenge_id: uuid.UUID, token: VerificationCode, ttl: int) -> None:
+    def mark_used(
+        self, challenge_id: uuid.UUID, token: VerificationCode, ttl: int
+    ) -> None:
         cache.set(_replay_key(challenge_id, token), "1", timeout=ttl)
 
 
-__all__ = ["DjangoMfaChallengeRepository", "DjangoMfaEnrollmentStore", "DjangoMfaReplayStore"]
+__all__ = [
+    "DjangoMfaChallengeRepository",
+    "DjangoMfaEnrollmentStore",
+    "DjangoMfaReplayStore",
+]

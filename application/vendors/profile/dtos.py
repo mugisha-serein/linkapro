@@ -1,9 +1,9 @@
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional
-import uuid
+
 
 @dataclass(frozen=True)
 class VendorProfileDTO:
@@ -15,13 +15,13 @@ class VendorProfileDTO:
     service_area: str
     contact_email: str
     contact_phone: str
-    custom_category: Optional[str]
-    website: Optional[str]
-    profile_image_url: Optional[str]
-    cover_image_url: Optional[str]
+    custom_category: str | None
+    website: str | None
+    profile_image_url: str | None
+    cover_image_url: str | None
     status: str
-    submitted_at: Optional[datetime]
-    approved_at: Optional[datetime]
-    rejected_at: Optional[datetime]
-    rejection_reason: Optional[str]
+    submitted_at: datetime | None
+    approved_at: datetime | None
+    rejected_at: datetime | None
+    rejection_reason: str | None
     version: int

@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import inspect
-from typing import Sequence, get_type_hints
 import uuid
+from collections.abc import Sequence
+from typing import get_type_hints
 
 from application.vendors.portfolio.commands import ReorderPortfolioImagesCommand
+from application.vendors.portfolio.ports import PortfolioReorderUnitOfWork
 from application.vendors.shared.commands import AuthenticatedActor, ResourceVersion
 from application.vendors.shared.handlers import VendorCommandHandlers
-from application.vendors.portfolio.ports import PortfolioReorderUnitOfWork
 from domain.vendors.portfolio.entity import PortfolioImage
 
 
@@ -15,19 +16,44 @@ class StrictUnusedDependency:
     def __getattr__(self, name):
         raise AssertionError(f"Unexpected dependency access: {name}")
 
-    def get_by_id(self, *args, **kwargs): self.__getattr__("get_by_id")
-    def get_by_user_id(self, *args, **kwargs): self.__getattr__("get_by_user_id")
-    def get_for_vendor(self, *args, **kwargs): self.__getattr__("get_for_vendor")
-    def add_with_pending_events(self, *args, **kwargs): self.__getattr__("add_with_pending_events")
-    def save_with_pending_events(self, *args, **kwargs): self.__getattr__("save_with_pending_events")
-    def assert_actor_owns_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_owns_vendor")
-    def assert_actor_can_access_vendor(self, *args, **kwargs): self.__getattr__("assert_actor_can_access_vendor")
-    def assert_moderator_can_moderate_vendor(self, *args, **kwargs): self.__getattr__("assert_moderator_can_moderate_vendor")
-    def execute_once(self, *args, **kwargs): self.__getattr__("execute_once")
-    def assert_inquiry_allowed(self, *args, **kwargs): self.__getattr__("assert_inquiry_allowed")
-    def load_active_vendor_images(self, *args, **kwargs): self.__getattr__("load_active_vendor_images")
-    def persist_reorder(self, *args, **kwargs): self.__getattr__("persist_reorder")
-    def create_at_next_order(self, *args, **kwargs): self.__getattr__("create_at_next_order")
+    def get_by_id(self, *args, **kwargs):
+        self.__getattr__("get_by_id")
+
+    def get_by_user_id(self, *args, **kwargs):
+        self.__getattr__("get_by_user_id")
+
+    def get_for_vendor(self, *args, **kwargs):
+        self.__getattr__("get_for_vendor")
+
+    def add_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("add_with_pending_events")
+
+    def save_with_pending_events(self, *args, **kwargs):
+        self.__getattr__("save_with_pending_events")
+
+    def assert_actor_owns_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_owns_vendor")
+
+    def assert_actor_can_access_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_actor_can_access_vendor")
+
+    def assert_moderator_can_moderate_vendor(self, *args, **kwargs):
+        self.__getattr__("assert_moderator_can_moderate_vendor")
+
+    def execute_once(self, *args, **kwargs):
+        self.__getattr__("execute_once")
+
+    def assert_inquiry_allowed(self, *args, **kwargs):
+        self.__getattr__("assert_inquiry_allowed")
+
+    def load_active_vendor_images(self, *args, **kwargs):
+        self.__getattr__("load_active_vendor_images")
+
+    def persist_reorder(self, *args, **kwargs):
+        self.__getattr__("persist_reorder")
+
+    def create_at_next_order(self, *args, **kwargs):
+        self.__getattr__("create_at_next_order")
 
 
 class AllowOwner:
@@ -124,7 +150,9 @@ def test_reorder_loads_and_returns_complete_portfolio_with_more_than_100_items()
     assert tuple(item.id for item in result.items) == requested_ids
 
     assert len(reorder_uow.persist_calls) == 1
-    persisted_vendor_id, persisted_images, expected_versions = reorder_uow.persist_calls[0]
+    persisted_vendor_id, persisted_images, expected_versions = (
+        reorder_uow.persist_calls[0]
+    )
     assert persisted_vendor_id == vendor_id
     assert tuple(image.id for image in persisted_images) == requested_ids
     assert tuple(expected_versions) == requested_ids

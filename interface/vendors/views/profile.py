@@ -1,31 +1,36 @@
 from __future__ import annotations
 
-from ..vendor_view_common import *
-from ..vendor_view_common import _validation_error_response
-from ..vendor_view_common import _get_current_vendor_profile
-from ..vendor_view_common import _serialize_profile
-from ..vendor_view_common import _actor
-from ..vendor_view_common import _branding_media_error
-from ..vendor_view_common import _safe_public_branding_url
-from ..vendor_view_common import _infer_image_content_type
-from ..vendor_view_common import _vendor_profile_incomplete_response
-from ..vendor_view_common import _has_submitted_verification_document
-from ..vendor_view_common import _get_public_marketplace_stats
-from ..vendor_view_common import _add_success_contract
-from ..vendor_view_common import _normalize_response_contract
-from application.vendors.shared.commands import OMITTED
 from django.views.decorators.csrf import ensure_csrf_cookie
+
+from application.vendors.shared.commands import OMITTED
 from infrastructure.repos.analytics.metrics import log_profile_view
 
-from ..vendor_view_common import _get_vendor_onboarding_state
-from ..vendor_view_common import _profile_completion_errors
-from ..vendor_view_common import _vendor_onboarding_state
-
+from ..vendor_view_common import *
+from ..vendor_view_common import (
+    _actor,
+    _add_success_contract,
+    _branding_media_error,
+    _get_current_vendor_profile,
+    _get_public_marketplace_stats,
+    _get_vendor_onboarding_state,
+    _has_submitted_verification_document,
+    _infer_image_content_type,
+    _normalize_response_contract,
+    _profile_completion_errors,
+    _safe_public_branding_url,
+    _serialize_profile,
+    _validation_error_response,
+    _vendor_onboarding_state,
+    _vendor_profile_incomplete_response,
+)
 
 PDF_EOF_TAIL_BYTES = 2048
 PDF_SCAN_OVERLAP_BYTES = 32
 PDF_HEADER_BYTES = 4
-PDF_PAGE_MARKERS = (bytes.fromhex("2f54797065202f50616765"), bytes.fromhex("2f547970652f50616765"))
+PDF_PAGE_MARKERS = (
+    bytes.fromhex("2f54797065202f50616765"),
+    bytes.fromhex("2f547970652f50616765"),
+)
 PDF_PROTECTION_MARKER = bytes.fromhex("2f456e6372797074")
 PDF_EOF_MARKER = bytes.fromhex("2525454f46")
 PDF_HEADER_MARKER = bytes.fromhex("25504446")
@@ -35,7 +40,10 @@ def _resolve_profile_expected_version(request, profile):
     expected_version, version_error = resolve_expected_version(request)
     if version_error is None:
         return expected_version, None
-    if isinstance(version_error.data, dict) and version_error.data.get("code") == "vendor_expected_version_required":
+    if (
+        isinstance(version_error.data, dict)
+        and version_error.data.get("code") == "vendor_expected_version_required"
+    ):
         return profile.version, None
     return None, version_error
 
@@ -49,7 +57,9 @@ class VendorProfileView(APIView):
         profile, error_response = _get_current_vendor_profile(request)
         if error_response:
             return error_response
-        return response_with_version(Response(_serialize_profile(profile)), profile.version)
+        return response_with_version(
+            Response(_serialize_profile(profile)), profile.version
+        )
 
     def post(self, request):
         """Create a new vendor profile for the current user."""
@@ -74,10 +84,13 @@ class VendorProfileView(APIView):
         try:
             command_handlers = get_command_handlers()
             profile = command_handlers.create_profile(cmd)
-            return response_with_version(Response(
-                _serialize_profile(profile, message="Vendor profile saved."),
-                status=status.HTTP_201_CREATED,
-            ), profile.version)
+            return response_with_version(
+                Response(
+                    _serialize_profile(profile, message="Vendor profile saved."),
+                    status=status.HTTP_201_CREATED,
+                ),
+                profile.version,
+            )
         except Exception as exc:
             mapped = map_vendor_exception(exc)
             if mapped is not None:
@@ -94,12 +107,14 @@ class VendorProfileView(APIView):
         if not serializer.is_valid():
             return _validation_error_response(serializer.errors, profile=profile)
         data = serializer.validated_data
-        expected_version, version_error = _resolve_profile_expected_version(request, profile)
+        expected_version, version_error = _resolve_profile_expected_version(
+            request, profile
+        )
         if version_error:
             return version_error
 
         def _field(name: str):
-            return data[name] if name in data else OMITTED
+            return data.get(name, OMITTED)
 
         cmd = UpdateVendorProfileCommand(
             actor=_actor(request),
@@ -118,7 +133,12 @@ class VendorProfileView(APIView):
         try:
             command_handlers = get_command_handlers()
             updated_profile = command_handlers.update_profile(cmd)
-            return response_with_version(Response(_serialize_profile(updated_profile, message="Vendor profile saved.")), updated_profile.version)
+            return response_with_version(
+                Response(
+                    _serialize_profile(updated_profile, message="Vendor profile saved.")
+                ),
+                updated_profile.version,
+            )
         except Exception as exc:
             mapped = map_vendor_exception(exc)
             if mapped is not None:
@@ -179,7 +199,9 @@ class VendorBrandingMediaView(APIView):
                     "code": VENDOR_PROFILE_MEDIA_UPLOAD_FAILED_CODE,
                     "message": "Vendor profile media upload failed.",
                     "detail": "Upload did not return a safe public image URL.",
-                    "field_errors": {"image": ["Upload did not return a safe public image URL."]},
+                    "field_errors": {
+                        "image": ["Upload did not return a safe public image URL."]
+                    },
                 },
                 status=status.HTTP_502_BAD_GATEWAY,
             )
@@ -192,13 +214,21 @@ class VendorBrandingMediaView(APIView):
         else:
             vendor.profile_image_url = secure_url
             vendor.profile_image_public_id = upload_result.get("public_id")
-            update_fields = ["profile_image_url", "profile_image_public_id", "updated_at"]
+            update_fields = [
+                "profile_image_url",
+                "profile_image_public_id",
+                "updated_at",
+            ]
         vendor.save(update_fields=update_fields)
         if self.media_kind == "cover":
             self._enqueue_projection_update(vendor)
 
-        updated_profile = get_query_handlers().get_vendor(GetVendorQuery(actor=_actor(request), vendor_id=vendor.id))
-        return Response(_serialize_profile(updated_profile, message="Vendor profile media saved."))
+        updated_profile = get_query_handlers().get_vendor(
+            GetVendorQuery(actor=_actor(request), vendor_id=vendor.id)
+        )
+        return Response(
+            _serialize_profile(updated_profile, message="Vendor profile media saved.")
+        )
 
     def delete(self, request):
         profile, error_response = _get_current_vendor_profile(request)
@@ -206,7 +236,11 @@ class VendorBrandingMediaView(APIView):
             return error_response
 
         vendor = VendorProfileModel.objects.get(id=profile.id, user_id=request.user.id)
-        public_id = vendor.cover_image_public_id if self.media_kind == "cover" else vendor.profile_image_public_id
+        public_id = (
+            vendor.cover_image_public_id
+            if self.media_kind == "cover"
+            else vendor.profile_image_public_id
+        )
         self._delete_cloudinary_image(public_id)
         if self.media_kind == "cover":
             vendor.cover_image_url = None
@@ -215,40 +249,62 @@ class VendorBrandingMediaView(APIView):
         else:
             vendor.profile_image_url = None
             vendor.profile_image_public_id = None
-            update_fields = ["profile_image_url", "profile_image_public_id", "updated_at"]
+            update_fields = [
+                "profile_image_url",
+                "profile_image_public_id",
+                "updated_at",
+            ]
         vendor.save(update_fields=update_fields)
         if self.media_kind == "cover":
             self._enqueue_projection_update(vendor)
 
-        updated_profile = get_query_handlers().get_vendor(GetVendorQuery(actor=_actor(request), vendor_id=vendor.id))
-        return Response(_serialize_profile(updated_profile, message="Vendor profile media removed."))
+        updated_profile = get_query_handlers().get_vendor(
+            GetVendorQuery(actor=_actor(request), vendor_id=vendor.id)
+        )
+        return Response(
+            _serialize_profile(updated_profile, message="Vendor profile media removed.")
+        )
 
     def _validate_branding_image(self, uploaded_media) -> Response | None:
         content_type = (getattr(uploaded_media, "content_type", "") or "").lower()
         filename = uploaded_media.name or ""
         extension = Path(filename).suffix.lower()
         if extension not in {".jpg", ".jpeg", ".png", ".webp"}:
-            return _branding_media_error(self.media_kind, "Only JPEG, PNG, or WEBP image files are allowed.")
+            return _branding_media_error(
+                self.media_kind, "Only JPEG, PNG, or WEBP image files are allowed."
+            )
         if uploaded_media.size > self.max_upload_size:
             size_mb = self.max_upload_size // (1024 * 1024)
-            return _branding_media_error(self.media_kind, f"Image file is too large. Maximum size is {size_mb}MB.")
+            return _branding_media_error(
+                self.media_kind,
+                f"Image file is too large. Maximum size is {size_mb}MB.",
+            )
 
-        current_position = uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        current_position = (
+            uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        )
         try:
             uploaded_media.seek(0)
             header = uploaded_media.read(128)
         finally:
             try:
                 uploaded_media.seek(current_position or 0)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - deliberate boundary catch
                 pass
         inferred_type = _infer_image_content_type(extension, header)
-        if content_type not in ALLOWED_VENDOR_BRANDING_IMAGE_TYPES or inferred_type != content_type:
-            return _branding_media_error(self.media_kind, "Image type does not match the uploaded file.")
+        if (
+            content_type not in ALLOWED_VENDOR_BRANDING_IMAGE_TYPES
+            or inferred_type != content_type
+        ):
+            return _branding_media_error(
+                self.media_kind, "Image type does not match the uploaded file."
+            )
 
         dimensions = self._image_dimensions(uploaded_media)
         if dimensions is None:
-            return _branding_media_error(self.media_kind, "This image could not be read. Upload a valid image.")
+            return _branding_media_error(
+                self.media_kind, "This image could not be read. Upload a valid image."
+            )
         width, height = dimensions
         if width < self.min_width or height < self.min_height:
             return _branding_media_error(
@@ -256,11 +312,15 @@ class VendorBrandingMediaView(APIView):
                 f"Image is too small. Minimum size is {self.min_width}x{self.min_height}px.",
             )
         if self.media_kind == "cover" and width <= height:
-            return _branding_media_error(self.media_kind, "Cover image must use a landscape orientation.")
+            return _branding_media_error(
+                self.media_kind, "Cover image must use a landscape orientation."
+            )
         return None
 
     def _image_dimensions(self, uploaded_media) -> tuple[int, int] | None:
-        current_position = uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        current_position = (
+            uploaded_media.tell() if hasattr(uploaded_media, "tell") else None
+        )
         try:
             from PIL import Image
 
@@ -270,12 +330,12 @@ class VendorBrandingMediaView(APIView):
             uploaded_media.seek(0)
             with Image.open(uploaded_media) as image:
                 return image.size
-        except Exception:
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
             return None
         finally:
             try:
                 uploaded_media.seek(current_position or 0)
-            except Exception:
+            except Exception:  # noqa: BLE001, S110 - deliberate boundary catch
                 pass
 
     def _delete_cloudinary_image(self, public_id: str | None) -> None:
@@ -284,11 +344,17 @@ class VendorBrandingMediaView(APIView):
         try:
             CloudinaryAdapter().delete_image(public_id)
         except Exception:
-            logger.warning("Vendor branding Cloudinary delete failed.", extra={"public_id": public_id}, exc_info=True)
+            logger.warning(
+                "Vendor branding Cloudinary delete failed.",
+                extra={"public_id": public_id},
+                exc_info=True,
+            )
 
     def _enqueue_projection_update(self, vendor: VendorProfileModel) -> None:
         def enqueue():
-            from interface.governance.marketplace_outbox import enqueue_vendor_projection
+            from interface.governance.marketplace_outbox import (
+                enqueue_vendor_projection,
+            )
 
             enqueue_vendor_projection(vendor, reason="vendor_cover_image_updated")
 
@@ -352,14 +418,20 @@ class VendorSubmitForReviewView(APIView):
                 {
                     "code": "vendor_verification_document_required",
                     "message": "Upload a verification PDF before submitting your profile for review.",
-                    "field_errors": {"document": ["Upload a verification PDF before submitting your profile for review."]},
+                    "field_errors": {
+                        "document": [
+                            "Upload a verification PDF before submitting your profile for review."
+                        ]
+                    },
                     "onboarding": onboarding,
                     "action": onboarding["action"],
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        expected_version, version_error = _resolve_profile_expected_version(request, profile)
+        expected_version, version_error = _resolve_profile_expected_version(
+            request, profile
+        )
         if version_error:
             return version_error
 
@@ -372,7 +444,11 @@ class VendorSubmitForReviewView(APIView):
             command_handlers = get_command_handlers()
             updated_profile = command_handlers.submit_for_review(cmd)
             return response_with_version(
-                Response(_serialize_profile(updated_profile, message="Profile submitted for review.")),
+                Response(
+                    _serialize_profile(
+                        updated_profile, message="Profile submitted for review."
+                    )
+                ),
                 updated_profile.version,
             )
         except Exception as exc:
@@ -409,10 +485,12 @@ class VendorVerificationDocumentView(APIView):
                     "onboarding": onboarding,
                     "action": onboarding["action"],
                 },
-                status=status.HTTP_404_NOT_FOUND
+                status=status.HTTP_404_NOT_FOUND,
             )
 
-        documents = VerificationDocument.objects.filter(vendor_id=profile.id).order_by("-created_at")
+        documents = VerificationDocument.objects.filter(vendor_id=profile.id).order_by(
+            "-created_at"
+        )
         return Response([self._serialize_document(document) for document in documents])
 
     def post(self, request):
@@ -440,7 +518,9 @@ class VendorVerificationDocumentView(APIView):
 
         validation_error = self._validate_pdf(uploaded_document)
         if validation_error:
-            return self._document_contract(Response(validation_error, status=status.HTTP_400_BAD_REQUEST))
+            return self._document_contract(
+                Response(validation_error, status=status.HTTP_400_BAD_REQUEST)
+            )
 
         document_id = uuid.uuid4()
         if hasattr(uploaded_document, "seek"):
@@ -475,7 +555,9 @@ class VendorVerificationDocumentView(APIView):
             process_vendor_verification_document_task.delay(str(document.id))
         except Exception:
             processing_deferred = True
-            document.upload_status = VerificationDocument.UploadStatus.PROCESSING_DEFERRED
+            document.upload_status = (
+                VerificationDocument.UploadStatus.PROCESSING_DEFERRED
+            )
             document.save(update_fields=["upload_status", "updated_at"])
             logger.exception(
                 "Vendor verification document dispatch deferred.",
@@ -495,29 +577,47 @@ class VendorVerificationDocumentView(APIView):
         return self._document_contract(response)
 
     def _validate_pdf(self, uploaded_document) -> dict | None:
-        max_size = int(getattr(settings, "VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB", 5)) * 1024 * 1024
+        max_size = (
+            int(getattr(settings, "VENDOR_VERIFICATION_DOCUMENT_MAX_SIZE_MB", 5))
+            * 1024
+            * 1024
+        )
         filename = uploaded_document.name or ""
         content_type = (getattr(uploaded_document, "content_type", "") or "").lower()
         if content_type != PDF_MIME_TYPE:
-            return {"document": ["Verification documents must be uploaded as PDF files."]}
+            return {
+                "document": ["Verification documents must be uploaded as PDF files."]
+            }
         if not filename.lower().endswith(".pdf"):
             return {"document": ["Verification document filename must end with .pdf."]}
         if uploaded_document.size > max_size:
-            return {"document": [f"Verification document is too large. Maximum size is {max_size // (1024 * 1024)}MB."]}
+            return {
+                "document": [
+                    f"Verification document is too large. Maximum size is {max_size // (1024 * 1024)}MB."
+                ]
+            }
 
         scan = self._scan_pdf(uploaded_document)
         if not scan["starts_with_pdf"]:
             return {"document": ["Verification document is not a valid PDF file."]}
         if not scan["has_eof_marker"]:
-            return {"document": ["Verification document appears to be incomplete or corrupt."]}
+            return {
+                "document": [
+                    "Verification document appears to be incomplete or corrupt."
+                ]
+            }
         if scan["is_protected"]:
             return {"document": ["Password-protected PDFs cannot be processed."]}
         if not scan["has_page"]:
-            return {"document": ["Verification document must contain at least one page."]}
+            return {
+                "document": ["Verification document must contain at least one page."]
+            }
         return None
 
     def _scan_pdf(self, uploaded_document) -> dict:
-        current_position = uploaded_document.tell() if hasattr(uploaded_document, "tell") else None
+        current_position = (
+            uploaded_document.tell() if hasattr(uploaded_document, "tell") else None
+        )
         header = b""
         tail = b""
         overlap = b""
@@ -564,7 +664,8 @@ class VendorVerificationDocumentView(APIView):
             "mime_type": document.mime_type,
             "file_size": document.file_size,
             "secure_url": document.cloudinary_secure_url or document.secure_url,
-            "cloudinary_secure_url": document.cloudinary_secure_url or document.secure_url,
+            "cloudinary_secure_url": document.cloudinary_secure_url
+            or document.secure_url,
             "upload_status": document.upload_status,
             "verification_status": document.verification_status,
             "failure_reason": document.failure_reason,
@@ -601,10 +702,16 @@ class PublicVendorProfileView(APIView):
             approval_status=ServicePackageModel.ApprovalStatus.APPROVED,
         ).order_by("price", "created_at")
         vendor = (
-            VendorProfileModel.objects.filter(id=vendor_id, status=VendorProfileModel.Status.APPROVED)
+            VendorProfileModel.objects.filter(
+                id=vendor_id, status=VendorProfileModel.Status.APPROVED
+            )
             .prefetch_related(
-                Prefetch("images", queryset=public_portfolio, to_attr="public_portfolio"),
-                Prefetch("packages", queryset=public_packages, to_attr="public_packages"),
+                Prefetch(
+                    "images", queryset=public_portfolio, to_attr="public_portfolio"
+                ),
+                Prefetch(
+                    "packages", queryset=public_packages, to_attr="public_packages"
+                ),
             )
             .first()
         )
@@ -614,7 +721,11 @@ class PublicVendorProfileView(APIView):
         try:
             log_profile_view(vendor.id)
         except Exception:
-            logger.warning("Vendor profile view tracking failed.", extra={"vendor_id": str(vendor.id)}, exc_info=True)
+            logger.warning(
+                "Vendor profile view tracking failed.",
+                extra={"vendor_id": str(vendor.id)},
+                exc_info=True,
+            )
 
         marketplace_stats = _get_public_marketplace_stats(vendor.id)
         return api_success(

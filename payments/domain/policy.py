@@ -1,16 +1,16 @@
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Optional, Any
+from typing import Any
 
 from .entities import Payment
-from .enums import PaymentStatus, PaymentEnv
+from .enums import PaymentStatus
 
 
 @dataclass(frozen=True)
 class PolicyResult:
     allowed: bool
-    reason: Optional[str] = None
-    next_state: Optional[PaymentStatus] = None
+    reason: str | None = None
+    next_state: PaymentStatus | None = None
     fraud_signal: bool = False
 
 
@@ -40,7 +40,9 @@ class PaymentPolicy:
         return PolicyResult(allowed=True, next_state=PaymentStatus.PENDING)
 
     @staticmethod
-    def _evaluate_confirm_success(payment: Payment, context, now: datetime) -> PolicyResult:
+    def _evaluate_confirm_success(
+        payment: Payment, context, now: datetime
+    ) -> PolicyResult:
         # Context must contain: provider_verified, provider_reference, provider_amount_minor,
         # provider_currency, environment
         fraud = False

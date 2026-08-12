@@ -1,11 +1,14 @@
-from datetime import UTC, datetime, timedelta
 import uuid
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
 
 from application.identity.errors import OAuthRelinkRequiresStepUp
-from application.identity.oauth import ConfirmOAuthRelinkCommand, ConfirmOAuthRelinkUseCase
+from application.identity.oauth import (
+    ConfirmOAuthRelinkCommand,
+    ConfirmOAuthRelinkUseCase,
+)
 from application.identity.oauth.confirm_oauth_relink import OAUTH_RELINK_STEP_UP_PURPOSE
 from domain.identity.account import User, UserRole
 from domain.identity.credentials import Email
@@ -31,7 +34,6 @@ class RecordingUnitOfWork:
     def __exit__(self, exc_type, exc, traceback):
         if exc_type is not None or not self.committed:
             self.rolled_back = True
-        return None
 
     def commit(self):
         self.committed = True
@@ -81,13 +83,25 @@ def _use_case(*, account, oauth_identity, grant_valid=True, unit_of_work=None):
         clock=FixedClock(),
         unit_of_work=unit_of_work,
     )
-    return use_case, account_repository, oauth_repository, step_up_grant_verifier, event_outbox
+    return (
+        use_case,
+        account_repository,
+        oauth_repository,
+        step_up_grant_verifier,
+        event_outbox,
+    )
 
 
 def test_confirm_oauth_relink_requires_valid_step_up_grant():
     account = _target_account()
     oauth_identity = _oauth_identity(owner_id=uuid.uuid4())
-    use_case, account_repository, oauth_repository, step_up_grant_verifier, event_outbox = _use_case(
+    (
+        use_case,
+        account_repository,
+        oauth_repository,
+        step_up_grant_verifier,
+        event_outbox,
+    ) = _use_case(
         account=account,
         oauth_identity=oauth_identity,
         grant_valid=False,
@@ -120,7 +134,13 @@ def test_confirm_oauth_relink_persists_binding_and_dispatches_after_step_up():
     account = _target_account()
     oauth_identity = _oauth_identity(owner_id=uuid.uuid4())
     unit_of_work = RecordingUnitOfWork()
-    use_case, account_repository, oauth_repository, step_up_grant_verifier, event_outbox = _use_case(
+    (
+        use_case,
+        account_repository,
+        oauth_repository,
+        step_up_grant_verifier,
+        event_outbox,
+    ) = _use_case(
         account=account,
         oauth_identity=oauth_identity,
         grant_valid=True,

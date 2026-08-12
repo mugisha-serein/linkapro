@@ -4,9 +4,9 @@ import uuid
 
 import pytest
 
+from application.vendors.errors import InvalidVendorCommand
 from application.vendors.portfolio.commands import ReorderPortfolioImagesCommand
 from application.vendors.shared.commands import AuthenticatedActor, ResourceVersion
-from application.vendors.errors import InvalidVendorCommand
 
 
 @pytest.mark.parametrize(

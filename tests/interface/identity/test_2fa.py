@@ -1,18 +1,19 @@
 from copy import deepcopy
+from typing import ClassVar
 from unittest.mock import Mock
 
+import pyotp
 import pytest
 from django.conf import settings as django_settings
 from django.core.cache import cache
 from django.test import override_settings
-from django.utils import timezone
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
-import pyotp
 
 from domain.identity.mfa import TOTPSecret
-from interface.identity.models import User
 from infrastructure.identity.django_user_repository import DjangoUserRepository
+from interface.identity.models import User
 
 pytestmark = pytest.mark.django_db
 
@@ -26,7 +27,7 @@ class _KeyProvider:
         return self._PREFIX + dek
 
     def unwrap_dek(self, wrapped):
-        return wrapped[len(self._PREFIX):]
+        return wrapped[len(self._PREFIX) :]
 
 
 def _mfa_enrollment_throttle_config(rate: str) -> dict:
@@ -42,8 +43,8 @@ class TestTwoFactor:
     @pytest.fixture(autouse=True)
     def setup(self, monkeypatch):
         class InMemoryTokenBlacklist:
-            blacklisted = set()
-            blacklisted_families = set()
+            blacklisted: ClassVar[set[str]] = set()
+            blacklisted_families: ClassVar[set[str]] = set()
 
             def is_blacklisted(self, jti):
                 return jti in self.blacklisted
@@ -61,13 +62,20 @@ class TestTwoFactor:
                 return self.is_blacklisted(grant.grant_id)
 
             def blacklist_mfa_grant(self, grant):
-                self.blacklist(grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now()))
+                self.blacklist(
+                    grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now())
+                )
 
         def django_user_repository_factory():
             return DjangoUserRepository(key_provider=_KeyProvider())
 
-        monkeypatch.setattr("interface.identity.services.DjangoUserRepository", django_user_repository_factory)
-        monkeypatch.setattr("interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist)
+        monkeypatch.setattr(
+            "interface.identity.services.DjangoUserRepository",
+            django_user_repository_factory,
+        )
+        monkeypatch.setattr(
+            "interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist
+        )
         self.repo = DjangoUserRepository(key_provider=_KeyProvider())
         self.client = APIClient()
 
@@ -237,8 +245,8 @@ class TestStepUpProtection:
     @pytest.fixture(autouse=True)
     def setup(self, monkeypatch):
         class InMemoryTokenBlacklist:
-            blacklisted = set()
-            blacklisted_families = set()
+            blacklisted: ClassVar[set[str]] = set()
+            blacklisted_families: ClassVar[set[str]] = set()
 
             def is_blacklisted(self, jti):
                 return jti in self.blacklisted
@@ -256,13 +264,20 @@ class TestStepUpProtection:
                 return self.is_blacklisted(grant.grant_id)
 
             def blacklist_mfa_grant(self, grant):
-                self.blacklist(grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now()))
+                self.blacklist(
+                    grant.grant_id, grant.remaining_ttl_seconds(now=timezone.now())
+                )
 
         def django_user_repository_factory():
             return DjangoUserRepository(key_provider=_KeyProvider())
 
-        monkeypatch.setattr("interface.identity.services.DjangoUserRepository", django_user_repository_factory)
-        monkeypatch.setattr("interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist)
+        monkeypatch.setattr(
+            "interface.identity.services.DjangoUserRepository",
+            django_user_repository_factory,
+        )
+        monkeypatch.setattr(
+            "interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist
+        )
         self.client = APIClient()
 
     def _user(self, **kwargs):
@@ -321,7 +336,9 @@ class TestStepUpProtection:
             _use_case,
         )
 
-        response = self.client.post(reverse("step-up"), {"password": "StrongPass1"}, format="json")
+        response = self.client.post(
+            reverse("step-up"), {"password": "StrongPass1"}, format="json"
+        )
 
         assert response.status_code == 200
         assert response.data["code"] == "step_up_granted"
@@ -344,7 +361,9 @@ class TestStepUpProtection:
             _use_case,
         )
 
-        response = self.client.post(reverse("step-up"), {"password": "WrongPass1"}, format="json")
+        response = self.client.post(
+            reverse("step-up"), {"password": "WrongPass1"}, format="json"
+        )
 
         assert response.status_code == 400
         assert response.data["code"] == "invalid_credentials"

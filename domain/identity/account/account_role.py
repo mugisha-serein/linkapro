@@ -1,4 +1,5 @@
 """Identity account roles."""
+
 from enum import Enum
 
 

@@ -1,7 +1,8 @@
-import pytest
 from unittest.mock import patch
-from django.urls import reverse
+
+import pytest
 from django.http import JsonResponse
+from django.urls import reverse
 from rest_framework.test import APIClient
 
 pytestmark = pytest.mark.django_db
@@ -39,4 +40,5 @@ def test_webhook_accepts_correct_hash(mock_post, settings):
 
 def test_constant_time_comparison_used():
     from interface.payments.views import secrets as sec
+
     assert hasattr(sec, "compare_digest")

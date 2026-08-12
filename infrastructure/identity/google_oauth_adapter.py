@@ -1,6 +1,7 @@
-from urllib.parse import urlencode
 import time
 from datetime import timedelta
+from typing import ClassVar
+from urllib.parse import urlencode
 
 import requests
 from django.conf import settings
@@ -21,7 +22,10 @@ class GoogleOAuthAdapter:
     TOKEN_URL = "https://oauth2.googleapis.com/token"
     TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo"
     USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
-    VALID_ISSUERS = {"accounts.google.com", "https://accounts.google.com"}
+    VALID_ISSUERS: ClassVar[set[str]] = {
+        "accounts.google.com",
+        "https://accounts.google.com",
+    }
 
     def build_auth_url(self, state: str | None = None) -> str:
         client_id = settings.GOOGLE_CLIENT_ID
@@ -61,7 +65,9 @@ class GoogleOAuthAdapter:
         try:
             response = requests.post(self.TOKEN_URL, data=payload, timeout=10)
         except requests.RequestException as exc:
-            raise GoogleOAuthAdapterError("Failed to reach Google token endpoint") from exc
+            raise GoogleOAuthAdapterError(
+                "Failed to reach Google token endpoint"
+            ) from exc
 
         if not response.ok:
             raise GoogleOAuthAdapterError("Google token exchange failed")
@@ -75,7 +81,9 @@ class GoogleOAuthAdapter:
         self._validate_id_token(id_token)
         return data
 
-    def build_login_command(self, code: str, *, signup_role: AccountRole) -> GoogleLoginCommand:
+    def build_login_command(
+        self, code: str, *, signup_role: AccountRole
+    ) -> GoogleLoginCommand:
         token_data = self.exchange_code(code)
         user_data = self.get_user_info(token_data["access_token"])
         return self._to_login_command(
@@ -89,7 +97,9 @@ class GoogleOAuthAdapter:
         try:
             response = requests.get(self.USERINFO_URL, headers=headers, timeout=10)
         except requests.RequestException as exc:
-            raise GoogleOAuthAdapterError("Failed to reach Google userinfo endpoint") from exc
+            raise GoogleOAuthAdapterError(
+                "Failed to reach Google userinfo endpoint"
+            ) from exc
 
         if not response.ok:
             raise GoogleOAuthAdapterError("Google userinfo request failed")
@@ -98,7 +108,9 @@ class GoogleOAuthAdapter:
         google_id = data.get("sub")
         email = data.get("email")
         if not google_id or not email:
-            raise GoogleOAuthAdapterError("Google userinfo missing required identity fields")
+            raise GoogleOAuthAdapterError(
+                "Google userinfo missing required identity fields"
+            )
         email_verified = data.get("email_verified")
         if email_verified is not True:
             # Fail closed: a missing or falsy email_verified claim must never be
@@ -126,7 +138,9 @@ class GoogleOAuthAdapter:
         google_id = str(user_data.get("google_id") or "").strip()
         email = Email(str(user_data.get("email") or "").strip().lower())
         if not google_id:
-            raise GoogleOAuthAdapterError("Google userinfo missing required identity fields")
+            raise GoogleOAuthAdapterError(
+                "Google userinfo missing required identity fields"
+            )
         if user_data.get("email_verified") is not True:
             # Fail closed even when _to_login_command is invoked directly with
             # hand-built userinfo; only an explicit True claim is trusted.
@@ -200,7 +214,9 @@ class GoogleOAuthAdapter:
                 if int(exp) <= int(time.time()):
                     raise GoogleOAuthAdapterError("Google id_token is expired")
             except ValueError as exc:
-                raise GoogleOAuthAdapterError("Google id_token exp claim is invalid") from exc
+                raise GoogleOAuthAdapterError(
+                    "Google id_token exp claim is invalid"
+                ) from exc
 
     @staticmethod
     def _enforce_https_in_production(url: str, field_name: str) -> None:

@@ -1,12 +1,9 @@
-import pytest
-from payments.domain.velocity import (
-    VelocityPolicy, VelocityResult, VelocityContext,
-    FraudPatternPolicy, FraudResult, FraudContext,
-)
-from payments.domain.value_objects import Money, Currency
-from payments.domain.entities import Payment
-from payments.domain.enums import PaymentMethod, PaymentEnv
 from domain.shared.utils import utc_now
+from payments.domain.velocity import (
+    VelocityContext,
+    VelocityPolicy,
+)
+
 
 def make_context(**kwargs):
     defaults = {

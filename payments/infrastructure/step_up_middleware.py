@@ -1,9 +1,11 @@
 import json
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal
+
 from django.http import JsonResponse
-from payments.domain.step_up_policy import StepUpPolicy
-from payments.domain.value_objects import Money, Currency
+
 from domain.shared.utils import utc_now
+from payments.domain.step_up_policy import StepUpPolicy
+from payments.domain.value_objects import Currency, Money
 
 
 class StepUpEnforcementMiddleware:
@@ -26,13 +28,15 @@ class StepUpEnforcementMiddleware:
                     try:
                         amount = Decimal(amount_str)
                         money = Money.from_decimal(amount, Currency(currency_code))
-                        result = StepUpPolicy.is_step_up_required(money, step_up, utc_now())
+                        result = StepUpPolicy.is_step_up_required(
+                            money, step_up, utc_now()
+                        )
                         if result.required:
-                            return JsonResponse({
-                                "error": "step_up_required",
-                                "challenge_token": "..."
-                            }, status=403)
-                    except (InvalidOperation, ValueError, Exception):
+                            return JsonResponse(
+                                {"error": "step_up_required", "challenge_token": "..."},
+                                status=403,
+                            )
+                    except Exception:  # noqa: BLE001, S110 - deliberate boundary catch
                         # Let the view handle validation – don't block
                         pass
 

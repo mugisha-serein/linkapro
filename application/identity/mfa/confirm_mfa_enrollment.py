@@ -1,16 +1,18 @@
 """Confirm TOTP MFA enrollment for an account."""
 
-from application.identity.mfa.confirm_mfa_enrollment_command import VerifyTwoFactorSetupCommand
 from application.identity.errors import InvalidTwoFactorCodeError, UserNotFoundError
+from application.identity.mfa.confirm_mfa_enrollment_command import (
+    VerifyTwoFactorSetupCommand,
+)
 from application.identity.shared.ports import (
-    EventOutbox,
-    TotpSecretRepository,
     AccountRepository,
+    EventOutbox,
+    IdentityUnitOfWork,
     MfaEnrollmentRepository,
     MfaEnrollmentState,
     MfaReplayStore,
+    TotpSecretRepository,
     TotpService,
-    IdentityUnitOfWork,
 )
 from domain.identity.mfa import (
     MfaChallengePolicy,
@@ -54,12 +56,16 @@ class ConfirmMfaEnrollmentUseCase:
         now = utc_now()
         result = self.mfa_policy.verify_challenge(
             challenge=challenge,
-            accepted=self.totp_service.verify(TOTPSecret(setup_state.secret), cmd.token, now=now),
+            accepted=self.totp_service.verify(
+                TOTPSecret(setup_state.secret), cmd.token, now=now
+            ),
             now=now,
         )
         if not result.accepted:
             self.mfa_enrollment_repository.save(
-                MfaEnrollmentState(challenge=result.challenge, secret=setup_state.secret),
+                MfaEnrollmentState(
+                    challenge=result.challenge, secret=setup_state.secret
+                ),
                 ttl=self.mfa_policy.remaining_challenge_ttl_seconds(
                     result.challenge,
                     now=now,
@@ -75,7 +81,9 @@ class ConfirmMfaEnrollmentUseCase:
         )
 
         with self.unit_of_work as unit_of_work:
-            self.totp_secret_repository.set_totp_secret(user.id, TOTPSecret(setup_state.secret))
+            self.totp_secret_repository.set_totp_secret(
+                user.id, TOTPSecret(setup_state.secret)
+            )
             user.enable_two_factor()
             self.account_repository.save(user)
             for event in user.pull_events():

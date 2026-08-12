@@ -4,21 +4,24 @@ import uuid
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from enum import Enum
-from typing import ClassVar, Optional
+from typing import ClassVar
 
 from domain.shared.utils import utc_now
-from domain.vendors.profile.errors import InvalidVendorTransition, VendorProfileValidationError
+from domain.vendors.profile.errors import (
+    InvalidVendorTransition,
+    VendorProfileValidationError,
+)
 from domain.vendors.profile.events import (
     VendorApproved,
     VendorProfileUpdated,
-    VendorRejected,
     VendorReinstated,
+    VendorRejected,
     VendorSubmittedForReview,
     VendorSuspended,
 )
 from domain.vendors.shared.aggregate import (
-    DomainAggregate,
     _UNSET,
+    DomainAggregate,
     _normalize_datetime,
     _normalize_email,
     _normalize_enum,
@@ -32,7 +35,12 @@ from domain.vendors.shared.aggregate import (
     _validate_public_id_url_pair,
     _validated_transition_reason,
 )
-from domain.vendors.shared.validation import MIN_VENDOR_DESCRIPTION_LENGTH, TEXT_LIMITS, add_error
+from domain.vendors.shared.validation import (
+    MIN_VENDOR_DESCRIPTION_LENGTH,
+    TEXT_LIMITS,
+    add_error,
+)
+
 
 class VendorStatus(str, Enum):
     DRAFT = "draft"
@@ -40,6 +48,7 @@ class VendorStatus(str, Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     SUSPENDED = "suspended"
+
 
 class ServiceCategory(str, Enum):
     PHOTOGRAPHY = "photography"
@@ -51,7 +60,10 @@ class ServiceCategory(str, Enum):
     ATTIRE = "attire"
     OTHER = "other"
 
-def profile_completion_errors_for(profile: object, required_fields: tuple[str, ...]) -> dict[str, list[str]]:
+
+def profile_completion_errors_for(
+    profile: object, required_fields: tuple[str, ...]
+) -> dict[str, list[str]]:
     errors: dict[str, list[str]] = {}
     for field_name in required_fields:
         value = getattr(profile, field_name, None)
@@ -60,13 +72,19 @@ def profile_completion_errors_for(profile: object, required_fields: tuple[str, .
 
     category = getattr(profile, "category", None)
     category_value = getattr(category, "value", category)
-    if category_value == ServiceCategory.OTHER.value and not (getattr(profile, "custom_category", None) or "").strip():
-        errors["custom_category"] = ["Tell us what service you provide when choosing Other."]
+    if (
+        category_value == ServiceCategory.OTHER.value
+        and not (getattr(profile, "custom_category", None) or "").strip()
+    ):
+        errors["custom_category"] = [
+            "Tell us what service you provide when choosing Other."
+        ]
 
     description = getattr(profile, "description", None)
     if description and len(str(description).strip()) < MIN_VENDOR_DESCRIPTION_LENGTH:
         errors["description"] = ["Use at least 20 characters for your description."]
     return errors
+
 
 @dataclass
 class VendorProfile(DomainAggregate):
@@ -89,17 +107,17 @@ class VendorProfile(DomainAggregate):
     service_area: str
     contact_email: str
     contact_phone: str
-    custom_category: Optional[str] = None
-    website: Optional[str] = None
-    profile_image_url: Optional[str] = None
-    profile_image_public_id: Optional[str] = None
-    cover_image_url: Optional[str] = None
-    cover_image_public_id: Optional[str] = None
+    custom_category: str | None = None
+    website: str | None = None
+    profile_image_url: str | None = None
+    profile_image_public_id: str | None = None
+    cover_image_url: str | None = None
+    cover_image_public_id: str | None = None
     status: VendorStatus = VendorStatus.DRAFT
-    submitted_at: Optional[datetime] = None
-    approved_at: Optional[datetime] = None
-    rejected_at: Optional[datetime] = None
-    rejection_reason: Optional[str] = None
+    submitted_at: datetime | None = None
+    approved_at: datetime | None = None
+    rejected_at: datetime | None = None
+    rejection_reason: str | None = None
     version: int = 0
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
@@ -121,9 +139,9 @@ class VendorProfile(DomainAggregate):
         service_area: str,
         contact_email: str,
         contact_phone: str,
-        custom_category: Optional[str] = None,
-        website: Optional[str] = None,
-    ) -> "VendorProfile":
+        custom_category: str | None = None,
+        website: str | None = None,
+    ) -> VendorProfile:
         return cls(
             id=uuid.uuid4(),
             user_id=user_id,
@@ -138,7 +156,7 @@ class VendorProfile(DomainAggregate):
         )
 
     @classmethod
-    def rehydrate(cls, **kwargs) -> "VendorProfile":
+    def rehydrate(cls, **kwargs) -> VendorProfile:
         cls._validate_rehydrate_input(kwargs)
         profile = cls(**kwargs)
         profile._validate_strict_rehydration()
@@ -153,15 +171,27 @@ class VendorProfile(DomainAggregate):
         else:
             status_value = status
         errors: dict[str, list[str]] = {}
-        if status_value == VendorStatus.PENDING_REVIEW.value and kwargs.get("submitted_at") is None:
+        if (
+            status_value == VendorStatus.PENDING_REVIEW.value
+            and kwargs.get("submitted_at") is None
+        ):
             add_error(errors, "submitted_at", "Pending vendors require submitted_at.")
-        if status_value == VendorStatus.APPROVED.value and kwargs.get("approved_at") is None:
+        if (
+            status_value == VendorStatus.APPROVED.value
+            and kwargs.get("approved_at") is None
+        ):
             add_error(errors, "approved_at", "Approved vendors require approved_at.")
         if status_value == VendorStatus.REJECTED.value:
             if kwargs.get("rejected_at") is None:
-                add_error(errors, "rejected_at", "Rejected vendors require rejected_at.")
+                add_error(
+                    errors, "rejected_at", "Rejected vendors require rejected_at."
+                )
             if not kwargs.get("rejection_reason"):
-                add_error(errors, "rejection_reason", "Rejected vendors require rejection_reason.")
+                add_error(
+                    errors,
+                    "rejection_reason",
+                    "Rejected vendors require rejection_reason.",
+                )
         if errors:
             raise VendorProfileValidationError(field_errors=errors)
 
@@ -173,10 +203,22 @@ class VendorProfile(DomainAggregate):
             add_error(errors, "approved_at", "Approved vendors require approved_at.")
         if self.status == VendorStatus.REJECTED and self.rejected_at is None:
             add_error(errors, "rejected_at", "Rejected vendors require rejected_at.")
-        if self.submitted_at and self.approved_at and self.approved_at < self.submitted_at:
-            add_error(errors, "approved_at", "Approval cannot happen before submission.")
-        if self.submitted_at and self.rejected_at and self.rejected_at < self.submitted_at:
-            add_error(errors, "rejected_at", "Rejection cannot happen before submission.")
+        if (
+            self.submitted_at
+            and self.approved_at
+            and self.approved_at < self.submitted_at
+        ):
+            add_error(
+                errors, "approved_at", "Approval cannot happen before submission."
+            )
+        if (
+            self.submitted_at
+            and self.rejected_at
+            and self.rejected_at < self.submitted_at
+        ):
+            add_error(
+                errors, "rejected_at", "Rejection cannot happen before submission."
+            )
         if errors:
             raise VendorProfileValidationError(field_errors=errors)
 
@@ -213,8 +255,12 @@ class VendorProfile(DomainAggregate):
             TEXT_LIMITS["service_area"],
             errors,
         )
-        self.contact_email = _normalize_email(self.contact_email, "contact_email", errors)
-        self.contact_phone = _normalize_phone(self.contact_phone, "contact_phone", errors)
+        self.contact_email = _normalize_email(
+            self.contact_email, "contact_email", errors
+        )
+        self.contact_phone = _normalize_phone(
+            self.contact_phone, "contact_phone", errors
+        )
         self.custom_category = _normalize_optional_text(
             self.custom_category,
             "custom_category",
@@ -244,11 +290,19 @@ class VendorProfile(DomainAggregate):
             TEXT_LIMITS["public_id"],
             errors,
         )
-        self.category = _normalize_enum(ServiceCategory, self.category, "category", errors)
+        self.category = _normalize_enum(
+            ServiceCategory, self.category, "category", errors
+        )
         self.status = _normalize_enum(VendorStatus, self.status, "status", errors)
-        self.created_at = _normalize_datetime(self.created_at, "created_at", errors, required=True)
-        self.updated_at = _normalize_datetime(self.updated_at, "updated_at", errors, required=True)
-        self.submitted_at = _normalize_datetime(self.submitted_at, "submitted_at", errors)
+        self.created_at = _normalize_datetime(
+            self.created_at, "created_at", errors, required=True
+        )
+        self.updated_at = _normalize_datetime(
+            self.updated_at, "updated_at", errors, required=True
+        )
+        self.submitted_at = _normalize_datetime(
+            self.submitted_at, "submitted_at", errors
+        )
         self.approved_at = _normalize_datetime(self.approved_at, "approved_at", errors)
         self.rejected_at = _normalize_datetime(self.rejected_at, "rejected_at", errors)
         self.rejection_reason = _normalize_optional_text(
@@ -260,9 +314,17 @@ class VendorProfile(DomainAggregate):
         self.version = _normalize_version(self.version, errors)
 
         if self.category == ServiceCategory.OTHER and not self.custom_category:
-            add_error(errors, "custom_category", "Tell us what service you provide when choosing Other.")
+            add_error(
+                errors,
+                "custom_category",
+                "Tell us what service you provide when choosing Other.",
+            )
         if self.category != ServiceCategory.OTHER and self.custom_category:
-            add_error(errors, "custom_category", "Custom category is only allowed when category is Other.")
+            add_error(
+                errors,
+                "custom_category",
+                "Custom category is only allowed when category is Other.",
+            )
         _validate_public_id_url_pair(
             errors,
             url=self.profile_image_url,
@@ -279,57 +341,133 @@ class VendorProfile(DomainAggregate):
         )
         if self.status == VendorStatus.DRAFT:
             if self.submitted_at is not None:
-                add_error(errors, "submitted_at", "Draft vendors cannot have submission metadata.")
+                add_error(
+                    errors,
+                    "submitted_at",
+                    "Draft vendors cannot have submission metadata.",
+                )
             if self.approved_at is not None:
-                add_error(errors, "approved_at", "Draft vendors cannot have approval metadata.")
+                add_error(
+                    errors,
+                    "approved_at",
+                    "Draft vendors cannot have approval metadata.",
+                )
             if self.rejected_at is not None:
-                add_error(errors, "rejected_at", "Draft vendors cannot have rejection metadata.")
+                add_error(
+                    errors,
+                    "rejected_at",
+                    "Draft vendors cannot have rejection metadata.",
+                )
         if self.status == VendorStatus.PENDING_REVIEW:
             if self.submitted_at is None:
-                add_error(errors, "submitted_at", "Pending vendors require submitted_at.")
+                add_error(
+                    errors, "submitted_at", "Pending vendors require submitted_at."
+                )
             if self.approved_at is not None:
-                add_error(errors, "approved_at", "Pending vendors cannot have approval metadata.")
+                add_error(
+                    errors,
+                    "approved_at",
+                    "Pending vendors cannot have approval metadata.",
+                )
             if self.rejected_at is not None:
-                add_error(errors, "rejected_at", "Pending vendors cannot have rejection metadata.")
+                add_error(
+                    errors,
+                    "rejected_at",
+                    "Pending vendors cannot have rejection metadata.",
+                )
         if self.status == VendorStatus.APPROVED:
             if self.submitted_at is None:
-                add_error(errors, "submitted_at", "Approved vendors require submitted_at.")
+                add_error(
+                    errors, "submitted_at", "Approved vendors require submitted_at."
+                )
             if self.approved_at is None:
-                add_error(errors, "approved_at", "Approved vendors require approved_at.")
+                add_error(
+                    errors, "approved_at", "Approved vendors require approved_at."
+                )
             if self.rejected_at is not None:
-                add_error(errors, "rejected_at", "Approved vendors cannot have rejection metadata.")
+                add_error(
+                    errors,
+                    "rejected_at",
+                    "Approved vendors cannot have rejection metadata.",
+                )
         if self.status == VendorStatus.REJECTED:
             if self.submitted_at is None:
-                add_error(errors, "submitted_at", "Rejected vendors require submitted_at.")
+                add_error(
+                    errors, "submitted_at", "Rejected vendors require submitted_at."
+                )
             if not self.rejection_reason:
                 add_error(errors, "rejection_reason", "Rejection reason is required.")
             if self.rejected_at is None:
-                add_error(errors, "rejected_at", "Rejected vendors require rejected_at.")
+                add_error(
+                    errors, "rejected_at", "Rejected vendors require rejected_at."
+                )
             if self.approved_at is not None:
-                add_error(errors, "approved_at", "Rejected vendors cannot have approval metadata.")
+                add_error(
+                    errors,
+                    "approved_at",
+                    "Rejected vendors cannot have approval metadata.",
+                )
         if self.status == VendorStatus.SUSPENDED:
             if self.submitted_at is None:
-                add_error(errors, "submitted_at", "Suspended vendors require submitted_at.")
+                add_error(
+                    errors, "submitted_at", "Suspended vendors require submitted_at."
+                )
             if self.approved_at is None:
-                add_error(errors, "approved_at", "Suspended vendors require previous approval metadata.")
+                add_error(
+                    errors,
+                    "approved_at",
+                    "Suspended vendors require previous approval metadata.",
+                )
             if self.rejected_at is not None:
-                add_error(errors, "rejected_at", "Suspended vendors cannot have rejection metadata.")
+                add_error(
+                    errors,
+                    "rejected_at",
+                    "Suspended vendors cannot have rejection metadata.",
+                )
         if self.status != VendorStatus.REJECTED and self.rejection_reason:
-            add_error(errors, "rejection_reason", "Only rejected vendors can have rejection metadata.")
+            add_error(
+                errors,
+                "rejection_reason",
+                "Only rejected vendors can have rejection metadata.",
+            )
         if self.submitted_at and self.submitted_at < self.created_at:
-            add_error(errors, "submitted_at", "Submission cannot happen before creation.")
-        if self.approved_at and self.submitted_at and self.approved_at < self.submitted_at:
-            add_error(errors, "approved_at", "Approval cannot happen before submission.")
-        if self.rejected_at and self.submitted_at and self.rejected_at < self.submitted_at:
-            add_error(errors, "rejected_at", "Rejection cannot happen before submission.")
+            add_error(
+                errors, "submitted_at", "Submission cannot happen before creation."
+            )
+        if (
+            self.approved_at
+            and self.submitted_at
+            and self.approved_at < self.submitted_at
+        ):
+            add_error(
+                errors, "approved_at", "Approval cannot happen before submission."
+            )
+        if (
+            self.rejected_at
+            and self.submitted_at
+            and self.rejected_at < self.submitted_at
+        ):
+            add_error(
+                errors, "rejected_at", "Rejection cannot happen before submission."
+            )
         for field_name in ("submitted_at", "approved_at", "rejected_at"):
             value = getattr(self, field_name)
             if value and self.updated_at and value > self.updated_at:
-                add_error(errors, field_name, "Lifecycle timestamp cannot be after updated_at.")
+                add_error(
+                    errors,
+                    field_name,
+                    "Lifecycle timestamp cannot be after updated_at.",
+                )
         if self.description and len(self.description) < MIN_VENDOR_DESCRIPTION_LENGTH:
-            add_error(errors, "description", "Use at least 20 characters for your description.")
+            add_error(
+                errors,
+                "description",
+                "Use at least 20 characters for your description.",
+            )
         if self.created_at and self.updated_at and self.updated_at < self.created_at:
-            add_error(errors, "updated_at", "Updated timestamp cannot be before creation.")
+            add_error(
+                errors, "updated_at", "Updated timestamp cannot be before creation."
+            )
 
         if errors:
             raise VendorProfileValidationError(field_errors=errors)
@@ -359,20 +497,36 @@ class VendorProfile(DomainAggregate):
     ) -> None:
         candidate = replace(
             self,
-            business_name=self.business_name if business_name is _UNSET else business_name,
+            business_name=self.business_name
+            if business_name is _UNSET
+            else business_name,
             category=self.category if category is _UNSET else category,
             description=self.description if description is _UNSET else description,
             service_area=self.service_area if service_area is _UNSET else service_area,
-            contact_email=self.contact_email if contact_email is _UNSET else contact_email,
-            contact_phone=self.contact_phone if contact_phone is _UNSET else contact_phone,
-            custom_category=self.custom_category if custom_category is _UNSET else custom_category,
+            contact_email=self.contact_email
+            if contact_email is _UNSET
+            else contact_email,
+            contact_phone=self.contact_phone
+            if contact_phone is _UNSET
+            else contact_phone,
+            custom_category=self.custom_category
+            if custom_category is _UNSET
+            else custom_category,
             website=self.website if website is _UNSET else website,
-            profile_image_url=self.profile_image_url if profile_image_url is _UNSET else profile_image_url,
+            profile_image_url=self.profile_image_url
+            if profile_image_url is _UNSET
+            else profile_image_url,
             profile_image_public_id=(
-                self.profile_image_public_id if profile_image_public_id is _UNSET else profile_image_public_id
+                self.profile_image_public_id
+                if profile_image_public_id is _UNSET
+                else profile_image_public_id
             ),
-            cover_image_url=self.cover_image_url if cover_image_url is _UNSET else cover_image_url,
-            cover_image_public_id=self.cover_image_public_id if cover_image_public_id is _UNSET else cover_image_public_id,
+            cover_image_url=self.cover_image_url
+            if cover_image_url is _UNSET
+            else cover_image_url,
+            cover_image_public_id=self.cover_image_public_id
+            if cover_image_public_id is _UNSET
+            else cover_image_public_id,
         )
         changed_fields = (
             "business_name",
@@ -388,7 +542,10 @@ class VendorProfile(DomainAggregate):
             "cover_image_url",
             "cover_image_public_id",
         )
-        if all(getattr(candidate, field_name) == getattr(self, field_name) for field_name in changed_fields):
+        if all(
+            getattr(candidate, field_name) == getattr(self, field_name)
+            for field_name in changed_fields
+        ):
             return
 
         now = utc_now()
@@ -406,7 +563,9 @@ class VendorProfile(DomainAggregate):
 
     def submit_for_review(self) -> None:
         if self.status not in (VendorStatus.DRAFT, VendorStatus.REJECTED):
-            raise InvalidVendorTransition(f"Cannot submit from status {self.status.value}")
+            raise InvalidVendorTransition(
+                f"Cannot submit from status {self.status.value}"
+            )
         completion_errors = self.get_profile_completion_errors()
         if completion_errors:
             raise VendorProfileValidationError(
@@ -459,7 +618,9 @@ class VendorProfile(DomainAggregate):
     def reject(self, reason: str) -> None:
         if self.status != VendorStatus.PENDING_REVIEW:
             raise InvalidVendorTransition("Only pending profiles can be rejected")
-        clean_reason = _validated_transition_reason(reason, "rejection_reason", VendorProfileValidationError)
+        clean_reason = _validated_transition_reason(
+            reason, "rejection_reason", VendorProfileValidationError
+        )
         now = utc_now()
         candidate = replace(
             self,
@@ -484,7 +645,9 @@ class VendorProfile(DomainAggregate):
         if self.status != VendorStatus.APPROVED:
             raise InvalidVendorTransition("Only approved vendors can be suspended")
         if reason is not None:
-            reason = _validated_transition_reason(reason, "reason", VendorProfileValidationError)
+            reason = _validated_transition_reason(
+                reason, "reason", VendorProfileValidationError
+            )
         now = utc_now()
         candidate = replace(self, status=VendorStatus.SUSPENDED, updated_at=now)
         self._commit_candidate(

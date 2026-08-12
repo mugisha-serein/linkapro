@@ -1,7 +1,6 @@
+import uuid
 from dataclasses import dataclass
 from datetime import date, datetime
-from typing import List, Optional
-import uuid
 
 from application.events.checklists.dtos import ChecklistItemDTO
 
@@ -13,7 +12,7 @@ class EventDTO:
     name: str
     event_type: str
     event_date: date
-    venue: Optional[str]
+    venue: str | None
     expected_guests: int
     total_budget: float
     created_at: datetime
@@ -28,6 +27,5 @@ class DashboardSummaryDTO:
     open_tasks_count: int
     budget_usage_percent: float
     vendors_linked_count: int
-    upcoming_events: List[EventDTO]
-    recent_tasks: List[ChecklistItemDTO]
-
+    upcoming_events: list[EventDTO]
+    recent_tasks: list[ChecklistItemDTO]

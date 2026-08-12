@@ -1,17 +1,17 @@
 """Application service for account-level authentication lockout."""
+
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Callable
 
+from application.identity.shared.ports import AuthenticationAttemptRepository
 from domain.identity.authentication import (
     AccountLockoutDecision,
     AccountLockoutPolicy,
 )
 from domain.identity.shared import SystemClock
-
-from application.identity.shared.ports import AuthenticationAttemptRepository
 
 
 @dataclass(frozen=True)

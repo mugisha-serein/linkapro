@@ -1,6 +1,6 @@
 """Focused tests for the TokenSessionIssuer collaborator (T1 split)."""
+
 import uuid
-from datetime import datetime, timezone
 from unittest.mock import Mock
 
 import pytest

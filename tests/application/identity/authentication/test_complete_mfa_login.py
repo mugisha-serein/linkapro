@@ -5,9 +5,14 @@ from unittest.mock import Mock
 import pyotp
 import pytest
 
-from application.identity.authentication import AuthenticationStatus, AuthenticatedSessionIssuer
-from application.identity.authentication import CompleteMfaLoginUseCase
-from application.identity.authentication.complete_mfa_login_command import LoginTwoFactorCommand
+from application.identity.authentication import (
+    AuthenticatedSessionIssuer,
+    AuthenticationStatus,
+    CompleteMfaLoginUseCase,
+)
+from application.identity.authentication.complete_mfa_login_command import (
+    LoginTwoFactorCommand,
+)
 from application.identity.shared.dtos import MfaLoginGrant
 from domain.identity.account import AccountStatus, User, UserRole
 from domain.identity.authentication import UserLoggedIn
@@ -32,11 +37,11 @@ def _session_store():
 
 def _totp_service():
     service = Mock()
-    service.verify.side_effect = (
-        lambda secret, token, *, now: pyotp.TOTP(secret.reveal_for_totp_verification()).verify(
-            token.value,
-            for_time=now,
-        )
+    service.verify.side_effect = lambda secret, token, *, now: pyotp.TOTP(
+        secret.reveal_for_totp_verification()
+    ).verify(
+        token.value,
+        for_time=now,
     )
     return service
 
@@ -85,7 +90,9 @@ def test_complete_mfa_login_blacklists_consumed_temp_token():
     )
     secret = pyotp.random_base32()
     token = VerificationCode(pyotp.TOTP(secret).now())
-    challenge = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=1).issue_challenge(
+    challenge = MfaPolicy(
+        challenge_ttl=timedelta(minutes=3), max_attempts=1
+    ).issue_challenge(
         user_id=user.id,
         method=MfaMethod.TOTP,
         now=utc_now(),
@@ -137,7 +144,10 @@ def test_complete_mfa_login_blacklists_consumed_temp_token():
     assert token_service.create_access_token.call_args.kwargs["step_up"] is True
     # The refresh token must NOT carry step-up so the grant does not persist
     # through rotation.
-    assert token_service.create_refresh_token.call_args.kwargs.get("step_up", False) is False
+    assert (
+        token_service.create_refresh_token.call_args.kwargs.get("step_up", False)
+        is False
+    )
     event = event_outbox.dispatch.call_args.args[0]
     assert isinstance(event, UserLoggedIn)
 
@@ -150,7 +160,9 @@ def test_complete_mfa_login_blacklists_consumed_temp_token():
         (AccountStatus.DEACTIVATED, AuthenticationStatus.INACTIVE),
     ],
 )
-def test_complete_mfa_login_rejects_account_restricted_since_challenge_issuance(status, expected):
+def test_complete_mfa_login_rejects_account_restricted_since_challenge_issuance(
+    status, expected
+):
     user = User(
         id=uuid.uuid4(),
         email=Email("mfa-restricted@example.com"),
@@ -185,7 +197,9 @@ def test_complete_mfa_login_rejects_account_restricted_since_challenge_issuance(
         mfa_replay_store=Mock(),
         totp_service=Mock(),
         event_outbox=event_outbox,
-    ).execute(LoginTwoFactorCommand(temp_token="temp", token=VerificationCode("000000")))
+    ).execute(
+        LoginTwoFactorCommand(temp_token="temp", token=VerificationCode("000000"))
+    )
 
     assert result.status is expected
     totp_secret_repository.get_totp_secret.assert_not_called()
@@ -207,7 +221,9 @@ def test_complete_mfa_login_rejects_replayed_totp_token():
     )
     secret = pyotp.random_base32()
     token = VerificationCode(pyotp.TOTP(secret).now())
-    challenge = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=1).issue_challenge(
+    challenge = MfaPolicy(
+        challenge_ttl=timedelta(minutes=3), max_attempts=1
+    ).issue_challenge(
         user_id=user.id,
         method=MfaMethod.TOTP,
         now=utc_now(),
@@ -261,7 +277,9 @@ def test_complete_mfa_login_accepts_recovery_code_when_totp_fails():
         is_verified=True,
     )
     token = VerificationCode("abcd-efgh")
-    challenge = MfaPolicy(challenge_ttl=timedelta(minutes=3), max_attempts=1).issue_challenge(
+    challenge = MfaPolicy(
+        challenge_ttl=timedelta(minutes=3), max_attempts=1
+    ).issue_challenge(
         user_id=user.id,
         method=MfaMethod.TOTP,
         now=utc_now(),
@@ -277,7 +295,9 @@ def test_complete_mfa_login_accepts_recovery_code_when_totp_fails():
     account_repository = Mock()
     account_repository.get_by_id.return_value = user
     totp_secret_repository = Mock()
-    totp_secret_repository.get_totp_secret.return_value = TOTPSecret(pyotp.random_base32())
+    totp_secret_repository.get_totp_secret.return_value = TOTPSecret(
+        pyotp.random_base32()
+    )
     token_blacklist = Mock()
     token_blacklist.is_mfa_grant_blacklisted.return_value = False
     mfa_challenge_repository = Mock()
@@ -311,4 +331,7 @@ def test_complete_mfa_login_accepts_recovery_code_when_totp_fails():
     # disabling MFA / regenerating codes still requires a fresh password
     # re-authentication via the step-up endpoint.
     assert token_service.create_access_token.call_args.kwargs["step_up"] is False
-    assert token_service.create_refresh_token.call_args.kwargs.get("step_up", False) is False
+    assert (
+        token_service.create_refresh_token.call_args.kwargs.get("step_up", False)
+        is False
+    )

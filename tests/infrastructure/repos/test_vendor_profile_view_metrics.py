@@ -1,11 +1,8 @@
-from datetime import date, datetime, timedelta, timezone as dt_timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
-
 from django.utils import timezone
 
-from interface.governance.models import AuditLog
-from interface.vendors.models import ServicePackage, VendorProfileViewed
 from infrastructure.repos.analytics import metrics
 from infrastructure.repos.analytics.metrics import (
     active_packages_count,
@@ -23,8 +20,19 @@ from infrastructure.repos.analytics.metrics import (
     views_by_month,
     visibility_trend,
 )
-from infrastructure.repos.analytics.rules import optimization_alerts, profile_strength_suggestions
-from tests.factories import create_inquiry, create_portfolio_image, create_service_package, create_user, create_vendor_profile
+from infrastructure.repos.analytics.rules import (
+    optimization_alerts,
+    profile_strength_suggestions,
+)
+from interface.governance.models import AuditLog
+from interface.vendors.models import ServicePackage, VendorProfileViewed
+from tests.factories import (
+    create_inquiry,
+    create_portfolio_image,
+    create_service_package,
+    create_user,
+    create_vendor_profile,
+)
 
 pytestmark = pytest.mark.django_db
 
@@ -75,14 +83,18 @@ def test_views_by_month_returns_single_year_monthly_breakdown():
 
 
 def test_inquiries_by_month_uses_same_zero_filled_monthly_window(monkeypatch):
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
-    other_vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
+    other_vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     monkeypatch.setattr(metrics.timezone, "localdate", lambda: date(2026, 7, 14))
-    create_inquiry(vendor=vendor, created_at=datetime(2026, 5, 1, tzinfo=dt_timezone.utc))
-    create_inquiry(vendor=vendor, created_at=datetime(2026, 7, 1, tzinfo=dt_timezone.utc))
-    create_inquiry(vendor=vendor, created_at=datetime(2026, 7, 14, tzinfo=dt_timezone.utc))
-    create_inquiry(vendor=vendor, created_at=datetime(2026, 4, 30, tzinfo=dt_timezone.utc))
-    create_inquiry(vendor=other_vendor, created_at=datetime(2026, 7, 14, tzinfo=dt_timezone.utc))
+    create_inquiry(vendor=vendor, created_at=datetime(2026, 5, 1, tzinfo=UTC))
+    create_inquiry(vendor=vendor, created_at=datetime(2026, 7, 1, tzinfo=UTC))
+    create_inquiry(vendor=vendor, created_at=datetime(2026, 7, 14, tzinfo=UTC))
+    create_inquiry(vendor=vendor, created_at=datetime(2026, 4, 30, tzinfo=UTC))
+    create_inquiry(vendor=other_vendor, created_at=datetime(2026, 7, 14, tzinfo=UTC))
 
     trend = inquiries_by_month(vendor.id, months=3)
 
@@ -144,7 +156,9 @@ def test_portfolio_analytics_composes_real_metrics_and_flags_per_image_tracking_
     create_portfolio_image(vendor=vendor, analyzer_score=80, is_active=True, order=0)
     create_portfolio_image(vendor=vendor, analyzer_score=100, is_active=True, order=1)
     create_portfolio_image(vendor=vendor, analyzer_score=20, is_active=False, order=2)
-    create_portfolio_image(vendor=other_vendor, analyzer_score=10, is_active=True, order=0)
+    create_portfolio_image(
+        vendor=other_vendor, analyzer_score=10, is_active=True, order=0
+    )
 
     analytics = portfolio_analytics(vendor.id)
 
@@ -212,7 +226,9 @@ def test_profile_strength_suggestions_include_conditional_domain_errors():
 
 
 def test_active_packages_count_uses_existing_package_metric_rules():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     create_service_package(
         vendor=vendor,
         approval_status=ServicePackage.ApprovalStatus.APPROVED,
@@ -233,7 +249,9 @@ def test_active_packages_count_uses_existing_package_metric_rules():
 
 
 def test_response_rate_metric_uses_existing_inquiry_read_ratio():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     create_inquiry(vendor=vendor, is_read=True)
     create_inquiry(vendor=vendor, is_read=False)
     create_inquiry(vendor=vendor, is_read=False)
@@ -243,8 +261,12 @@ def test_response_rate_metric_uses_existing_inquiry_read_ratio():
 
 def test_inquiry_response_metrics_include_oldest_unread_at_in_count_aggregate():
     now = timezone.now()
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
-    oldest = create_inquiry(vendor=vendor, is_read=False, created_at=now - timedelta(hours=5))
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
+    oldest = create_inquiry(
+        vendor=vendor, is_read=False, created_at=now - timedelta(hours=5)
+    )
     create_inquiry(vendor=vendor, is_read=False, created_at=now - timedelta(hours=1))
     create_inquiry(vendor=vendor, is_read=True, created_at=now - timedelta(hours=10))
 
@@ -258,8 +280,12 @@ def test_inquiry_response_metrics_include_oldest_unread_at_in_count_aggregate():
 
 def test_response_backlog_reports_count_and_oldest_unread_age(monkeypatch):
     now = timezone.now()
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
-    oldest = create_inquiry(vendor=vendor, is_read=False, created_at=now - timedelta(hours=3, minutes=30))
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
+    oldest = create_inquiry(
+        vendor=vendor, is_read=False, created_at=now - timedelta(hours=3, minutes=30)
+    )
     create_inquiry(vendor=vendor, is_read=False, created_at=now - timedelta(hours=1))
     create_inquiry(vendor=vendor, is_read=True, created_at=now - timedelta(hours=8))
     monkeypatch.setattr(metrics.timezone, "now", lambda: now)
@@ -273,7 +299,9 @@ def test_response_backlog_reports_count_and_oldest_unread_age(monkeypatch):
 
 def test_response_backlog_is_empty_without_unread_inquiries(monkeypatch):
     now = timezone.now()
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     create_inquiry(vendor=vendor, is_read=True, created_at=now - timedelta(hours=8))
     monkeypatch.setattr(metrics.timezone, "now", lambda: now)
 
@@ -285,7 +313,9 @@ def test_response_backlog_is_empty_without_unread_inquiries(monkeypatch):
 
 
 def test_inquiry_conversion_rate_reports_schema_gap_without_is_read_approximation():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     create_inquiry(vendor=vendor, is_read=True)
     create_inquiry(vendor=vendor, is_read=False)
 
@@ -326,7 +356,9 @@ def test_optimization_alerts_emit_codes_from_existing_metrics():
 
 
 def test_optimization_alerts_stay_empty_when_thresholds_pass():
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     create_service_package(
         vendor=vendor,
         approval_status=ServicePackage.ApprovalStatus.APPROVED,
@@ -343,8 +375,12 @@ def test_optimization_alerts_stay_empty_when_thresholds_pass():
 
 def test_recent_security_actions_reads_existing_audit_log_by_vendor_target_id():
     admin = create_user(role="admin")
-    vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
-    other_vendor = create_vendor_profile(description="Professional event coverage across Kigali and beyond.")
+    vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
+    other_vendor = create_vendor_profile(
+        description="Professional event coverage across Kigali and beyond."
+    )
     older = AuditLog.objects.create(
         admin=admin,
         action_type=AuditLog.ActionType.APPROVE_VENDOR,

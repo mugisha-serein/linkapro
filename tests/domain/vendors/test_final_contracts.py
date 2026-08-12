@@ -1,9 +1,9 @@
-from dataclasses import replace
-from datetime import datetime, timedelta
-from decimal import Decimal
 import inspect
-from pathlib import Path
 import uuid
+from dataclasses import replace
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from pathlib import Path
 
 import pytest
 
@@ -11,13 +11,14 @@ from domain.shared.utils import utc_now
 from domain.vendors import (
     Inquiry,
     InquiryReceived,
+    InquiryValidationError,
     InvalidPackageTransition,
     InvalidPortfolioTransition,
     InvalidVendorTransition,
     MediaAsset,
+    PackageValidationError,
     Page,
     PageRequest,
-    PackageValidationError,
     PortfolioImage,
     PortfolioMediaDeactivated,
     PortfolioValidationError,
@@ -35,9 +36,9 @@ from domain.vendors import (
 )
 from domain.vendors.inquiries.interfaces import IInquiryRepository
 from domain.vendors.packages.interfaces import IServicePackageRepository
+from domain.vendors.packages.rules import mark_vendor_package_public_edit
 from domain.vendors.portfolio.interfaces import IPortfolioImageRepository
 from domain.vendors.profile.interfaces import IVendorProfileRepository
-from domain.vendors.packages.rules import mark_vendor_package_public_edit
 
 
 def profile_data(**overrides):
@@ -105,7 +106,9 @@ def test_vendor_custom_category_only_allowed_for_other_category():
 
     assert "custom_category" in exc_info.value.field_errors
 
-    profile = VendorProfile(**profile_data(category="other", custom_category="Lighting"))
+    profile = VendorProfile(
+        **profile_data(category="other", custom_category="Lighting")
+    )
     assert profile.category == ServiceCategory.OTHER
     assert profile.custom_category == "Lighting"
 
@@ -136,7 +139,10 @@ def test_consecutive_vendor_events_are_preserved_until_pulled():
     profile.approve()
 
     events = profile.pull_events()
-    assert [type(event) for event in events] == [VendorSubmittedForReview, VendorApproved]
+    assert [type(event) for event in events] == [
+        VendorSubmittedForReview,
+        VendorApproved,
+    ]
     assert [event.aggregate_version for event in events] == [1, 2]
     assert events[0].event_id != events[1].event_id
     assert profile.pull_events() == []
@@ -165,13 +171,17 @@ def test_failed_package_mutation_preserves_pending_events_and_state():
         description="Clear standard event package with defined deliverables.",
         price=Decimal("1000.00"),
     )
-    original = {key: value for key, value in package.__dict__.items() if key != "_events"}
+    original = {
+        key: value for key, value in package.__dict__.items() if key != "_events"
+    }
     pending_events = list(package._events)
 
     with pytest.raises(PackageValidationError):
         package.update_details(price=Decimal("10.123"))
 
-    assert {key: value for key, value in package.__dict__.items() if key != "_events"} == original
+    assert {
+        key: value for key, value in package.__dict__.items() if key != "_events"
+    } == original
     assert package._events == pending_events
 
 
@@ -229,7 +239,9 @@ def test_approved_or_rejected_package_public_change_returns_to_waiting_inactive(
         )
     )
 
-    approved.update_details(description="Updated clear standard event package with defined deliverables.")
+    approved.update_details(
+        description="Updated clear standard event package with defined deliverables."
+    )
 
     assert approved.approval_status == "waiting_approval"
     assert approved.is_active is False
@@ -279,7 +291,9 @@ def test_pure_package_edit_policy_returns_markers_without_mutating_package():
     )
     original = package.__dict__.copy()
 
-    markers = mark_vendor_package_public_edit(package, now=now, public_fields_changed=True)
+    markers = mark_vendor_package_public_edit(
+        package, now=now, public_fields_changed=True
+    )
 
     assert markers["approval_status"] == "waiting_approval"
     assert markers["is_active"] is False
@@ -314,7 +328,9 @@ def test_invalid_portfolio_state_transitions_are_rejected():
     image = PortfolioImage(id=uuid.uuid4(), vendor_id=uuid.uuid4())
 
     with pytest.raises(InvalidPortfolioTransition):
-        image.mark_uploaded(public_id="asset", secure_url="https://example.com/image.jpg")
+        image.mark_uploaded(
+            public_id="asset", secure_url="https://example.com/image.jpg"
+        )
 
     with pytest.raises(InvalidPortfolioTransition):
         image.reject("Not waiting")
@@ -355,20 +371,24 @@ def test_portfolio_metadata_requires_strict_primitives_and_cloudinary_pair_match
 
 def test_portfolio_deleted_rehydration_requires_deleted_timestamp():
     with pytest.raises(PortfolioValidationError) as exc_info:
-        PortfolioImage(**portfolio_data(is_deleted=True, is_active=False, visibility_status="private"))
+        PortfolioImage(
+            **portfolio_data(
+                is_deleted=True, is_active=False, visibility_status="private"
+            )
+        )
 
     assert "deleted_at" in exc_info.value.field_errors
 
 
 def test_inquiry_event_date_is_date_only_with_bounds_and_events():
-    with pytest.raises(Exception):
+    with pytest.raises(InquiryValidationError):
         Inquiry(
             id=uuid.uuid4(),
             vendor_id=uuid.uuid4(),
             client_name="Planner",
             client_email="planner@example.com",
             message="Can you support my event?",
-            event_date=datetime.now(),
+            event_date=datetime.now(UTC),
         )
 
     inquiry = Inquiry.create(
@@ -525,7 +545,11 @@ def test_domain_events_have_identity_metadata_and_ordered_clearing():
         ServicePackageApproved,
         ServicePackageActivated,
     ]
-    assert [event.aggregate_id for event in events] == [package.id, package.id, package.id]
+    assert [event.aggregate_id for event in events] == [
+        package.id,
+        package.id,
+        package.id,
+    ]
     assert [event.aggregate_version for event in events] == [0, 1, 2]
     assert len({event.event_id for event in events}) == 3
     assert all(event.occurred_at.tzinfo is not None for event in events)
@@ -541,7 +565,10 @@ def test_vendor_domain_workflow_exists_with_required_commands():
     assert 'python-version: "3.12"' in text
     assert "python -m compileall domain/vendors" in text
     assert 'python -c "import domain.vendors"' in text
-    assert 'python -c "import domain.vendors as v; assert all(hasattr(v, n) for n in v.__all__)"' in text
+    assert (
+        'python -c "import domain.vendors as v; assert all(hasattr(v, n) for n in v.__all__)"'
+        in text
+    )
     assert "python -m pytest tests/domain/vendors -q" in text
     assert "python manage.py check" in text
     assert "git diff --check" in text

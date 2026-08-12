@@ -52,15 +52,21 @@ class SoftDeleteModel(models.Model):
             self.deleted_by_id = user_id
         else:
             self.deleted_by = user
-        self.save(update_fields=["is_deleted", "deleted_at", "deleted_by", "updated_at"])
+        self.save(
+            update_fields=["is_deleted", "deleted_at", "deleted_by", "updated_at"]
+        )
 
     def restore(self, user=None):
         self.is_deleted = False
         self.deleted_at = None
         self.deleted_by = None
-        self.save(update_fields=["is_deleted", "deleted_at", "deleted_by", "updated_at"])
+        self.save(
+            update_fields=["is_deleted", "deleted_at", "deleted_by", "updated_at"]
+        )
 
-    def delete(self, using=None, keep_parents=False, hard=False, user=None, user_id=None):
+    def delete(
+        self, using=None, keep_parents=False, hard=False, user=None, user_id=None
+    ):
         if hard:
             return super().delete(using=using, keep_parents=keep_parents)
         self.soft_delete(user=user, user_id=user_id)
