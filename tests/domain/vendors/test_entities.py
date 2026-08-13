@@ -186,13 +186,14 @@ class TestVendorProfile:
         assert profile.updated_at == frozen
 
     def test_rejected_resubmission_clears_old_rejection_metadata(self):
+        now = utc_now()
         profile = valid_profile(
             status=VendorStatus.REJECTED,
-            created_at=utc_now() - timedelta(days=2),
-            updated_at=utc_now(),
-            submitted_at=utc_now() - timedelta(days=1),
+            created_at=now - timedelta(days=2),
+            updated_at=now,
+            submitted_at=now - timedelta(days=1),
             rejection_reason="Incomplete",
-            rejected_at=utc_now(),
+            rejected_at=now,
         )
 
         profile.submit_for_review()
@@ -235,7 +236,10 @@ class TestVendorProfile:
     def test_blank_rejection_reason_rejected_and_atomic(self):
         now = utc_now()
         profile = valid_profile(
-            status=VendorStatus.PENDING_REVIEW, submitted_at=now, updated_at=now
+            status=VendorStatus.PENDING_REVIEW,
+            created_at=now,
+            submitted_at=now,
+            updated_at=now,
         )
         original = profile.__dict__.copy()
 
@@ -301,7 +305,9 @@ class TestVendorProfile:
 
     def test_update_details_noop_preserves_state_version_timestamps_and_events(self):
         updated_at = utc_now()
-        profile = valid_profile(updated_at=updated_at, version=3)
+        profile = valid_profile(
+            created_at=updated_at, updated_at=updated_at, version=3
+        )
         profile.pull_events()
 
         profile.update_details(
