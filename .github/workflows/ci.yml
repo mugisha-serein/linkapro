@@ -1,4 +1,4 @@
-name: deps-sync
+name: CI
 
 on:
   pull_request:
@@ -27,3 +27,25 @@ jobs:
 
       - name: Run pre-commit hooks (validates config + checks)
         run: uvx --from pre-commit==4.6.2 pre-commit run --all-files
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies (runtime + dev group)
+        run: uv sync --group dev
+
+      - name: Run test suite
+        run: uv run pytest tests/ -v
