@@ -21,7 +21,10 @@ def _package(
         id=uuid.uuid4(),
         vendor_id=uuid.uuid4(),
         name="Premium Package",
-        description="Complete event service package.",
+        description=(
+            "Complete event service package with deliverables, terms, "
+            "and scheduling details clearly explained."
+        ),
         price=Decimal(250000),
         currency="RWF",
         package_tier="premier",

@@ -120,6 +120,14 @@ class DjangoServicePackageRepository(IServicePackageRepository):
                 is_active=domain.is_active,
                 is_deleted=domain.is_deleted,
                 deleted_at=domain.deleted_at,
+                deleted_by_id=(
+                    DjangoPackage.all_objects.filter(id=domain.id)
+                    .select_related("vendor__user")
+                    .values_list("vendor__user_id", flat=True)
+                    .first()
+                    if domain.is_deleted
+                    else None
+                ),
                 last_approved_at=domain.last_approved_at,
                 last_vendor_public_edit_at=domain.last_vendor_public_edit_at,
                 next_vendor_edit_allowed_at=domain.next_vendor_edit_allowed_at,

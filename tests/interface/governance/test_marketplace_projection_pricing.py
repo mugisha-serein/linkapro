@@ -41,6 +41,7 @@ def test_projection_pricing_uses_only_approved_active_packages(monkeypatch):
         price="5000.00",
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.REJECTED,
+        rejection_reason="Missing deliverables detail.",
         is_active=False,
     )
     ServicePackage.objects.create(
@@ -50,6 +51,7 @@ def test_projection_pricing_uses_only_approved_active_packages(monkeypatch):
         price="7500.00",
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.APPROVED,
+        last_approved_at=timezone.now(),
         is_active=False,
     )
     ServicePackage.objects.create(
@@ -59,6 +61,7 @@ def test_projection_pricing_uses_only_approved_active_packages(monkeypatch):
         price="10000.00",
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.APPROVED,
+        last_approved_at=timezone.now(),
         is_active=True,
     )
     ServicePackage.objects.create(
@@ -68,6 +71,7 @@ def test_projection_pricing_uses_only_approved_active_packages(monkeypatch):
         price="45000.00",
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.APPROVED,
+        last_approved_at=timezone.now(),
         is_active=True,
     )
 
@@ -95,7 +99,7 @@ def test_projection_pricing_is_empty_when_vendor_has_no_approved_active_packages
         price="9000.00",
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.WAITING_APPROVAL,
-        is_active=True,
+        is_active=False,
     )
 
     event = enqueue_vendor_projection(vendor, reason="pricing_projection")

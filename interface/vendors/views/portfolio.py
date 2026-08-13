@@ -489,5 +489,5 @@ class PortfolioImageReorderView(APIView):
                 return mapped
             raise
         return Response(
-            [PortfolioImageView._serialize_image(None, img) for img in reordered.items]
+            [PortfolioImageView._serialize_image(None, img) for img in reordered]
         )

@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
@@ -34,29 +35,41 @@ def _profile_for(
         contact_email="vendor@example.com",
         contact_phone="+250700000000",
         status=status,
+        created_at=datetime(2026, 8, 1, tzinfo=UTC),
+        updated_at=datetime(2026, 8, 3, tzinfo=UTC),
+        submitted_at=datetime(2026, 8, 2, tzinfo=UTC),
+        approved_at=datetime(2026, 8, 3, tzinfo=UTC),
     )
 
 
 def test_save_schedules_marketplace_projection_sync(monkeypatch):
     repo = DjangoVendorProfileRepository()
-    sync_mock = Mock()
-    monkeypatch.setattr(repo, "_sync_marketplace_projection", sync_mock)
+    enqueue_mock = Mock()
+    monkeypatch.setattr(
+        "infrastructure.repos.profile.django_repository.enqueue_vendor_projection",
+        enqueue_mock,
+    )
 
-    saved = repo.save(_profile_for(_create_vendor_user(), status=VendorStatus.APPROVED))
+    saved = repo.add(_profile_for(_create_vendor_user(), status=VendorStatus.APPROVED))
 
     assert saved.status == VendorStatus.APPROVED
-    sync_mock.assert_called_once_with(saved.id)
+    enqueue_mock.assert_called_once()
+    call_args = enqueue_mock.call_args
+    assert call_args.kwargs == {"reason": "vendor_repository_created"}
+    assert call_args.args[0].id == saved.id
 
 
 def test_delete_schedules_marketplace_projection_delete(monkeypatch):
     repo = DjangoVendorProfileRepository()
-    sync_mock = Mock()
     delete_mock = Mock()
-    monkeypatch.setattr(repo, "_sync_marketplace_projection", sync_mock)
-    monkeypatch.setattr(repo, "_delete_marketplace_projection", delete_mock)
-    saved = repo.save(_profile_for(_create_vendor_user(), status=VendorStatus.APPROVED))
+    monkeypatch.setattr(
+        "infrastructure.repos.profile.django_repository.enqueue_vendor_delete_projection",
+        delete_mock,
+    )
+    saved = repo.add(_profile_for(_create_vendor_user(), status=VendorStatus.APPROVED))
 
     repo.delete(saved.id)
 
-    sync_mock.assert_called_once_with(saved.id)
-    delete_mock.assert_called_once_with(saved.id)
+    delete_mock.assert_called_once()
+    assert delete_mock.call_args.args[0] == saved.id
+    assert delete_mock.call_args.kwargs == {"reason": "vendor_repository_deleted"}

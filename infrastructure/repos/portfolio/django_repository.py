@@ -74,9 +74,9 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
         self, vendor_id: uuid.UUID, page: PageRequest | None = None
     ) -> Page[DomainImage]:
         page = page or PageRequest()
-        queryset = DjangoImage.all_objects.filter(vendor_id=vendor_id).order_by(
-            "order", "id"
-        )
+        queryset = DjangoImage.all_objects.filter(
+            vendor_id=vendor_id, is_deleted=False
+        ).order_by("order", "id")
         total = queryset.count()
         objs = list(queryset[page.offset : page.offset + page.limit])
         return Page(
@@ -119,6 +119,14 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
                 is_active=domain.is_active,
                 is_deleted=domain.is_deleted,
                 deleted_at=domain.deleted_at,
+                deleted_by_id=(
+                    DjangoImage.all_objects.filter(id=domain.id)
+                    .select_related("vendor__user")
+                    .values_list("vendor__user_id", flat=True)
+                    .first()
+                    if domain.is_deleted
+                    else None
+                ),
                 version=F("version") + 1,
                 updated_at=domain.updated_at,
             )

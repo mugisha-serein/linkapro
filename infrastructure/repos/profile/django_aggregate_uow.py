@@ -69,18 +69,20 @@ class DjangoVendorAggregateUnitOfWork(VendorAggregateUnitOfWork):
         events = getattr(aggregate, "_events", None)
         if not isinstance(events, list):
             raise VendorApplicationConfigurationError(
+                "Vendor aggregate must expose an in-memory pending event list.",
                 field_errors={
                     "aggregate": [
                         "Vendor aggregate must expose an in-memory pending event list."
                     ]
-                }
+                },
             )
         for event in events:
             if getattr(event, "event_id", None) is None:
                 raise VendorApplicationConfigurationError(
+                    "Every pending event must expose event_id.",
                     field_errors={
                         "aggregate": ["Every pending event must expose event_id."]
-                    }
+                    },
                 )
         return tuple(events)
 
@@ -98,11 +100,12 @@ class DjangoVendorAggregateUnitOfWork(VendorAggregateUnitOfWork):
         current_events = getattr(aggregate, "_events", None)
         if not isinstance(current_events, list):
             raise VendorApplicationConfigurationError(
+                "Vendor aggregate pending event storage changed unexpectedly.",
                 field_errors={
                     "aggregate": [
                         "Vendor aggregate pending event storage changed unexpectedly."
                     ]
-                }
+                },
             )
         current_events[:] = [
             event for event in current_events if event.event_id not in persisted_ids
@@ -118,9 +121,10 @@ class DjangoVendorAggregateUnitOfWork(VendorAggregateUnitOfWork):
         if isinstance(aggregate, Inquiry):
             return self.inquiry_repo
         raise VendorApplicationConfigurationError(
+            f"Unsupported vendor aggregate type: {type(aggregate).__name__}.",
             field_errors={
                 "aggregate": [
                     f"Unsupported vendor aggregate type: {type(aggregate).__name__}."
                 ]
-            }
+            },
         )

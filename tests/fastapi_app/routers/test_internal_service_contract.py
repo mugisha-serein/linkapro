@@ -14,6 +14,22 @@ from infrastructure.security.service_auth import build_service_headers, utc_time
 pytestmark = pytest.mark.asyncio
 
 
+@pytest.fixture(autouse=True)
+async def _no_redis_cache(monkeypatch):
+    """Upserts invalidate the marketplace cache, which needs Redis.
+
+    These tests exercise the internal service auth/contract, not the cache,
+    so stub the invalidation to avoid a Redis dependency in CI.
+    """
+
+    async def _noop() -> None:
+        return None
+
+    monkeypatch.setattr(
+        "fastapi_app.routers.internal._invalidate_marketplace_cache", _noop
+    )
+
+
 def signed_payload(method: str, path: str, payload: dict):
     body = json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
     headers = {

@@ -83,6 +83,9 @@ class StrictMutationUnitOfWork:
         self.event_persistence_attempted = False
         self.rolled_back = False
 
+    def add_with_pending_events(self, aggregate):
+        raise AssertionError("add_with_pending_events must not be used.")
+
     def save_with_pending_events(self, aggregate, *, expected_version):
         assert expected_version == self.committed_versions[aggregate.id]
         pending_events = tuple(aggregate._events)

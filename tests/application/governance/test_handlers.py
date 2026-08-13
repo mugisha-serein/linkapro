@@ -1,4 +1,5 @@
 import uuid
+from datetime import UTC, datetime, timedelta
 from unittest.mock import Mock
 
 import pytest
@@ -51,11 +52,14 @@ class TestGovernanceCommandHandlers:
             user_id=uuid.uuid4(),
             business_name="Test Vendor",
             category=ServiceCategory.PHOTOGRAPHY,
-            description="...",
+            description="Professional event photography services.",
             service_area="Kigali",
             contact_email="v@t.com",
             contact_phone="123",
             status=VendorStatus.PENDING_REVIEW,
+            created_at=datetime(2026, 8, 1, tzinfo=UTC),
+            submitted_at=datetime(2026, 8, 2, tzinfo=UTC),
+            updated_at=datetime(2026, 8, 3, tzinfo=UTC),
         )
         mock_repos["vendor_repo"].get_by_id.return_value = vendor
         mock_repos["vendor_repo"].save.side_effect = lambda v: v
@@ -73,11 +77,14 @@ class TestGovernanceCommandHandlers:
             user_id=uuid.uuid4(),
             business_name="Test Vendor",
             category=ServiceCategory.CATERING,
-            description="...",
+            description="Professional event catering services.",
             service_area="Kigali",
             contact_email="v@t.com",
             contact_phone="123",
             status=VendorStatus.PENDING_REVIEW,
+            created_at=datetime(2026, 8, 1, tzinfo=UTC),
+            submitted_at=datetime(2026, 8, 2, tzinfo=UTC),
+            updated_at=datetime(2026, 8, 3, tzinfo=UTC),
         )
         mock_repos["vendor_repo"].get_by_id.return_value = vendor
         mock_repos["vendor_repo"].save.side_effect = lambda v: v

@@ -76,7 +76,7 @@ def test_vendor_profile_repository_translates_missing_user(monkeypatch):
     )
 
     with pytest.raises(RepositoryNotFoundError, match="User not found"):
-        DjangoVendorProfileRepository().save(profile)
+        DjangoVendorProfileRepository().save(profile, expected_version=profile.version)
 
     model.save.assert_not_called()
 
@@ -117,7 +117,7 @@ def test_portfolio_image_repository_translates_missing_vendor(monkeypatch):
     )
 
     with pytest.raises(RepositoryNotFoundError, match="Vendor not found"):
-        DjangoPortfolioImageRepository().save(image)
+        DjangoPortfolioImageRepository().save(image, expected_version=image.version)
 
     model.save.assert_not_called()
 
@@ -140,6 +140,6 @@ def test_inquiry_repository_translates_missing_vendor(monkeypatch):
     )
 
     with pytest.raises(RepositoryNotFoundError, match="Vendor not found"):
-        DjangoInquiryRepository().save(inquiry)
+        DjangoInquiryRepository().save(inquiry, expected_version=inquiry.version)
 
     model.save.assert_not_called()

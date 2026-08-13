@@ -9,6 +9,7 @@ from payments.application.handlers import PaymentCommandHandlers
 from payments.domain.entities import Payment
 from payments.domain.enums import PaymentEnv, PaymentMethod, PaymentStatus
 from payments.domain.value_objects import Currency, Money
+from payments.domain.velocity import VelocityContext
 
 
 @pytest.fixture
@@ -30,8 +31,18 @@ def handlers(mock_ports):
 
 
 class TestInitiatePayment:
+    @pytest.mark.django_db
     def test_new_payment_success(self, handlers, mock_ports):
         mock_ports["payment_repo"].find_by_idempotency_key.return_value = None
+        mock_ports["payment_repo"].get_velocity_context.return_value = VelocityContext(
+            payments_last_hour=0,
+            payments_last_day=0,
+            amount_last_day_minor=0,
+            failed_last_hour=0,
+            unique_vendors_last_hour=0,
+            account_age_hours=24.0,
+        )
+        mock_ports["payment_repo"].find_duplicate_context_ref.return_value = False
         mock_ports["provider_gateway"].create_payment_link.return_value = (
             "https://pay.link",
             "flw_tx_ref",
@@ -90,6 +101,7 @@ class TestProcessWebhook:
         handlers.process_webhook(cmd)
         mock_ports["webhook_repo"].save_event.assert_not_called()
 
+    @pytest.mark.django_db
     def test_webhook_fraud_signal_does_not_transition(self, handlers, mock_ports):
         mock_ports["webhook_repo"].exists.return_value = False
         payment = Payment(
@@ -121,4 +133,4 @@ class TestProcessWebhook:
         handlers.process_webhook(cmd)
         # Payment should NOT be saved with SUCCESS
         assert payment.status == PaymentStatus.PENDING
-        mock_ports["event_dispatcher"].dispatch.assert_called()  # FraudSignalEvent
+        mock_ports["event_dispatcher"].dispatch_after_commit.assert_called()  # FraudSignalEvent

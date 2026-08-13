@@ -143,11 +143,8 @@ def test_reorder_loads_and_returns_complete_portfolio_with_more_than_100_items()
     requested_ids = tuple(image.id for image in requested)
     assert reorder_uow.load_calls == [vendor_id]
     assert authorization.calls == [(actor, vendor_id)]
-    assert len(result.items) == 125
-    assert result.total == 125
-    assert result.limit == 125
-    assert result.offset == 0
-    assert tuple(item.id for item in result.items) == requested_ids
+    assert len(result) == 125
+    assert tuple(item.id for item in result) == requested_ids
 
     assert len(reorder_uow.persist_calls) == 1
     persisted_vendor_id, persisted_images, expected_versions = (

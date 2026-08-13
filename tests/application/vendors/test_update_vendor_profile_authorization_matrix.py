@@ -73,6 +73,9 @@ class AggregateMutationUnitOfWork:
     def __init__(self) -> None:
         self.save_calls: list[tuple[VendorProfile, int]] = []
 
+    def add_with_pending_events(self, aggregate):
+        raise AssertionError("add_with_pending_events must not be used.")
+
     def save_with_pending_events(
         self,
         aggregate: VendorProfile,

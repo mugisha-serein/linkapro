@@ -139,7 +139,7 @@ class PortfolioCommandHandlersMixin:
 
     def reorder_portfolio_images(
         self, cmd: ReorderPortfolioImagesCommand
-    ) -> PageDTO[PortfolioImageDTO]:
+    ) -> tuple[PortfolioImageDTO, ...]:
         self._assert_actor_owns_vendor(cmd.actor, cmd.vendor_id)
         images = self._load_active_vendor_images(cmd.vendor_id)
         image_map = {image.id: image for image in images}
@@ -175,10 +175,9 @@ class PortfolioCommandHandlersMixin:
             )
             image_map.update({image.id: image for image in persisted})
 
-        ordered = tuple(
+        return tuple(
             self._to_image_dto(image_map[image_id]) for image_id in requested_ids
         )
-        return PageDTO(items=ordered, total=len(images), limit=len(images), offset=0)
 
 
 class PortfolioQueryHandlersMixin:

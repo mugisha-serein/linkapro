@@ -60,9 +60,9 @@ def test_approved_package_update_is_blocked_until_cooldown_passes():
     assert response.status_code == 429
     assert response.data["success"] is False
     assert response.data["code"] == "vendor_package_edit_cooldown_active"
-    assert response.data["cooldown_days"] == 15
+    assert "once every 15 days" in response.data["message"]
     assert (
-        response.data["next_allowed_at"]
+        response.data["field_errors"]["next_vendor_edit_allowed_at"][0]
         == package.next_vendor_edit_allowed_at.isoformat()
     )
     assert package.name == "Approved Package"
@@ -119,11 +119,13 @@ def test_package_list_exposes_cooldown_metadata():
     response = client.get(reverse("package-list"))
 
     assert response.status_code == 200
-    assert response.data[0]["id"] == str(package.id)
-    assert response.data[0]["can_edit_now"] is False
-    assert response.data[0]["package_edit_cooldown_days"] == 15
+    assert response.data["count"] == 1
+    item = response.data["results"][0]
+    assert item["id"] == str(package.id)
+    assert item["can_edit_now"] is False
+    assert item["package_edit_cooldown_days"] == 15
     assert (
-        response.data[0]["next_vendor_edit_allowed_at"]
+        item["next_vendor_edit_allowed_at"]
         == package.next_vendor_edit_allowed_at.isoformat()
     )
 

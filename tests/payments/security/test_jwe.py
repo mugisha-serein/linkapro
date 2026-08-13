@@ -13,7 +13,9 @@ class TestJweEndToEnd:
     @pytest.fixture
     def jwe_key(self, settings):
         key = jwk.JWK.generate(kty="EC", crv="P-256")
-        settings.JWE_PRIVATE_KEY = key.export_to_pem().decode()
+        settings.JWE_PRIVATE_KEY = key.export_to_pem(
+            private_key=True, password=None
+        ).decode()
         return key
 
     @patch(
@@ -28,7 +30,9 @@ class TestJweEndToEnd:
         assert "kty" in data
 
     def test_encrypt_decrypt_roundtrip(self, settings, jwe_key):
-        settings.JWE_PRIVATE_KEY = jwe_key.export_to_pem().decode()
+        settings.JWE_PRIVATE_KEY = jwe_key.export_to_pem(
+            private_key=True, password=None
+        ).decode()
         adapter = JweEnvelopeAdapter()
         original = {"amount": "1000", "currency": "RWF"}
 

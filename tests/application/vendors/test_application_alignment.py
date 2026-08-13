@@ -973,7 +973,9 @@ def test_portfolio_dependencies_require_reorder_uow_and_injected_creation_port()
     signature = inspect.signature(VendorCommandHandlers.__init__)
 
     assert reorder_exc.value.code == "vendor_application_configuration_error"
-    assert str(reorder_exc.value) == "Portfolio reorder requires a unit of work."
+    assert reorder_exc.value.field_errors == {"reorder_uow": [
+        "Required dependency is missing."
+    ]}
     assert (
         signature.parameters["portfolio_creation_port"].default
         is inspect.Parameter.empty
@@ -1030,6 +1032,7 @@ def test_create_profile_duplicate_precheck_and_concurrent_insert_use_same_stable
         service_area="Kigali",
         contact_email="new@example.com",
         contact_phone="+250700000000",
+        idempotency_key="create-profile-duplicate",
     )
 
     with pytest.raises(VendorConflict) as precheck_error:
@@ -1986,7 +1989,7 @@ def test_reorder_uses_unit_of_work_to_persist_events_after_success():
         )
     )
 
-    assert [item.id for item in result.items] == [second.id, first.id]
+    assert [item.id for item in result] == [second.id, first.id]
     assert len(uow.persist_calls) == 1
     assert [type(event) for event in uow.events] == [
         PortfolioMediaReordered,

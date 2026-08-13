@@ -93,7 +93,7 @@ def test_package_remove_success_includes_contract_metadata(vendor_client):
     package = ServicePackage.objects.create(
         vendor=profile,
         name="Basic Package",
-        description="Package description.",
+        description="A package with enough detail to explain deliverables and booking terms.",
         price="1000.00",
         currency="RWF",
         package_tier="standard",
@@ -101,7 +101,9 @@ def test_package_remove_success_includes_contract_metadata(vendor_client):
         is_active=True,
     )
 
-    response = client.delete(reverse("package-detail", args=[package.id]))
+    response = client.delete(
+        reverse("package-detail", args=[package.id]), HTTP_IF_MATCH="0"
+    )
 
     assert response.status_code == 200
     assert response.data["success"] is True

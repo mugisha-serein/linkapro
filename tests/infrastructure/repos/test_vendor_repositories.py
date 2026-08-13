@@ -1,4 +1,6 @@
 import uuid
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
 
 import pytest
 
@@ -27,12 +29,12 @@ class TestDjangoVendorProfileRepository:
             user_id=user.id,
             business_name="Test Biz",
             category=ServiceCategory.PHOTOGRAPHY,
-            description="desc",
+            description="Professional event photography services.",
             service_area="area",
             contact_email="biz@test.com",
-            contact_phone="123",
+            contact_phone="+250788123456",
         )
-        saved = repo.save(domain)
+        saved = repo.add(domain)
         assert saved.id == domain.id
         assert DjangoProfile.objects.count() == 1
 
@@ -48,12 +50,12 @@ class TestDjangoVendorProfileRepository:
             user_id=user.id,
             business_name="Find Me",
             category=ServiceCategory.CATERING,
-            description="desc",
+            description="Professional event catering services.",
             service_area="area",
             contact_email="biz@test.com",
-            contact_phone="123",
+            contact_phone="+250788123456",
         )
-        repo.save(domain)
+        repo.add(domain)
         found = repo.get_by_user_id(user.id)
         assert found is not None
         assert found.business_name == "Find Me"
@@ -67,21 +69,25 @@ class TestDjangoVendorProfileRepository:
         )
         repo = DjangoVendorProfileRepository()
         for i, user in enumerate([user1, user2]):
-            repo.save(
+            repo.add(
                 VendorProfile(
                     id=uuid.uuid4(),
                     user_id=user.id,
                     business_name=f"Biz{i}",
                     category=ServiceCategory.PHOTOGRAPHY,
-                    description="d",
+                    description="Professional event photography services.",
                     service_area="a",
-                    contact_email=f"b{i}@t.com",
-                    contact_phone="1",
+                    contact_email=f"b{i}@example.com",
+                    contact_phone="+250788123456",
                     status=VendorStatus.PENDING_REVIEW,
+                    created_at=datetime(2026, 8, 1, tzinfo=UTC),
+                    updated_at=datetime(2026, 8, 2, tzinfo=UTC),
+                    submitted_at=datetime(2026, 8, 2, tzinfo=UTC),
                 )
             )
         pending = repo.list_by_status(VendorStatus.PENDING_REVIEW)
-        assert len(pending) == 2
+        assert pending.total == 2
+        assert len(pending.items) == 2
 
 
 class TestDjangoPortfolioImageRepository:
@@ -91,10 +97,10 @@ class TestDjangoPortfolioImageRepository:
             user=user,
             business_name="V",
             category="photography",
-            description="d",
+            description="Professional event photography services.",
             service_area="a",
-            contact_email="e@t.com",
-            contact_phone="1",
+            contact_email="e@example.com",
+            contact_phone="+250788123456",
         )
         repo = DjangoInquiryRepository()
         inquiry = Inquiry(
@@ -103,12 +109,13 @@ class TestDjangoPortfolioImageRepository:
             client_name="Client",
             client_email="c@test.com",
             client_phone=None,  # ✅ explicitly provide None
-            message="Hi",
+            message="Hi there, we need coverage.",
         )
-        repo.save(inquiry)
+        repo.add(inquiry)
         inquiries = repo.list_by_vendor(vendor.id)
-        assert len(inquiries) == 1
-        assert inquiries[0].client_name == "Client"
+        assert inquiries.total == 1
+        assert len(inquiries.items) == 1
+        assert inquiries.items[0].client_name == "Client"
 
 
 class TestDjangoServicePackageRepository:
@@ -129,7 +136,7 @@ class TestDjangoServicePackageRepository:
             vendor_id=vendor.id,
             name="Basic package",
             description="A standard package with clear event deliverables.",
-            price=1000.0,
+            price=Decimal("1000.00"),
             currency="RWF",
         )
         saved = repo.add(pkg)
@@ -138,7 +145,10 @@ class TestDjangoServicePackageRepository:
         assert pkgs.total == 1
         assert len(pkgs.items) == 1
         repo.delete(saved.id)
-        assert repo.get_by_id(saved.id) is None
+        deleted = repo.get_by_id(saved.id)
+        assert deleted is not None
+        assert deleted.is_deleted is True
+        assert deleted.is_active is False
 
     def test_concurrent_updates_allow_one_success(self):
         user = User.objects.create_user(
@@ -160,7 +170,7 @@ class TestDjangoServicePackageRepository:
                 vendor_id=vendor.id,
                 name="Basic package",
                 description="A standard package with clear event deliverables.",
-                price=1000.0,
+                price=Decimal("1000.00"),
                 currency="RWF",
             )
         )
@@ -184,10 +194,10 @@ class TestDjangoInquiryRepository:
             user=user,
             business_name="V",
             category="photography",
-            description="d",
+            description="Professional event photography services.",
             service_area="a",
-            contact_email="e@t.com",
-            contact_phone="1",
+            contact_email="e@example.com",
+            contact_phone="+250788123456",
         )
         repo = DjangoInquiryRepository()
         requester_user_id = uuid.uuid4()
@@ -226,10 +236,10 @@ class TestDjangoInquiryRepository:
             user=user,
             business_name="V",
             category="photography",
-            description="d",
+            description="Professional event photography services.",
             service_area="a",
-            contact_email="e@t.com",
-            contact_phone="1",
+            contact_email="e@example.com",
+            contact_phone="+250788123456",
         )
         repo = DjangoInquiryRepository()
         inquiry = Inquiry(
@@ -237,9 +247,10 @@ class TestDjangoInquiryRepository:
             vendor_id=vendor.id,
             client_name="Client",
             client_email="c@test.com",
-            message="Hi",
+            message="Hi there, we need coverage.",
         )
-        repo.save(inquiry)
+        repo.add(inquiry)
         inquiries = repo.list_by_vendor(vendor.id)
-        assert len(inquiries) == 1
-        assert inquiries[0].client_name == "Client"
+        assert inquiries.total == 1
+        assert len(inquiries.items) == 1
+        assert inquiries.items[0].client_name == "Client"

@@ -10,7 +10,10 @@ from application.vendors.profile.commands import (
     SubmitVendorForReviewCommand,
     UpdateVendorProfileCommand,
 )
-from application.vendors.profile.handlers import _translate_profile_update_validation
+from application.vendors.profile.handlers import (
+    ProfileCommandHandlersMixin,
+    _translate_profile_update_validation,
+)
 from application.vendors.shared.commands import AuthenticatedActor
 from application.vendors.shared.handlers import VendorCommandHandlers
 from domain.vendors.profile.errors import (
@@ -71,6 +74,9 @@ class AuthorizationPort:
 class AggregateUnitOfWork:
     def __init__(self):
         self.save_calls = []
+
+    def add_with_pending_events(self, aggregate):
+        raise AssertionError("add_with_pending_events must not be used.")
 
     def save_with_pending_events(self, aggregate, *, expected_version):
         self.save_calls.append((aggregate, expected_version))
@@ -203,8 +209,12 @@ def test_other_handlers_do_not_translate_transition_errors():
 
 
 def test_translation_helper_is_applied_only_to_update_profile():
-    module_source = inspect.getsource(inspect.getmodule(VendorCommandHandlers))
-    update_source = inspect.getsource(VendorCommandHandlers.update_profile)
+    module_source = inspect.getsource(
+        inspect.getmodule(_translate_profile_update_validation)
+    )
+    update_source = inspect.getsource(
+        ProfileCommandHandlersMixin.update_profile
+    )
 
     assert module_source.count("_translate_profile_update_validation(") == 2
     assert "_translate_profile_update_validation(" in update_source

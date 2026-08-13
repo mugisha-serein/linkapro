@@ -19,6 +19,13 @@ class StrictUnusedRepository:
         raise AssertionError(f"Unexpected repository access: {name}")
 
 
+class ExistingVendorRepository:
+    """Returns a present profile so the handler's existence check passes."""
+
+    def get_by_id(self, vendor_id):
+        return object()
+
+
 class AuthorizationPort:
     def __init__(self):
         self.calls = []
@@ -106,7 +113,7 @@ def test_vendor_query_handler_authorizes_and_returns_dashboard_summary_dto_uncha
     authorization = AuthorizationPort()
     unused = StrictUnusedRepository()
     handler = VendorQueryHandlers(
-        vendor_repo=unused,
+        vendor_repo=ExistingVendorRepository(),
         image_repo=unused,
         inquiry_repo=unused,
         read_repo=read_port,

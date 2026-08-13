@@ -159,7 +159,7 @@ class TestVendorProfileViews:
             "contact_phone": "456",
         }
         response = self.client.post(url, data, format="json")
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already has" in response.data["detail"]
 
     def test_submit_for_review(self):
@@ -376,6 +376,9 @@ class TestVendorProfileViews:
         assert response.data["code"] == "vendor_profile_incomplete"
 
     def test_rejected_vendor_can_resubmit_complete_profile(self):
+        created_at = timezone.now() - timedelta(days=3)
+        submitted_at = timezone.now() - timedelta(days=2)
+        rejected_at = timezone.now() - timedelta(days=1)
         profile = DjangoProfile.objects.create(
             user=self.user,
             business_name="Test",
@@ -383,9 +386,12 @@ class TestVendorProfileViews:
             description="A complete vendor description.",
             service_area="area",
             contact_email="test@example.com",
-            contact_phone="123",
+            contact_phone="+250700000000",
             status="rejected",
             rejection_reason="Needs details",
+            created_at=created_at,
+            submitted_at=submitted_at,
+            rejected_at=rejected_at,
         )
         VerificationDocument.objects.create(
             vendor=profile,
@@ -893,7 +899,10 @@ class TestPortfolioImageViews:
         self, monkeypatch
     ):
         self.profile.status = DjangoProfile.Status.DRAFT
-        self.profile.save(update_fields=["status", "updated_at"])
+        self.profile.submitted_at = None
+        self.profile.save(
+            update_fields=["status", "submitted_at", "updated_at"]
+        )
         monkeypatch.setattr(
             "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
             lambda image_id: None,
@@ -954,7 +963,7 @@ class TestPortfolioImageViews:
             vendor=self.profile,
             public_id="",
             secure_url="",
-            local_preview_url="/media/vendor_portfolio_uploads/test/broken.jpg",
+            local_preview_url="https://example.com/media/vendor_portfolio_uploads/test/broken.jpg",
             caption="Processing",
             upload_status=PortfolioImage.UploadStatus.QUEUED,
             visibility_status=PortfolioImage.VisibilityStatus.PRIVATE,
@@ -1136,7 +1145,9 @@ class TestPortfolioImageViews:
             is_active=True,
         )
 
-        response = self.client.delete(reverse("portfolio-detail", args=[image.id]))
+        response = self.client.delete(
+            reverse("portfolio-detail", args=[image.id]), HTTP_IF_MATCH="0"
+        )
 
         assert response.status_code == 200
         assert (
@@ -1548,7 +1559,10 @@ class TestServicePackageViews:
 
         list_response = self.client.get(reverse("package-list"))
         assert list_response.status_code == 200
-        assert [item["id"] for item in list_response.data] == [str(package.id)]
+        assert list_response.data["count"] == 1
+        assert [item["id"] for item in list_response.data["results"]] == [
+            str(package.id)
+        ]
 
     def test_package_tier_rules_return_field_errors(self):
         response = self.client.post(
@@ -1594,9 +1608,9 @@ class TestServicePackageViews:
         assert response.status_code == 429
         assert response.data["success"] is False
         assert response.data["code"] == "vendor_package_edit_cooldown_active"
-        assert response.data["cooldown_days"] == 15
+        assert "once every 15 days" in response.data["message"]
         assert (
-            response.data["next_allowed_at"]
+            response.data["field_errors"]["next_vendor_edit_allowed_at"][0]
             == package.next_vendor_edit_allowed_at.isoformat()
         )
         assert package.approval_status == ServicePackage.ApprovalStatus.APPROVED
@@ -1627,7 +1641,9 @@ class TestServicePackageViews:
         assert package.is_active is False
         assert package.deleted_by == self.user
         assert not ServicePackage.objects.filter(id=package.id).exists()
-        assert self.client.get(reverse("package-list")).data == []
+        list_data = self.client.get(reverse("package-list")).data
+        assert list_data["count"] == 0
+        assert list_data["results"] == []
 
     def test_vendor_cannot_edit_or_delete_another_vendor_package(self):
         other_user = User.objects.create_user(

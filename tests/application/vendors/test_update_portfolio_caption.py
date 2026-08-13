@@ -85,6 +85,9 @@ class AggregateMutationUow:
         self.save_calls = []
         self.events = []
 
+    def add_with_pending_events(self, aggregate):
+        raise AssertionError("add_with_pending_events must not be used.")
+
     def save_with_pending_events(self, aggregate, *, expected_version):
         self.save_calls.append((aggregate, expected_version))
         self.events.extend(aggregate.pull_events())

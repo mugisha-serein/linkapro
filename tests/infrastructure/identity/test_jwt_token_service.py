@@ -148,23 +148,23 @@ def test_password_reset_token_uses_token_env_not_payment_env():
 
 
 @override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="payment-live")
-def test_payment_env_change_does_not_invalidate_password_reset_token(settings):
+def test_payment_env_change_does_not_invalidate_password_reset_token():
     service = JWTTokenService()
     token = service.create_password_reset_token("user-123")
 
-    settings.PAYMENT_ENV = "payment-test"
-
-    assert service.decode_password_reset_token_payload(token)["user_id"] == "user-123"
+    with override_settings(PAYMENT_ENV="payment-test"):
+        assert (
+            service.decode_password_reset_token_payload(token)["user_id"] == "user-123"
+        )
 
 
 @override_settings(TOKEN_ENV="identity-prod")
-def test_token_env_change_invalidates_password_reset_token(settings):
+def test_token_env_change_invalidates_password_reset_token():
     service = JWTTokenService()
     token = service.create_password_reset_token("user-123")
 
-    settings.TOKEN_ENV = "identity-staging"
-
-    assert service.decode_password_reset_token_payload(token) is None
+    with override_settings(TOKEN_ENV="identity-staging"):
+        assert service.decode_password_reset_token_payload(token) is None
 
 
 @override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="payment-live")
