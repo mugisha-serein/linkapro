@@ -15,7 +15,7 @@ pytestmark = pytest.mark.asyncio
 
 
 @pytest.fixture(autouse=True)
-async def _no_redis_cache(monkeypatch):
+def _no_redis_cache(monkeypatch):
     """Upserts invalidate the marketplace cache, which needs Redis.
 
     These tests exercise the internal service auth/contract, not the cache,
