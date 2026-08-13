@@ -973,9 +973,9 @@ def test_portfolio_dependencies_require_reorder_uow_and_injected_creation_port()
     signature = inspect.signature(VendorCommandHandlers.__init__)
 
     assert reorder_exc.value.code == "vendor_application_configuration_error"
-    assert reorder_exc.value.field_errors == {"reorder_uow": [
-        "Required dependency is missing."
-    ]}
+    assert reorder_exc.value.field_errors == {
+        "reorder_uow": ["Required dependency is missing."]
+    }
     assert (
         signature.parameters["portfolio_creation_port"].default
         is inspect.Parameter.empty

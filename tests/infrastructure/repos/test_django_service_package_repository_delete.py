@@ -1,8 +1,7 @@
 import uuid
+from decimal import Decimal
 
 import pytest
-
-from decimal import Decimal
 
 from infrastructure.repos.packages.django_repository import (
     DjangoServicePackageRepository,

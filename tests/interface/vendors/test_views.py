@@ -900,9 +900,7 @@ class TestPortfolioImageViews:
     ):
         self.profile.status = DjangoProfile.Status.DRAFT
         self.profile.submitted_at = None
-        self.profile.save(
-            update_fields=["status", "submitted_at", "updated_at"]
-        )
+        self.profile.save(update_fields=["status", "submitted_at", "updated_at"])
         monkeypatch.setattr(
             "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
             lambda image_id: None,

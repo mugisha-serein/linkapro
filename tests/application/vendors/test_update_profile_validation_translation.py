@@ -212,9 +212,7 @@ def test_translation_helper_is_applied_only_to_update_profile():
     module_source = inspect.getsource(
         inspect.getmodule(_translate_profile_update_validation)
     )
-    update_source = inspect.getsource(
-        ProfileCommandHandlersMixin.update_profile
-    )
+    update_source = inspect.getsource(ProfileCommandHandlersMixin.update_profile)
 
     assert module_source.count("_translate_profile_update_validation(") == 2
     assert "_translate_profile_update_validation(" in update_source

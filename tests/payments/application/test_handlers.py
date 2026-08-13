@@ -133,4 +133,6 @@ class TestProcessWebhook:
         handlers.process_webhook(cmd)
         # Payment should NOT be saved with SUCCESS
         assert payment.status == PaymentStatus.PENDING
-        mock_ports["event_dispatcher"].dispatch_after_commit.assert_called()  # FraudSignalEvent
+        mock_ports[
+            "event_dispatcher"
+        ].dispatch_after_commit.assert_called()  # FraudSignalEvent
