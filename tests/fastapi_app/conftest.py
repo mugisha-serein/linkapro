@@ -6,8 +6,16 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import sessionmaker
 
-# Import Base from your application (adjust path if needed)
-# Force import of all model modules so they register with Base.metadata
+# Tests build their own SQLite engine and override the app's get_session
+# dependency, so the real engine is never used. Importing the models still
+# eagerly creates it (and the internal router needs a shared secret), so
+# default the required env vars here — like the root conftest defaults
+# DJANGO_SETTINGS_MODULE — to run without a local .env (e.g. in CI).
+os.environ.setdefault(
+    "FASTAPI_DATABASE_URL", "postgresql+asyncpg://test:test@localhost:5432/test"
+)
+os.environ.setdefault("FASTAPI_INTERNAL_SHARED_SECRET", "test-secret")
+
 from fastapi_app.marketplace.models import ReviewModel, VendorListingModel  # noqa: F401
 
 

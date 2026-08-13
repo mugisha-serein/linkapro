@@ -124,3 +124,30 @@ asyncio_mode = "auto"
 markers = [
     "asyncio: mark test as async",
 ]
+
+[tool.coverage.run]
+source = [
+    "application",
+    "domain",
+    "fastapi_app",
+    "infrastructure",
+    "interface",
+    "payments",
+]
+omit = [
+    "*/migrations/*",
+    "*/settings/*",
+    "*/manage.py",
+    "*/wsgi.py",
+    "*/asgi.py",
+    "*/urls.py",
+    "*/admin.py",
+    "*/apps.py",
+    "*/conftest.py",
+    "tests/*",
+]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+
