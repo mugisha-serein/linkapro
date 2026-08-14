@@ -10,6 +10,7 @@ from ..vendor_view_common import (
     _actor,
     _add_success_contract,
     _branding_media_error,
+    _first_uploaded_file,
     _get_current_vendor_profile,
     _get_public_marketplace_stats,
     _get_vendor_onboarding_state,
@@ -161,9 +162,12 @@ class VendorBrandingMediaView(APIView):
         if error_response:
             return error_response
 
-        uploaded_media = request.FILES.get("image") or request.FILES.get("media")
+        uploaded_media = _first_uploaded_file(request, "image", "media")
         if not uploaded_media:
-            return _branding_media_error(self.media_kind, "No image file provided.")
+            return _branding_media_error(
+                self.media_kind, "No image file provided. Send the file in a "
+                "multipart/form-data field named 'image'."
+            )
 
         validation_error = self._validate_branding_image(uploaded_media)
         if validation_error:
