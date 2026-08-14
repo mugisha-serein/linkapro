@@ -518,6 +518,24 @@ class TestVendorBrandingMediaViews:
         )
         assert response.data["profile_image_url"] == self.profile.profile_image_url
 
+    @pytest.mark.parametrize("field_name", ["file", "media"])
+    def test_profile_image_upload_under_alternative_field_name_saves_fields(
+        self, field_name
+    ):
+        image = SimpleUploadedFile(
+            "logo.jpg", valid_image_bytes(size=(300, 300)), content_type="image/jpeg"
+        )
+
+        response = self.client.post(
+            reverse("vendor-profile-image"),
+            {field_name: image},
+            format="multipart",
+        )
+
+        assert response.status_code == 200
+        self.profile.refresh_from_db()
+        assert self.profile.profile_image_public_id == "vendor_profile_images/uploaded"
+
     def test_cover_image_upload_saves_branding_fields_and_enqueues_projection(
         self, django_capture_on_commit_callbacks
     ):
@@ -726,6 +744,43 @@ class TestPortfolioImageViews:
             == "https://res.cloudinary.com/demo/uploaded.jpg"
         )
         assert queued == [str(stored.id)]
+
+    @pytest.mark.parametrize("field_name", ["file", "portfolio", "photo"])
+    def test_upload_image_under_alternative_field_name_returns_202(
+        self, field_name, monkeypatch
+    ):
+        """Portfolio upload must not 400 when the file arrives under a
+        non-canonical multipart field name (e.g. ``file``)."""
+        monkeypatch.setattr(
+            "tasks.image_tasks.process_vendor_portfolio_media_task.delay",
+            lambda image_id: None,
+        )
+        image = SimpleUploadedFile(
+            "portfolio.jpg", valid_image_bytes(), content_type="image/jpeg"
+        )
+
+        response = self.client.post(
+            reverse("portfolio-list"),
+            {field_name: image},
+            format="multipart",
+        )
+
+        assert response.status_code == 202
+        assert response.data["status"] == "queued"
+        assert self.profile.images.count() == 1
+        stored = self.profile.images.get()
+        assert stored.original_filename == "portfolio.jpg"
+
+    def test_upload_without_any_file_returns_actionable_400(self):
+        response = self.client.post(
+            reverse("portfolio-list"), {"caption": "No file"}, format="multipart"
+        )
+
+        assert response.status_code == 400
+        assert response.data["code"] == "portfolio_media_invalid"
+        assert "media" in response.data["field_errors"]
+        assert "'media'" in response.data["field_errors"]["media"][0]
+        assert self.profile.images.count() == 0
 
     @pytest.mark.parametrize(
         ("filename", "content_type", "image_format"),

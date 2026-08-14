@@ -496,6 +496,25 @@ def _has_submitted_verification_document(vendor_id) -> bool:
     )
 
 
+def _first_uploaded_file(request, *preferred_names: str):
+    """Return the uploaded file, tolerating any multipart field name.
+
+    The canonical contract field is ``media`` (``image`` for branding), but
+    clients occasionally send the file under a different name (e.g. ``file``
+    or ``portfolio``). Prefer the known names for backwards compatibility,
+    then fall back to the first file actually present in the request so a
+    valid upload never fails with "no file provided" just because of the
+    field name.
+    """
+    for name in preferred_names:
+        uploaded = request.FILES.get(name)
+        if uploaded is not None:
+            return uploaded
+    for uploaded in request.FILES.values():
+        return uploaded
+    return None
+
+
 def _portfolio_media_error(
     message: str, *, status_code=status.HTTP_400_BAD_REQUEST
 ) -> Response:
@@ -676,6 +695,7 @@ __all__ = [
     "_branding_media_error",
     "_get_current_vendor_profile",
     "_get_public_marketplace_stats",
+    "_first_uploaded_file",
     "_get_vendor_onboarding_state",
     "_has_submitted_verification_document",
     "_infer_image_content_type",
