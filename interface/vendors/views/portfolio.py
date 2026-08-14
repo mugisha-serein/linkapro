@@ -78,9 +78,29 @@ class PortfolioImageView(APIView):
         serializer.is_valid(raise_exception=True)
 
         image_id = uuid.uuid4()
-        shared_upload = self._upload_portfolio_media(
-            uploaded_media, media_type, str(image_id)
-        )
+        try:
+            shared_upload = self._upload_portfolio_media(
+                uploaded_media, media_type, str(image_id)
+            )
+        except Exception:
+            logger.exception(
+                "Vendor portfolio media upload failed.",
+                extra={
+                    "vendor_id": str(profile.id),
+                    "media_type": media_type,
+                    "upload_filename": uploaded_media.name,
+                    "upload_file_size": uploaded_media.size,
+                },
+            )
+            return Response(
+                {
+                    "code": VENDOR_PORTFOLIO_MEDIA_UPLOAD_FAILED_CODE,
+                    "message": "Vendor portfolio media upload failed.",
+                    "detail": "Upload failed. Please try again.",
+                    "field_errors": {"media": ["Upload failed. Please try again."]},
+                },
+                status=status.HTTP_502_BAD_GATEWAY,
+            )
         command_handlers = get_command_handlers()
         cmd = AddPortfolioImageCommand(
             actor=_actor(request),
