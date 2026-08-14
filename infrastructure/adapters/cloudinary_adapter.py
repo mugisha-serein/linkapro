@@ -78,6 +78,11 @@ class CloudinaryAdapter:
         public_id: str | None = None,
         resource_type: str = "raw",
     ) -> dict:
+        # upload_file has no local-storage fallback (verification documents and
+        # portfolio videos must be publicly addressable), so fail fast with a
+        # clear configuration error instead of an SDK-level crash.
+        if not self._cloudinary_configured:
+            raise RuntimeError("Cloudinary credentials are not configured.")
         result = cloudinary.uploader.upload(
             file_obj,
             folder=folder,

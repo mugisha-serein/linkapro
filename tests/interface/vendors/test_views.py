@@ -1154,6 +1154,35 @@ class TestPortfolioImageViews:
         response = self.client.delete(url)
         assert response.status_code == 404
 
+    def test_portfolio_upload_cloudinary_failure_returns_clean_502(
+        self, monkeypatch
+    ):
+        def raise_upload_error(self, file, **kwargs):
+            raise RuntimeError("Cloudinary credentials are not configured.")
+
+        monkeypatch.setattr(
+            "infrastructure.adapters.cloudinary_adapter.CloudinaryAdapter.upload_image",
+            raise_upload_error,
+        )
+        image = SimpleUploadedFile(
+            "portfolio.jpg", valid_image_bytes(), content_type="image/jpeg"
+        )
+
+        response = self.client.post(
+            reverse("portfolio-list"), {"media": image}, format="multipart"
+        )
+
+        assert response.status_code == 502
+        assert response.data["code"] == "vendor_portfolio_media_upload_failed"
+        assert (
+            response.data["message"] == "Vendor portfolio media upload failed."
+        )
+        assert response.data["detail"] == "Upload failed. Please try again."
+        assert response.data["field_errors"] == {
+            "media": ["Upload failed. Please try again."]
+        }
+        assert self.profile.images.count() == 0
+
 
 def valid_pdf_bytes() -> bytes:
     return (
@@ -1323,6 +1352,37 @@ class TestVerificationDocumentViews:
 
         assert response.status_code == 400
         assert "too large" in response.data["document"][0]
+        assert VerificationDocument.objects.count() == 0
+
+    def test_document_upload_cloudinary_failure_returns_clean_502(
+        self, monkeypatch
+    ):
+        def raise_upload_error(self, file_obj, **kwargs):
+            raise RuntimeError("Cloudinary credentials are not configured.")
+
+        monkeypatch.setattr(
+            "infrastructure.adapters.cloudinary_adapter.CloudinaryAdapter.upload_file",
+            raise_upload_error,
+        )
+        document_file = SimpleUploadedFile(
+            "license.pdf", valid_pdf_bytes(), content_type="application/pdf"
+        )
+
+        response = self.client.post(
+            reverse("vendor-verification-documents"),
+            {"document_type": "trade_license", "document": document_file},
+            format="multipart",
+        )
+
+        assert response.status_code == 502
+        assert response.data["success"] is False
+        assert (
+            response.data["code"] == "vendor_verification_document_upload_failed"
+        )
+        assert response.data["message"] == "Verification document upload failed."
+        assert response.data["field_errors"] == {
+            "document": ["Upload failed. Please try again."]
+        }
         assert VerificationDocument.objects.count() == 0
 
     def test_celery_document_task_stores_cloudinary_metadata(self, monkeypatch):

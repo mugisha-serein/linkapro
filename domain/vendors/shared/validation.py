@@ -42,7 +42,10 @@ EVENT_DATE_MAX_FUTURE_DAYS = 730
 EVENT_DATE_MAX_PAST_DAYS = 1
 
 _EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
-_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+# Tab (\x09), LF (\x0a), and CR (\x0d) are printable whitespace that appears
+# naturally in multi-line user text (descriptions, messages). Every other C0
+# control and DEL is rejected.
+_CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _PHONE_ALLOWED_RE = re.compile(r"^[+]?[0-9]{3,20}$")
 _BIDI_OR_INVISIBLE_CATEGORIES = {"Cf"}
 _SAFE_MIME_TYPES = {
