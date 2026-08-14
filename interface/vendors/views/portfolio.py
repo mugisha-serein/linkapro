@@ -3,6 +3,7 @@ from __future__ import annotations
 from ..vendor_view_common import *
 from ..vendor_view_common import (
     _actor,
+    _first_uploaded_file,
     _get_current_vendor_profile,
     _log_portfolio_validation_failure,
     _normalize_response_contract,
@@ -60,9 +61,12 @@ class PortfolioImageView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        uploaded_media = request.FILES.get("media") or request.FILES.get("image")
+        uploaded_media = _first_uploaded_file(request, "media", "image")
         if not uploaded_media:
-            return _portfolio_media_error("No portfolio media file provided.")
+            return _portfolio_media_error(
+                "No portfolio media file provided. Send the file in a "
+                "multipart/form-data field named 'media'."
+            )
 
         validation_error, media_type, dimensions = self._validate_portfolio_media(
             uploaded_media
