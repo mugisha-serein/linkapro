@@ -525,12 +525,36 @@ class VendorVerificationDocumentView(APIView):
         document_id = uuid.uuid4()
         if hasattr(uploaded_document, "seek"):
             uploaded_document.seek(0)
-        upload_result = CloudinaryAdapter().upload_file(
-            uploaded_document,
-            folder="vendor_verification_documents",
-            public_id=str(document_id),
-            resource_type="raw",
-        )
+        try:
+            upload_result = CloudinaryAdapter().upload_file(
+                uploaded_document,
+                folder="vendor_verification_documents",
+                public_id=str(document_id),
+                resource_type="raw",
+            )
+        except Exception:
+            logger.exception(
+                "Vendor verification document upload failed.",
+                extra={
+                    "document_id": str(document_id),
+                    "vendor_id": str(profile.id),
+                    "upload_filename": uploaded_document.name,
+                    "upload_file_size": uploaded_document.size,
+                },
+            )
+            return self._document_contract(
+                Response(
+                    {
+                        "code": VENDOR_VERIFICATION_DOCUMENT_UPLOAD_FAILED_CODE,
+                        "message": "Verification document upload failed.",
+                        "detail": "Upload failed. Please try again.",
+                        "field_errors": {
+                            "document": ["Upload failed. Please try again."]
+                        },
+                    },
+                    status=status.HTTP_502_BAD_GATEWAY,
+                )
+            )
         document = VerificationDocument.objects.create(
             id=document_id,
             vendor_id=profile.id,

@@ -38,6 +38,41 @@ def test_package_rules_reject_too_large_price_and_control_characters():
     assert "price" in exc_info.value.field_errors
 
 
+def test_package_rules_accept_multiline_description_and_name():
+    # Vendors type descriptions in textareas; LF/CR/tab are printable
+    # whitespace, not forbidden control characters.
+    validate_service_package_rules(
+        **valid_rules_payload(
+            name="Standard event package\n(second line)",
+            description=(
+                "A clear standard event package with defined deliverables.\n"
+                "Deliverables: venue setup, decor, and a dedicated planner."
+            ),
+        )
+    )
+
+    validate_service_package_rules(
+        **valid_rules_payload(
+            description=(
+                "A clear standard event package with defined deliverables.\r\n"
+                "Deliverables: venue setup, decor, and a dedicated planner."
+            )
+        )
+    )
+
+
+def test_package_rules_still_reject_nul_and_escape_controls():
+    for control in ["\x00", "\x1b", "\x7f"]:
+        with pytest.raises(PackageValidationError) as exc_info:
+            validate_service_package_rules(
+                **valid_rules_payload(
+                    name=f"Bad{control}package",
+                )
+            )
+
+        assert "name" in exc_info.value.field_errors
+
+
 def test_package_rules_preserve_tier_minimums_and_misleading_term_rules():
     with pytest.raises(PackageValidationError) as standard_length:
         validate_service_package_rules(
