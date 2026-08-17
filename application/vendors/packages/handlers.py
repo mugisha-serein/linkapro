@@ -137,7 +137,9 @@ class PackageCommandHandlersMixin:
             authorize=lambda: self._assert_actor_owns_vendor(cmd.actor, cmd.vendor_id),
             loader=lambda: self._get_package_or_raise(cmd.vendor_id, cmd.package_id),
             expected_version=cmd.expected_version,
-            transition=lambda package: package.deactivate(),
+            transition=lambda package: package.deactivate(
+                deleted_by_id=cmd.actor.user_id
+            ),
             to_dto=self._to_package_dto,
         )
 

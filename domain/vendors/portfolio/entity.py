@@ -33,7 +33,6 @@ from domain.vendors.shared.aggregate import (
     _normalize_optional_int,
     _normalize_optional_text,
     _normalize_public_media_url,
-    _normalize_safe_url,
     _normalize_text,
     _normalize_uuid,
     _normalize_version,
@@ -107,6 +106,7 @@ class PortfolioImage(DomainAggregate):
             "is_active",
             "is_deleted",
             "deleted_at",
+            "deleted_by_id",
             "version",
         }
     )
@@ -138,6 +138,7 @@ class PortfolioImage(DomainAggregate):
     is_active: bool = True
     is_deleted: bool = False
     deleted_at: datetime | None = None
+    deleted_by_id: uuid.UUID | None = None
     version: int = 0
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
@@ -219,6 +220,10 @@ class PortfolioImage(DomainAggregate):
             self.updated_at, "updated_at", errors, required=True
         )
         self.deleted_at = _normalize_datetime(self.deleted_at, "deleted_at", errors)
+        if self.deleted_by_id is not None:
+            self.deleted_by_id = _normalize_uuid(
+                self.deleted_by_id, "deleted_by_id", errors
+            )
         self.version = _normalize_version(self.version, errors)
         self.is_active = _normalize_bool(self.is_active, "is_active", errors)
         self.is_deleted = _normalize_bool(self.is_deleted, "is_deleted", errors)
@@ -245,8 +250,11 @@ class PortfolioImage(DomainAggregate):
         self.mime_type = (
             _normalize_optional_text(self.mime_type, "mime_type", 100, errors) or ""
         )
-        self.local_preview_url = _normalize_safe_url(
-            self.local_preview_url, "local_preview_url", errors
+        # local_preview_url is a *local* preview path (e.g. an uploaded temp
+        # file or /media/... link), not a public absolute URL, so it must not
+        # be validated with the strict HTTP(S) URL rule.
+        self.local_preview_url = _normalize_optional_text(
+            self.local_preview_url, "local_preview_url", 1000, errors
         )
         self.analyzer_summary = _normalize_optional_text(
             self.analyzer_summary, "analyzer_summary", 2000, errors
@@ -617,7 +625,7 @@ class PortfolioImage(DomainAggregate):
             ),
         )
 
-    def deactivate(self) -> None:
+    def deactivate(self, deleted_by_id: uuid.UUID | None = None) -> None:
         if self.is_deleted and not self.is_active:
             return
         candidate = replace(
@@ -626,6 +634,7 @@ class PortfolioImage(DomainAggregate):
             is_deleted=True,
             visibility_status=PortfolioVisibilityStatus.PRIVATE.value,
             deleted_at=utc_now(),
+            deleted_by_id=deleted_by_id,
             updated_at=utc_now(),
         )
         self._assign(

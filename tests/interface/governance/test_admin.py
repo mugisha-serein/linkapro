@@ -104,9 +104,9 @@ class TestVendorApprovalAdmin:
             business_name="V",
             category="photography",
             description="A complete vendor description.",
-            service_area="a",
-            contact_email="e",
-            contact_phone="1",
+            service_area="Kigali",
+            contact_email="vendor@example.com",
+            contact_phone="+250788123456",
             status="pending_review",
         )
 
@@ -134,9 +134,9 @@ class TestVendorApprovalAdmin:
             business_name="V",
             category="photography",
             description="A complete vendor description.",
-            service_area="a",
-            contact_email="e",
-            contact_phone="1",
+            service_area="Kigali",
+            contact_email="vendor@example.com",
+            contact_phone="+250788123456",
             status="pending_review",
         )
 
@@ -1174,6 +1174,7 @@ class TestUserAdminActions:
             last_name="User",
             role="planner",
             is_active=False,
+            is_verified=True,
         )
         changelist_url = reverse("admin:identity_user_changelist")
         data = {"action": "reinstate_selected", "_selected_action": [user.pk]}

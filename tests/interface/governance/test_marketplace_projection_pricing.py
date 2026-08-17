@@ -42,6 +42,7 @@ def test_projection_pricing_uses_only_approved_active_packages(monkeypatch):
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.REJECTED,
         is_active=False,
+        rejection_reason="Rejected by admin",
     )
     ServicePackage.objects.create(
         vendor=vendor,
@@ -95,7 +96,7 @@ def test_projection_pricing_is_empty_when_vendor_has_no_approved_active_packages
         price="9000.00",
         currency="RWF",
         approval_status=ServicePackage.ApprovalStatus.WAITING_APPROVAL,
-        is_active=True,
+        is_active=False,
     )
 
     event = enqueue_vendor_projection(vendor, reason="pricing_projection")

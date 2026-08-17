@@ -93,16 +93,17 @@ def vendor_error_response(
     field_errors: dict[str, list[str]] | None = None,
     status_code: int = status.HTTP_400_BAD_REQUEST,
     detail: str | None = None,
+    extra: dict | None = None,
 ) -> Response:
-    return Response(
-        {
-            "code": code,
-            "message": message,
-            "detail": detail or message,
-            "field_errors": field_errors or {},
-        },
-        status=status_code,
-    )
+    payload = {
+        "code": code,
+        "message": message,
+        "detail": detail or message,
+        "field_errors": field_errors or {},
+    }
+    if extra:
+        payload.update(extra)
+    return Response(payload, status=status_code)
 
 
 def response_with_version(response: Response, version: int | None) -> Response:
