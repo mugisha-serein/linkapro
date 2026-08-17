@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from application.vendors.shared.commands import OMITTED
@@ -25,16 +27,8 @@ from ..vendor_view_common import (
     _vendor_profile_incomplete_response,
 )
 
-PDF_EOF_TAIL_BYTES = 2048
-PDF_SCAN_OVERLAP_BYTES = 32
 PDF_HEADER_BYTES = 4
-PDF_PAGE_MARKERS = (
-    bytes.fromhex("2f54797065202f50616765"),
-    bytes.fromhex("2f547970652f50616765"),
-)
-PDF_PROTECTION_MARKER = bytes.fromhex("2f456e6372797074")
-PDF_EOF_MARKER = bytes.fromhex("2525454f46")
-PDF_HEADER_MARKER = bytes.fromhex("25504446")
+PDF_HEADER_MARKER = b"%PDF"
 
 
 def _resolve_profile_expected_version(request, profile):
@@ -625,64 +619,53 @@ class VendorVerificationDocumentView(APIView):
                 ]
             }
 
-        scan = self._scan_pdf(uploaded_document)
-        if not scan["starts_with_pdf"]:
-            return {"document": ["Verification document is not a valid PDF file."]}
-        if not scan["has_eof_marker"]:
-            return {
-                "document": [
-                    "Verification document appears to be incomplete or corrupt."
-                ]
-            }
-        if scan["is_protected"]:
-            return {"document": ["Password-protected PDFs cannot be processed."]}
-        if not scan["has_page"]:
-            return {
-                "document": ["Verification document must contain at least one page."]
-            }
-        return None
-
-    def _scan_pdf(self, uploaded_document) -> dict:
         current_position = (
             uploaded_document.tell() if hasattr(uploaded_document, "tell") else None
         )
-        header = b""
-        tail = b""
-        overlap = b""
-        has_page = False
-        is_protected = False
-
         try:
             if hasattr(uploaded_document, "seek"):
                 uploaded_document.seek(0)
 
-            for chunk in uploaded_document.chunks():
-                if isinstance(chunk, str):
-                    chunk = chunk.encode()
-                if not chunk:
-                    continue
+            header = uploaded_document.read(PDF_HEADER_BYTES)
+            if not header.startswith(PDF_HEADER_MARKER):
+                return {"document": ["Verification document is not a valid PDF file."]}
 
-                if len(header) < PDF_HEADER_BYTES:
-                    header = (header + chunk)[:PDF_HEADER_BYTES]
+            if hasattr(uploaded_document, "seek"):
+                uploaded_document.seek(0)
 
-                scan_window = overlap + chunk
-                if PDF_PROTECTION_MARKER in scan_window:
-                    is_protected = True
-                if any(marker in scan_window for marker in PDF_PAGE_MARKERS):
-                    has_page = True
+            # Parse the real PDF structure instead of scanning for literal bytes.
+            # Modern PDFs (browser "Print to PDF", WeasyPrint, ...) compress their
+            # object streams, so page objects never appear as raw "/Type /Page"
+            # bytes; only a real parser can count pages and detect encryption.
+            try:
+                reader = PdfReader(uploaded_document, strict=False)
+            except (PdfReadError, ValueError, KeyError, TypeError):
+                return {
+                    "document": [
+                        "Verification document appears to be incomplete or corrupt."
+                    ]
+                }
 
-                tail = (tail + chunk)[-PDF_EOF_TAIL_BYTES:]
-                overlap = scan_window[-PDF_SCAN_OVERLAP_BYTES:]
+            if reader.is_encrypted:
+                return {"document": ["Password-protected PDFs cannot be processed."]}
+
+            try:
+                page_count = len(reader.pages)
+            except (PdfReadError, ValueError, KeyError):
+                return {
+                    "document": [
+                        "Verification document appears to be incomplete or corrupt."
+                    ]
+                }
+
+            if page_count == 0:
+                return {
+                    "document": ["Verification document must contain at least one page."]
+                }
+            return None
         finally:
             if hasattr(uploaded_document, "seek"):
                 uploaded_document.seek(current_position or 0)
-
-        return {
-            "starts_with_pdf": header.startswith(PDF_HEADER_MARKER),
-            "has_eof_marker": PDF_EOF_MARKER in tail,
-            "is_protected": is_protected,
-            "has_page": has_page,
-        }
 
     def _serialize_document(self, document: VerificationDocument) -> dict:
         return {

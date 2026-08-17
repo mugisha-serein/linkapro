@@ -119,11 +119,12 @@ def test_package_list_exposes_cooldown_metadata():
     response = client.get(reverse("package-list"))
 
     assert response.status_code == 200
-    assert response.data[0]["id"] == str(package.id)
-    assert response.data[0]["can_edit_now"] is False
-    assert response.data[0]["package_edit_cooldown_days"] == 15
+    results = response.data["results"]
+    assert results[0]["id"] == str(package.id)
+    assert results[0]["can_edit_now"] is False
+    assert results[0]["package_edit_cooldown_days"] == 15
     assert (
-        response.data[0]["next_vendor_edit_allowed_at"]
+        results[0]["next_vendor_edit_allowed_at"]
         == package.next_vendor_edit_allowed_at.isoformat()
     )
 

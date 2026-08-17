@@ -12,6 +12,7 @@ from django.core.management import call_command
 from django.test import override_settings
 from django.urls import reverse
 from django.utils import timezone
+from pypdf import PdfWriter
 from rest_framework.test import APIClient
 
 from interface.governance.models import MarketplaceProjectionOutbox
@@ -159,7 +160,7 @@ class TestVendorProfileViews:
             "contact_phone": "456",
         }
         response = self.client.post(url, data, format="json")
-        assert response.status_code == 400
+        assert response.status_code == 409
         assert "already has" in response.data["detail"]
 
     def test_submit_for_review(self):
@@ -1240,13 +1241,13 @@ class TestPortfolioImageViews:
 
 
 def valid_pdf_bytes() -> bytes:
-    return (
-        b"%PDF-1.4\n"
-        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n"
-        b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
-        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n"
-        b"%%EOF\n"
-    )
+    # Generate a real PDF with pypdf: the validator parses the document
+    # structure, so hand-crafted byte fixtures are no longer accepted.
+    writer = PdfWriter()
+    writer.add_blank_page(width=612, height=792)
+    output = BytesIO()
+    writer.write(output)
+    return output.getvalue()
 
 
 def valid_image_bytes(size=(800, 600), image_format="JPEG") -> bytes:
@@ -1663,7 +1664,9 @@ class TestServicePackageViews:
 
         list_response = self.client.get(reverse("package-list"))
         assert list_response.status_code == 200
-        assert [item["id"] for item in list_response.data] == [str(package.id)]
+        assert [item["id"] for item in list_response.data["results"]] == [
+            str(package.id)
+        ]
 
     def test_package_tier_rules_return_field_errors(self):
         response = self.client.post(
@@ -1742,7 +1745,8 @@ class TestServicePackageViews:
         assert package.is_active is False
         assert package.deleted_by == self.user
         assert not ServicePackage.objects.filter(id=package.id).exists()
-        assert self.client.get(reverse("package-list")).data == []
+        list_response = self.client.get(reverse("package-list"))
+        assert list_response.data["results"] == []
 
     def test_vendor_cannot_edit_or_delete_another_vendor_package(self):
         other_user = User.objects.create_user(
