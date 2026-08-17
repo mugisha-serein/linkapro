@@ -64,22 +64,38 @@ class VendorProfile(models.Model):
     def save(self, *args, **kwargs):
         now = timezone.now()
         changed_fields = set()
-        if self.status == self.Status.PENDING_REVIEW and self.submitted_at is None:
-            self.submitted_at = now
-            changed_fields.add("submitted_at")
-        if self.status == self.Status.APPROVED:
-            if self.submitted_at is None:
+        if self.status == self.Status.DRAFT:
+            # A draft has no lifecycle metadata by definition. Clear any
+            # leftover timestamps (e.g. a profile that was submitted, then
+            # returned to draft) so persisted rows always satisfy the domain
+            # invariant "draft vendors cannot have submission metadata".
+            for field in ("submitted_at", "approved_at", "rejected_at", "rejection_reason"):
+                if getattr(self, field) is not None:
+                    setattr(self, field, None)
+                    changed_fields.add(field)
+        else:
+            if self.status == self.Status.PENDING_REVIEW and self.submitted_at is None:
                 self.submitted_at = now
                 changed_fields.add("submitted_at")
-            if self.approved_at is None:
-                self.approved_at = now
-                changed_fields.add("approved_at")
-            self.rejected_at = None
-            self.rejection_reason = None
-            changed_fields.update({"rejected_at", "rejection_reason"})
-        if self.status == self.Status.REJECTED and self.rejected_at is None:
-            self.rejected_at = now
-            changed_fields.add("rejected_at")
+            if self.status in (self.Status.APPROVED, self.Status.SUSPENDED):
+                if self.submitted_at is None:
+                    self.submitted_at = now
+                    changed_fields.add("submitted_at")
+                if self.approved_at is None:
+                    self.approved_at = now
+                    changed_fields.add("approved_at")
+                self.rejected_at = None
+                self.rejection_reason = None
+                changed_fields.update({"rejected_at", "rejection_reason"})
+            if self.status == self.Status.REJECTED and self.submitted_at is None:
+                # A rejected profile was submitted at some point; the domain
+                # requires submitted_at for this status, so synthesize it rather
+                # than persisting a state that can never be read back.
+                self.submitted_at = self.rejected_at or now
+                changed_fields.add("submitted_at")
+            if self.status == self.Status.REJECTED and self.rejected_at is None:
+                self.rejected_at = now
+                changed_fields.add("rejected_at")
         if kwargs.get("update_fields") is not None and changed_fields:
             kwargs["update_fields"] = tuple(
                 set(kwargs["update_fields"]) | changed_fields

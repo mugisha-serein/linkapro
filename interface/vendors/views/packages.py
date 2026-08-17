@@ -240,6 +240,10 @@ class ServicePackageDetailView(APIView):
                 code=exc.code,
                 message=exc.message,
                 detail=exc.message,
+                extra={
+                    "cooldown_days": VENDOR_PACKAGE_EDIT_COOLDOWN_DAYS,
+                    "next_allowed_at": exc.next_allowed_at.isoformat(),
+                },
                 field_errors={
                     "next_vendor_edit_allowed_at": [
                         exc.next_allowed_at.isoformat(),
