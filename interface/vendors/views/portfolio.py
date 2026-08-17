@@ -192,7 +192,18 @@ class PortfolioImageView(APIView):
             )
 
         expected_version, version_error = resolve_expected_version(request)
-        if version_error:
+        if version_error is None:
+            pass
+        elif (
+            isinstance(version_error.data, dict)
+            and version_error.data.get("code") == "vendor_expected_version_required"
+        ):
+            # The version header is optional for the owner's own delete: fall
+            # back to the current version (optimistic locking only applies when
+            # the client sends If-Match/expected_version), matching the package
+            # delete view.
+            expected_version = image.version
+        else:
             return _normalize_response_contract(
                 version_error,
                 success_code="vendor_portfolio_item_removed",

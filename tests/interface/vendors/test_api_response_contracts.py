@@ -3,6 +3,7 @@ import uuid
 import pytest
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from interface.identity.models import User
@@ -93,12 +94,13 @@ def test_package_remove_success_includes_contract_metadata(vendor_client):
     package = ServicePackage.objects.create(
         vendor=profile,
         name="Basic Package",
-        description="Package description.",
+        description="A standard package with enough detail to pass validation.",
         price="1000.00",
         currency="RWF",
         package_tier="standard",
         approval_status=ServicePackage.ApprovalStatus.APPROVED,
         is_active=True,
+        last_approved_at=timezone.now(),
     )
 
     response = client.delete(reverse("package-detail", args=[package.id]))

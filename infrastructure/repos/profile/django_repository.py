@@ -146,10 +146,30 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
             raise RepositoryNotFoundError("User not found") from exc
 
     def _to_domain(self, model: DjangoProfile) -> DomainProfile:
+        status = VendorStatus(model.status)
+        submitted_at = model.submitted_at
+        approved_at = model.approved_at
+        rejected_at = model.rejected_at
+        rejection_reason = model.rejection_reason
+
+        if status == VendorStatus.DRAFT:
+            # A draft cannot carry lifecycle metadata (domain invariant). Rows
+            # written before the model's save() aligned with the domain (or
+            # written via bulk_update/raw SQL) may still contain leftover
+            # timestamps; drop them so reads never crash on a stored draft.
+            submitted_at = approved_at = rejected_at = None
+            rejection_reason = None
+        elif submitted_at is None:
+            # The domain requires submitted_at for every non-draft status.
+            # Legacy rows (e.g. a profile created directly as rejected) may
+            # lack it; derive it from the latest lifecycle event instead of
+            # failing the read.
+            submitted_at = rejected_at or approved_at or model.created_at
+            if model.created_at and submitted_at < model.created_at:
+                submitted_at = model.created_at
+
         lifecycle_values = [
-            value
-            for value in (model.submitted_at, model.approved_at, model.rejected_at)
-            if value
+            value for value in (submitted_at, approved_at, rejected_at) if value
         ]
         updated_at = model.updated_at
         if lifecycle_values and updated_at and max(lifecycle_values) > updated_at:
@@ -170,11 +190,11 @@ class DjangoVendorProfileRepository(IVendorProfileRepository):
                 profile_image_public_id=model.profile_image_public_id,
                 cover_image_url=model.cover_image_url,
                 cover_image_public_id=model.cover_image_public_id,
-                status=VendorStatus(model.status),
-                submitted_at=model.submitted_at,
-                approved_at=model.approved_at,
-                rejected_at=model.rejected_at,
-                rejection_reason=model.rejection_reason,
+                status=status,
+                submitted_at=submitted_at,
+                approved_at=approved_at,
+                rejected_at=rejected_at,
+                rejection_reason=rejection_reason,
                 version=model.version,
                 created_at=model.created_at,
                 updated_at=updated_at,

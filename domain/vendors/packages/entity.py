@@ -72,6 +72,7 @@ class ServicePackage(DomainAggregate):
             "is_active",
             "is_deleted",
             "deleted_at",
+            "deleted_by_id",
             "version",
         }
     )
@@ -88,6 +89,7 @@ class ServicePackage(DomainAggregate):
     is_active: bool = False
     is_deleted: bool = False
     deleted_at: datetime | None = None
+    deleted_by_id: uuid.UUID | None = None
     last_approved_at: datetime | None = None
     last_vendor_public_edit_at: datetime | None = None
     next_vendor_edit_allowed_at: datetime | None = None
@@ -217,6 +219,10 @@ class ServicePackage(DomainAggregate):
             self.updated_at, "updated_at", errors, required=True
         )
         self.deleted_at = _normalize_datetime(self.deleted_at, "deleted_at", errors)
+        if self.deleted_by_id is not None:
+            self.deleted_by_id = _normalize_uuid(
+                self.deleted_by_id, "deleted_by_id", errors
+            )
         self.last_approved_at = _normalize_datetime(
             self.last_approved_at, "last_approved_at", errors
         )
@@ -449,7 +455,7 @@ class ServicePackage(DomainAggregate):
             ),
         )
 
-    def deactivate(self) -> None:
+    def deactivate(self, deleted_by_id: uuid.UUID | None = None) -> None:
         if self.is_deleted and not self.is_active:
             return
         candidate = replace(
@@ -457,6 +463,7 @@ class ServicePackage(DomainAggregate):
             is_active=False,
             is_deleted=True,
             deleted_at=utc_now(),
+            deleted_by_id=deleted_by_id,
             updated_at=utc_now(),
         )
         self._commit_candidate(

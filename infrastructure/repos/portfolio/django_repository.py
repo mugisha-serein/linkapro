@@ -44,6 +44,7 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
             is_active=domain.is_active,
             is_deleted=domain.is_deleted,
             deleted_at=domain.deleted_at,
+            deleted_by_id=domain.deleted_by_id,
             version=domain.version,
             created_at=domain.created_at,
             updated_at=domain.updated_at,
@@ -74,7 +75,9 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
         self, vendor_id: uuid.UUID, page: PageRequest | None = None
     ) -> Page[DomainImage]:
         page = page or PageRequest()
-        queryset = DjangoImage.all_objects.filter(vendor_id=vendor_id).order_by(
+        # Use the default manager so soft-deleted images are hidden from the
+        # vendor's own portfolio list (deleted items must not reappear).
+        queryset = DjangoImage.objects.filter(vendor_id=vendor_id).order_by(
             "order", "id"
         )
         total = queryset.count()
@@ -119,6 +122,7 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
                 is_active=domain.is_active,
                 is_deleted=domain.is_deleted,
                 deleted_at=domain.deleted_at,
+                deleted_by_id=domain.deleted_by_id,
                 version=F("version") + 1,
                 updated_at=domain.updated_at,
             )
@@ -234,6 +238,7 @@ class DjangoPortfolioImageRepository(IPortfolioImageRepository):
             is_active=model.is_active,
             is_deleted=model.is_deleted,
             deleted_at=model.deleted_at,
+            deleted_by_id=model.deleted_by_id,
             version=model.version,
             created_at=model.created_at,
             updated_at=model.updated_at,

@@ -24,3 +24,4 @@ requests==2.33.1
 pycryptodome==3.23.0
 jwcrypto==1.5.7
 structlog==25.5.0
+pypdf==6.16.1
