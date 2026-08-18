@@ -37,6 +37,7 @@ from .session_repository import (
     SESSION_ID_CLAIM,
     SessionRepository,
 )
+from .security_event_repository import SecurityEventRepository
 from .session_security_state_reader import SessionSecurityStateReader
 from .step_up_grant_verifier import StepUpGrantVerifier
 from .token_family_repository import TokenFamilyRepository
@@ -79,6 +80,7 @@ __all__ = [
     "RotatedTokenPairRequest",
     "SessionBootstrapReader",
     "SessionRepository",
+    "SecurityEventRepository",
     "SessionSecurityStateReader",
     "StepUpGrantVerifier",
     "StepUpTokenRequest",

@@ -1,0 +1,37 @@
+name: identity-ci
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: identity-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  identity-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Run identity tests
+        run: uv run pytest tests/domain/identity tests/application/identity tests/interface/identity tests/infrastructure/identity tests/architecture -q --tb=short

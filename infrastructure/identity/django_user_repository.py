@@ -20,15 +20,15 @@ from infrastructure.identity.django_models import (
     password_history_entry_model,
     user_model,
 )
-from payments.application.ports import IKeyProvider
-from payments.domain.value_objects import EncryptedField
-from payments.helpers.encryption import (
+from infrastructure.identity.encryption.helpers import (
     encrypted_field_from_json,
     encrypted_field_to_json,
     is_encrypted_payload,
 )
-from payments.infrastructure.crypto import decrypt_field, encrypt_field
-from payments.infrastructure.vault_key_provider import VaultKeyProvider
+from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
+from infrastructure.identity.encryption.ports import IKeyProvider
+from infrastructure.identity.encryption.value_objects import EncryptedField
+from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider
 
 logger = logging.getLogger(__name__)
 
@@ -81,6 +81,9 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
         django_user.auth_token_version = domain_user.auth_token_version
         django_user.is_active = domain_user.is_active
         django_user.is_verified = domain_user.is_verified
+        django_user.username = (
+            domain_user.username.value if domain_user.username else None
+        )
         # Persist the full domain status so restricted statuses (suspended,
         # locked, and their *_PENDING_VERIFICATION variants) survive the
         # save/reload round-trip instead of collapsing to deactivated.
@@ -165,6 +168,7 @@ class DjangoUserRepository(AccountRepository, TotpSecretRepository):
             created_at=model.created_at,
             updated_at=model.updated_at,
             last_login=model.last_login,
+            username=model.username,
         )
 
     def set_totp_secret(self, user_id: uuid.UUID, secret: TOTPSecret) -> None:
