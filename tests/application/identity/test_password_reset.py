@@ -163,7 +163,7 @@ def _token(*, expires_delta=timedelta(minutes=5)):
     )
 
 
-def _user(user_id=None, *, password_hash="hash:OldValidPass1!", is_active=True):
+def _user(user_id=None, *, password_hash="hash:OldValidPass2024!", is_active=True):
     return User(
         id=user_id or uuid.uuid4(),
         email=Email("reset@example.com"),
@@ -176,7 +176,7 @@ def _user(user_id=None, *, password_hash="hash:OldValidPass1!", is_active=True):
     )
 
 
-def _reset_command(*, token="raw-token", new_password="NewValidPass1!"):
+def _reset_command(*, token="raw-token", new_password="NewValidPass2024!"):
     return ResetPasswordCommand(
         token=PasswordResetTokenInput(token),
         new_password=PlainPassword(new_password),
@@ -206,7 +206,7 @@ def test_reset_password_handler_changes_password_marks_token_and_dispatches_even
     ).handle(_reset_command())
 
     assert result.user_id == token.user_id
-    assert user.password_hash == PasswordHash("hash:NewValidPass1!")
+    assert user.password_hash == PasswordHash("hash:NewValidPass2024!")
     assert user.auth_token_version == previous_auth_token_version + 1
     assert account_repository.saved == [user]
     assert gateway.persisted_token.status is PasswordResetTokenStatus.USED
@@ -277,16 +277,16 @@ def test_reset_password_handler_marks_expired_token():
 def test_reset_password_handler_rejects_recently_used_password():
     token = _token()
     user = _user(token.user_id)
-    user.password_history = PasswordHistory([PasswordHash("hash:OldValidPass1!")])
+    user.password_history = PasswordHistory([PasswordHash("hash:OldValidPass2024!")])
     gateway = FakeGateway(
         verification=PasswordResetVerification(user_id=token.user_id, token=token),
         user=user,
     )
 
     with pytest.raises(PasswordReuseNotAllowed):
-        _handler(gateway).handle(_reset_command(new_password="OldValidPass1!"))
+        _handler(gateway).handle(_reset_command(new_password="OldValidPass2024!"))
 
-    assert user.password_hash == PasswordHash("hash:OldValidPass1!")
+    assert user.password_hash == PasswordHash("hash:OldValidPass2024!")
     assert gateway.persisted_token is None
 
 
@@ -301,5 +301,5 @@ def test_reset_password_handler_rejects_weak_password():
     with pytest.raises(WeakPasswordError):
         _handler(gateway).handle(_reset_command(new_password="weakpass"))
 
-    assert user.password_hash == PasswordHash("hash:OldValidPass1!")
+    assert user.password_hash == PasswordHash("hash:OldValidPass2024!")
     assert gateway.persisted_token is None

@@ -177,9 +177,7 @@ class _DispatchedEvent:
             SecurityEventSeverity.INFO,
         ),
         (
-            UserOAuthLinked(
-                user_id=_USER_ID, provider="google", occurred_at=_OCCURRED
-            ),
+            UserOAuthLinked(user_id=_USER_ID, provider="google", occurred_at=_OCCURRED),
             SecurityEventType.OAUTH_LINKED,
             SecurityEventSeverity.INFO,
         ),
@@ -202,7 +200,9 @@ class _DispatchedEvent:
         ),
     ],
 )
-def test_domain_event_maps_to_security_event(domain_event, expected_type, expected_severity):
+def test_domain_event_maps_to_security_event(
+    domain_event, expected_type, expected_severity
+):
     security_event = security_event_for(domain_event)
     assert security_event is not None
     assert security_event.event_type is expected_type
@@ -237,9 +237,7 @@ def test_dispatcher_forwards_every_event_to_the_outbox():
 
     dispatcher.dispatch(UserVerified(user_id=_USER_ID, occurred_at=_OCCURRED))
     dispatcher.dispatch(
-        RefreshTokenRotated(
-            token_family="fam", user_id=_USER_ID, occurred_at=_OCCURRED
-        )
+        RefreshTokenRotated(token_family="fam", user_id=_USER_ID, occurred_at=_OCCURRED)
     )
 
     assert len(outbox.events) == 2
@@ -252,9 +250,7 @@ def test_dispatcher_records_only_mapped_events():
 
     dispatcher.dispatch(UserTwoFactorReplaced(user_id=_USER_ID, occurred_at=_OCCURRED))
     dispatcher.dispatch(
-        RefreshTokenRotated(
-            token_family="fam", user_id=_USER_ID, occurred_at=_OCCURRED
-        )
+        RefreshTokenRotated(token_family="fam", user_id=_USER_ID, occurred_at=_OCCURRED)
     )
 
     assert len(repo.events) == 1
@@ -302,9 +298,7 @@ def test_session_events_without_user_id_are_skipped():
     # family is gone); there is nothing to attribute the audit record to.
     assert (
         security_event_for(
-            TokenFamilyRevoked(
-                token_family="fam", reason="x", occurred_at=_OCCURRED
-            )
+            TokenFamilyRevoked(token_family="fam", reason="x", occurred_at=_OCCURRED)
         )
         is None
     )

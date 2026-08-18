@@ -151,13 +151,13 @@ def test_reset_password_ip_limit_returns_safe_429(client):
     with recovery_rates(reset_password_ip="1/min"):
         client.post(
             reverse("reset-password"),
-            {"token": "invalid-one", "new_password": "ValidPass1!"},
+            {"token": "invalid-one", "new_password": "ValidPass2024!"},
             format="json",
             REMOTE_ADDR="10.0.0.6",
         )
         response = client.post(
             reverse("reset-password"),
-            {"token": "invalid-two", "new_password": "ValidPass1!"},
+            {"token": "invalid-two", "new_password": "ValidPass2024!"},
             format="json",
             REMOTE_ADDR="10.0.0.6",
         )
@@ -175,13 +175,13 @@ def test_reset_password_token_hash_limit_returns_safe_429(client):
     with recovery_rates(reset_password_token="1/hour"):
         client.post(
             reverse("reset-password"),
-            {"token": "same-secret-token", "new_password": "ValidPass1!"},
+            {"token": "same-secret-token", "new_password": "ValidPass2024!"},
             format="json",
             REMOTE_ADDR="10.0.0.7",
         )
         response = client.post(
             reverse("reset-password"),
-            {"token": "same-secret-token", "new_password": "ValidPass1!"},
+            {"token": "same-secret-token", "new_password": "ValidPass2024!"},
             format="json",
             REMOTE_ADDR="10.0.0.8",
         )
@@ -205,7 +205,7 @@ def test_raw_email_and_token_are_not_used_in_cache_keys_or_logs(client, caplog):
             )
             client.post(
                 reverse("reset-password"),
-                {"token": "raw-reset-token", "new_password": "ValidPass1!"},
+                {"token": "raw-reset-token", "new_password": "ValidPass2024!"},
                 format="json",
                 REMOTE_ADDR="10.0.0.10",
             )

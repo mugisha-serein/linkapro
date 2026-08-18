@@ -149,7 +149,7 @@ class TestIdentityViews:
             "interface.identity.services.RedisTokenBlacklist", InMemoryTokenBlacklist
         )
         monkeypatch.setattr(
-            "payments.infrastructure.authentication.RedisTokenBlacklist",
+            "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist",
             InMemoryTokenBlacklist,
         )
         monkeypatch.setattr(
@@ -202,18 +202,18 @@ class TestIdentityViews:
             ("forgot-password", {"email": "not-an-email"}, {}),
             (
                 "reset-password",
-                {"token": "bad-token", "new_password": "ValidPass1!"},
+                {"token": "bad-token", "new_password": "ValidPass2024!"},
                 {},
             ),
             ("2fa-login", {"temp_token": "bad-temp-token", "token": "000000"}, {}),
-            ("step-up", {"password": "Whatever1!"}, {}),
+            ("step-up", {"password": "Whatever2024!"}, {}),
             (
                 "change-password",
-                {"current_password": "Whatever1!", "new_password": "Whatever1!"},
+                {"current_password": "Whatever2024!", "new_password": "Whatever2024!"},
                 {},
             ),
             ("2fa-disable", {}, {}),
-            ("setup-password", {"password": "Whatever1!"}, {}),
+            ("setup-password", {"password": "Whatever2024!"}, {}),
             ("request-email-verification", {}, {}),
             ("revoke", {}, {}),
             # Dynamic-segment POST routes: the optional-slash re_path patterns
@@ -1884,7 +1884,7 @@ class TestIdentityViews:
     def test_reset_password_missing_token_returns_controlled_field_error(self):
         response = self.client.post(
             reverse("reset-password"),
-            {"new_password": "ValidPass1!"},
+            {"new_password": "ValidPass2024!"},
             format="json",
         )
 
@@ -1912,7 +1912,7 @@ class TestIdentityViews:
     def test_reset_password_invalid_token_returns_token_invalid_response(self):
         response = self.client.post(
             reverse("reset-password"),
-            {"token": "not-a-valid-token", "new_password": "ValidPass1!"},
+            {"token": "not-a-valid-token", "new_password": "ValidPass2024!"},
             format="json",
         )
 
@@ -1924,7 +1924,7 @@ class TestIdentityViews:
 
         response = self.client.post(
             reverse("reset-password"),
-            {"token": token, "new_password": "ValidPass1!"},
+            {"token": token, "new_password": "ValidPass2024!"},
             format="json",
         )
 
@@ -1944,7 +1944,7 @@ class TestIdentityViews:
 
         response = self.client.post(
             reverse("reset-password"),
-            {"token": token, "new_password": "ValidPass1!"},
+            {"token": token, "new_password": "ValidPass2024!"},
             format="json",
         )
 
@@ -1963,7 +1963,7 @@ class TestIdentityViews:
 
         response = self.client.post(
             reverse("reset-password"),
-            {"token": token, "new_password": "NewValidPass1!"},
+            {"token": token, "new_password": "NewValidPass2024!"},
             format="json",
         )
 
@@ -1977,10 +1977,10 @@ class TestIdentityViews:
             "data": {"status": "password_reset"},
             "status": "password_reset",
         }
-        assert user.check_password("NewValidPass1!") is True
+        assert user.check_password("NewValidPass2024!") is True
         history_entry = PasswordHistoryEntry.objects.get(user=user)
         assert self.hasher.verify(
-            PlainPassword("NewValidPass1!"),
+            PlainPassword("NewValidPass2024!"),
             PasswordHash(history_entry.password_hash),
         )
         outbox = IdentityDomainEventOutbox.objects.get(
@@ -2009,12 +2009,12 @@ class TestIdentityViews:
 
         first_response = self.client.post(
             reverse("reset-password"),
-            {"token": token, "new_password": "NewValidPass1!"},
+            {"token": token, "new_password": "NewValidPass2024!"},
             format="json",
         )
         second_response = self.client.post(
             reverse("reset-password"),
-            {"token": token, "new_password": "AnotherValidPass1!"},
+            {"token": token, "new_password": "AnotherValidPass2024!"},
             format="json",
         )
 
@@ -2023,13 +2023,13 @@ class TestIdentityViews:
         assert first_response.status_code == 200
         assert second_response.status_code == 400
         assert second_response.data == PASSWORD_RESET_TOKEN_INVALID_RESPONSE
-        assert user.check_password("NewValidPass1!") is True
+        assert user.check_password("NewValidPass2024!") is True
         assert reset_token.status == PasswordResetToken.Status.USED
 
     def test_reset_password_rejects_recently_used_password(self):
         user = DjangoUser.objects.create_user(
             email="history-reset@example.com",
-            password="OldPass1!",
+            password="OldPass2024!!",
             first_name="History",
             last_name="Reset",
             role="planner",
@@ -2038,7 +2038,7 @@ class TestIdentityViews:
 
         response = self.client.post(
             reverse("reset-password"),
-            {"token": token, "new_password": "OldPass1!"},
+            {"token": token, "new_password": "OldPass2024!!"},
             format="json",
         )
 
@@ -2048,7 +2048,7 @@ class TestIdentityViews:
         assert response.data["field_errors"] == {
             "new_password": ["Choose a password you have not used recently."]
         }
-        assert user.check_password("OldPass1!") is True
+        assert user.check_password("OldPass2024!!") is True
         assert PasswordHistoryEntry.objects.filter(user=user).count() == 0
 
     def test_reset_password_revoked_and_expired_tokens_share_invalid_response(self):
@@ -2070,12 +2070,12 @@ class TestIdentityViews:
 
         revoked_response = self.client.post(
             reverse("reset-password"),
-            {"token": revoked_token, "new_password": "ValidPass1!"},
+            {"token": revoked_token, "new_password": "ValidPass2024!"},
             format="json",
         )
         expired_response = self.client.post(
             reverse("reset-password"),
-            {"token": expired_token, "new_password": "ValidPass1!"},
+            {"token": expired_token, "new_password": "ValidPass2024!"},
             format="json",
         )
 
@@ -2141,12 +2141,12 @@ class TestIdentityViews:
 
         missing_response = self.client.post(
             reverse("reset-password"),
-            {"token": missing_user_token, "new_password": "ValidPass1!"},
+            {"token": missing_user_token, "new_password": "ValidPass2024!"},
             format="json",
         )
         inactive_response = self.client.post(
             reverse("reset-password"),
-            {"token": inactive_user_token, "new_password": "ValidPass1!"},
+            {"token": inactive_user_token, "new_password": "ValidPass2024!"},
             format="json",
         )
 
@@ -2624,3 +2624,129 @@ class TestIdentityViews:
             record.message == "registration_verification_email_failed"
             for record in caplog.records
         )
+
+    def test_change_email_success_issues_challenge_and_invalidates_session(
+        self, monkeypatch
+    ):
+        user = DjangoUser.objects.create_user(
+            email="change-email@example.com",
+            password="StrongPass1!",
+            first_name="Change",
+            last_name="Email",
+            role="planner",
+            is_verified=True,
+            status="active",
+        )
+        sent = []
+
+        class Sender:
+            def send_email_verification(self, *, to, token):
+                sent.append((to, token))
+
+        monkeypatch.setattr(
+            "interface.identity.services.DjangoEmailVerificationSender", Sender
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.post(
+            reverse("change-email"),
+            {"email": "new-address@example.com", "password": "StrongPass1!"},
+            format="json",
+        )
+
+        assert response.status_code == 200
+        assert response.data["success"] is True
+        assert response.data["code"] == "email_change_requested"
+        assert response.data["data"]["challenge_id"]
+        user.refresh_from_db()
+        assert user.email == "new-address@example.com"
+        assert user.status == "pending_verification"
+        assert user.auth_token_version == 1
+        assert len(sent) == 1
+        assert sent[0][0] == "new-address@example.com"
+        # The challenge is EMAIL_CHANGE-purpose so the generic verify endpoint
+        # cannot accidentally satisfy it with the wrong flow.
+        challenge = DjangoVerificationChallengeRepository().get(
+            uuid.UUID(response.data["data"]["challenge_id"])
+        )
+        assert challenge.purpose is VerificationPurpose.EMAIL_CHANGE
+        assert IdentityDomainEventOutbox.objects.filter(
+            aggregate_id=user.id,
+            event_type="UserEmailChanged",
+        ).exists()
+
+    def test_change_email_requires_current_password_for_password_account(self):
+        user = DjangoUser.objects.create_user(
+            email="change-email-pw@example.com",
+            password="StrongPass1!",
+            first_name="Change",
+            last_name="Email",
+            role="planner",
+            is_verified=True,
+            status="active",
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.post(
+            reverse("change-email"),
+            {"email": "new-address@example.com"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.data["code"] == "invalid_credentials"
+        user.refresh_from_db()
+        assert user.email == "change-email-pw@example.com"
+
+    def test_change_email_wrong_password_rejected(self):
+        user = DjangoUser.objects.create_user(
+            email="change-email-wrong@example.com",
+            password="StrongPass1!",
+            first_name="Change",
+            last_name="Email",
+            role="planner",
+            is_verified=True,
+            status="active",
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.post(
+            reverse("change-email"),
+            {"email": "new-address@example.com", "password": "WrongPass1!"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.data["code"] == "invalid_credentials"
+        user.refresh_from_db()
+        assert user.email == "change-email-wrong@example.com"
+
+    def test_change_email_rejects_address_owned_by_another_account(self):
+        user = DjangoUser.objects.create_user(
+            email="change-email-dupe@example.com",
+            password="StrongPass1!",
+            first_name="Change",
+            last_name="Email",
+            role="planner",
+            is_verified=True,
+            status="active",
+        )
+        DjangoUser.objects.create_user(
+            email="taken@example.com",
+            password="StrongPass1!",
+            first_name="Taken",
+            last_name="User",
+            role="planner",
+        )
+        self.client.force_authenticate(user=user)
+
+        response = self.client.post(
+            reverse("change-email"),
+            {"email": "taken@example.com", "password": "StrongPass1!"},
+            format="json",
+        )
+
+        assert response.status_code == 400
+        assert response.data["code"] == "email_change_validation_failed"
+        user.refresh_from_db()
+        assert user.email == "change-email-dupe@example.com"
