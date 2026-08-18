@@ -1,0 +1,7 @@
+Subject: Two-factor authentication was disabled on your LinkaPro account
+
+Two-factor authentication was disabled on the account for {{ email }}.
+
+If you did not do this, please contact support immediately.
+
+Review your account security: {{ cta_url }}

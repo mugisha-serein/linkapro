@@ -123,30 +123,23 @@ class PasswordPolicy:
 
     @staticmethod
     def validate(plain_password: PlainPassword, *, email: str | None = None) -> None:
+        """OWASP-aligned length-first policy.
+
+        NIST SP 800-63B / OWASP ASVS: favor long passphrases over composition
+        rules — a minimum length of 12 (no mandatory character classes, no
+        arbitrary rotation) plus blocked known-breached passwords. Length is
+        the dominant entropy lever; composition rules push users into
+        predictable patterns ("Password1!") without meaningfully raising
+        security. The static common-password list and email-similarity check
+        remain as breached/contextual blocking.
+        """
         value = plain_password.value
-        if len(value) < 8:
-            raise WeakPasswordError("Password must be at least 8 characters long")
+        if len(value) < 12:
+            raise WeakPasswordError("Password must be at least 12 characters long")
         if len(value) > 128:
             raise WeakPasswordError("Password must be at most 128 characters long")
-        if not re.search(r"[A-Z]", value):
-            raise WeakPasswordError(
-                "Password must contain at least one uppercase letter"
-            )
-        if not re.search(r"[a-z]", value):
-            raise WeakPasswordError(
-                "Password must contain at least one lowercase letter"
-            )
-        if not re.search(r"\d", value):
-            raise WeakPasswordError("Password must contain at least one digit")
-        if not re.search(r"[^A-Za-z0-9\s]", value):
-            raise WeakPasswordError(
-                "Password must contain at least one non-whitespace special character"
-            )
         lowered = value.lower()
         if lowered in PasswordPolicy._COMMON_PASSWORDS:
-            # Defense in depth: unreachable today because every list entry is
-            # lowercase while complexity requires uppercase + digit + special,
-            # but it would fire if those rules ever loosen.
             raise WeakPasswordError("Password is too common")
         normalized = re.sub(r"[^a-z0-9]", "", lowered)
         if len(normalized) >= 6 and normalized in PasswordPolicy._COMMON_PASSWORDS:

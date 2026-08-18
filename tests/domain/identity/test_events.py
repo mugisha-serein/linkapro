@@ -17,7 +17,11 @@ from domain.identity.account import (
 from domain.identity.authentication import UserLoggedIn
 from domain.identity.authorization import UserRoleChanged
 from domain.identity.credentials import Email, UserPasswordChanged
-from domain.identity.mfa import UserTwoFactorDisabled, UserTwoFactorEnabled
+from domain.identity.mfa import (
+    UserTwoFactorDisabled,
+    UserTwoFactorEnabled,
+    UserTwoFactorReplaced,
+)
 from domain.identity.oauth import UserOAuthLinked
 from domain.identity.recovery import PasswordResetRequested
 from domain.identity.shared import InvalidSecurityReasonError, SecurityReason
@@ -60,6 +64,7 @@ class TestIdentityEvents:
             UserSuspended,
             UserTwoFactorEnabled,
             UserTwoFactorDisabled,
+            UserTwoFactorReplaced,
             UserUnlocked,
             VerificationAttemptFailed,
             VerificationChallengeExpiredEvent,

@@ -37,7 +37,11 @@ from domain.identity.credentials import (
     PlainPassword,
     UserPasswordChanged,
 )
-from domain.identity.mfa import UserTwoFactorDisabled, UserTwoFactorEnabled
+from domain.identity.mfa import (
+    UserTwoFactorDisabled,
+    UserTwoFactorEnabled,
+    UserTwoFactorReplaced,
+)
 from domain.identity.oauth import (
     OAuthAccessToken,
     OAuthLinkingPolicy,
@@ -564,6 +568,40 @@ class TestUserEntity:
         events = user.pull_events()
         assert len(events) == 1
         assert isinstance(events[0], UserTwoFactorEnabled)
+
+    def test_replace_two_factor_keeps_enabled_and_records_replaced_event(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            two_factor_enabled=True,
+            auth_token_version=4,
+        )
+        user.replace_two_factor()
+        assert user.two_factor_enabled is True
+        assert user.auth_token_version == 5
+        events = user.pull_events()
+        assert len(events) == 1
+        assert isinstance(events[0], UserTwoFactorReplaced)
+        assert events[0].auth_token_version == 5
+
+    def test_replace_two_factor_is_noop_when_not_enabled(self):
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("test@example.com"),
+            password_hash=PasswordHash("hash"),
+            first_name="John",
+            last_name="Doe",
+            role=UserRole.PLANNER,
+            auth_token_version=4,
+        )
+        user.replace_two_factor()
+        assert user.two_factor_enabled is False
+        assert user.auth_token_version == 4
+        assert user.pull_events() == []
 
     def test_activate_is_idempotent(self):
         user = User(

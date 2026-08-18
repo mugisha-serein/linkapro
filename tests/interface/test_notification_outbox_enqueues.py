@@ -7,11 +7,9 @@ from django.utils import timezone
 from interface.documents.models import DocumentDomainEventOutbox, ExportJob
 from interface.events.models import Event
 from interface.identity.models import IdentityDomainEventOutbox, User
-from interface.payments.models import Payment, PaymentDomainEventOutbox
 from interface.vendors.models import Inquiry, VendorDomainEventOutbox, VendorProfile
 from tasks.document_domain_events import publish_document_domain_event
 from tasks.identity_domain_events import publish_identity_domain_event
-from tasks.payment_domain_events import publish_payment_domain_event
 from tasks.vendor_domain_events import publish_vendor_domain_event
 
 pytestmark = pytest.mark.django_db
@@ -27,10 +25,11 @@ pytestmark = pytest.mark.django_db
         ("vendor", "VendorReinstated", "vendor_reinstated"),
         ("vendor", "VendorProfileUpdated", "vendor_profile_updated"),
         ("vendor", "InquiryReceived", "inquiry_received"),
-        ("payment", "PaymentCompleted", "payment_completed"),
-        ("payment", "PaymentExpired", "payment_expired"),
         ("document", "ExportCompleted", "export_completed"),
         ("identity", "UserPasswordChanged", "password_changed_confirmation"),
+        ("identity", "UserTwoFactorEnabled", "two_factor_enabled_confirmation"),
+        ("identity", "UserTwoFactorDisabled", "two_factor_disabled_confirmation"),
+        ("identity", "UserTwoFactorReplaced", "two_factor_replaced_confirmation"),
     ],
 )
 def test_send_email_task_is_enqueued_for_each_mapped_event_type(
@@ -46,10 +45,6 @@ def test_send_email_task_is_enqueued_for_each_mapped_event_type(
             event = _vendor_event(event_type)
             assert publish_vendor_domain_event(event.id) is True
             expected_to = "vendor@example.com"
-        elif domain == "payment":
-            event = _payment_event(event_type)
-            assert publish_payment_domain_event(event.id) is True
-            expected_to = "payer@example.com"
         elif domain == "document":
             event = _document_event(event_type)
             assert publish_document_domain_event(event.id) is True
@@ -66,6 +61,95 @@ def test_send_email_task_is_enqueued_for_each_mapped_event_type(
     assert payload["template"] == expected_template
     assert payload["context"]["cta_url"]
     _assert_context_shape(event_type, payload["context"])
+
+
+def test_user_email_changed_enqueues_old_and_new_address_notifications(settings):
+    """An email change alerts the previous address and mails the new one a
+    verification link (built from the challenge id carried on the event)."""
+    settings.FRONTEND_URL = "https://linkapro.test"
+    user = User.objects.create_user(
+        email="identity@example.com",
+        password="pass",
+        first_name="Identity",
+        last_name="User",
+        role="planner",
+    )
+    challenge_id = uuid.uuid4()
+    event = IdentityDomainEventOutbox.objects.create(
+        event_id=uuid.uuid4(),
+        aggregate_id=user.id,
+        aggregate_version=1,
+        event_type="UserEmailChanged",
+        occurred_at=timezone.now(),
+        payload={
+            "user_id": str(user.id),
+            "previous_email": "old@example.com",
+            "new_email": "new@example.com",
+            "verification_challenge_id": str(challenge_id),
+        },
+    )
+
+    with patch("tasks.notifications.send_email_task.delay") as delay:
+        assert publish_identity_domain_event(event.id) is True
+
+    assert delay.call_count == 2
+    calls = [call.kwargs for call in delay.call_args_list]
+    by_to = {call["to"]: call for call in calls}
+
+    old_call = by_to["old@example.com"]
+    assert old_call["template"] == "email_changed_confirmation"
+    assert old_call["context"]["previous_email"] == "old@example.com"
+    assert old_call["context"]["new_email"] == "new@example.com"
+    assert old_call["context"]["cta_url"]
+
+    new_call = by_to["new@example.com"]
+    assert new_call["template"] == "email_change_verification"
+    assert new_call["context"]["email"] == "new@example.com"
+    verify_url = new_call["context"]["verify_url"]
+    assert verify_url.startswith("https://linkapro.test/auth/verify-email?token=")
+    # The token is a signed JWT whose payload carries the challenge id.
+    import base64
+    import json
+
+    raw_token = verify_url.partition("token=")[2]
+    payload_b64 = raw_token.split(".")[1]
+    payload_b64 += "=" * (-len(payload_b64) % 4)
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64))
+    assert str(claims["challenge_id"]) == str(challenge_id)
+    assert new_call["context"].get("expiration")
+
+
+def test_user_email_changed_without_challenge_only_alerts_previous_address(settings):
+    """Provider-driven reconciliations (no challenge) do not mail the new
+    address a verification link — the address is already verified."""
+    settings.FRONTEND_URL = "https://linkapro.test"
+    user = User.objects.create_user(
+        email="identity@example.com",
+        password="pass",
+        first_name="Identity",
+        last_name="User",
+        role="planner",
+    )
+    event = IdentityDomainEventOutbox.objects.create(
+        event_id=uuid.uuid4(),
+        aggregate_id=user.id,
+        aggregate_version=1,
+        event_type="UserEmailChanged",
+        occurred_at=timezone.now(),
+        payload={
+            "user_id": str(user.id),
+            "previous_email": "old@example.com",
+            "new_email": "new@example.com",
+        },
+    )
+
+    with patch("tasks.notifications.send_email_task.delay") as delay:
+        assert publish_identity_domain_event(event.id) is True
+
+    assert delay.call_count == 1
+    payload = delay.call_args.kwargs
+    assert payload["to"] == "old@example.com"
+    assert payload["template"] == "email_changed_confirmation"
 
 
 def _vendor_event(event_type: str) -> VendorDomainEventOutbox:
@@ -104,37 +188,6 @@ def _vendor_event(event_type: str) -> VendorDomainEventOutbox:
         event_type=event_type,
         occurred_at=timezone.now(),
         payload=payload,
-    )
-
-
-def _payment_event(event_type: str) -> PaymentDomainEventOutbox:
-    user = User.objects.create_user(
-        email="payer@example.com",
-        password="pass",
-        first_name="Paying",
-        last_name="Planner",
-        role="planner",
-    )
-    payment = Payment.objects.create(
-        user=user,
-        amount_minor=15000,
-        currency="RWF",
-        method=Payment.Method.CARD,
-        status=Payment.Status.SUCCESS
-        if event_type == "PaymentCompleted"
-        else Payment.Status.EXPIRED,
-        reference=f"pay_{uuid.uuid4().hex[:8]}",
-        idempotency_key=str(uuid.uuid4()),
-        environment=Payment.Environment.TEST,
-        expires_at=timezone.now() + timezone.timedelta(days=1),
-    )
-    return PaymentDomainEventOutbox.objects.create(
-        event_id=uuid.uuid4(),
-        aggregate_id=payment.id,
-        aggregate_version=0,
-        event_type=event_type,
-        occurred_at=timezone.now(),
-        payload={"payment_id": str(payment.id)},
     )
 
 
@@ -177,13 +230,21 @@ def _identity_event(event_type: str) -> IdentityDomainEventOutbox:
         last_name="User",
         role="planner",
     )
+    payload = {"user_id": str(user.id)}
+    if event_type == "UserEmailChanged":
+        payload.update(
+            {
+                "previous_email": "identity@example.com",
+                "new_email": "identity@example.com",
+            }
+        )
     return IdentityDomainEventOutbox.objects.create(
         event_id=uuid.uuid4(),
         aggregate_id=user.id,
         aggregate_version=0,
         event_type=event_type,
         occurred_at=timezone.now(),
-        payload={"user_id": str(user.id)},
+        payload=payload,
     )
 
 
@@ -195,16 +256,10 @@ def _assert_context_shape(event_type: str, context: dict) -> None:
         assert {"business_name", "cta_url"} <= set(context)
         if event_type in {"VendorRejected", "VendorSuspended"}:
             assert context["reason"] == "Needs an update."
-    elif event_type.startswith("Payment"):
-        assert set(context) == {
-            "payment_reference",
-            "amount",
-            "currency",
-            "status",
-            "cta_url",
-        }
-        assert context["amount"] == "15000"
-        assert context["currency"] == "RWF"
+    elif event_type == "UserEmailChanged":
+        assert set(context) == {"previous_email", "new_email", "cta_url"}
+        assert context["previous_email"] == "identity@example.com"
+        assert context["new_email"] == "identity@example.com"
     elif event_type.startswith("User"):
         assert set(context) == {"email", "cta_url"}
         assert context["email"] == "identity@example.com"

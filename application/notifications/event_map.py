@@ -9,15 +9,15 @@ VENDOR_EVENT_TO_TEMPLATE = {
     "VendorProfileUpdated": "vendor_profile_updated",
     "InquiryReceived": "inquiry_received",
 }
-PAYMENT_EVENT_TO_TEMPLATE = {
-    "PaymentCompleted": "payment_completed",
-    "PaymentExpired": "payment_expired",
-}
 DOCUMENT_EVENT_TO_TEMPLATE = {
     "ExportCompleted": "export_completed",
 }
 IDENTITY_EVENT_TO_TEMPLATE = {
     "UserPasswordChanged": "password_changed_confirmation",
+    "UserEmailChanged": "email_changed_confirmation",
+    "UserTwoFactorEnabled": "two_factor_enabled_confirmation",
+    "UserTwoFactorDisabled": "two_factor_disabled_confirmation",
+    "UserTwoFactorReplaced": "two_factor_replaced_confirmation",
 }
 
 
@@ -42,23 +42,6 @@ def vendor_notification_context(
 def identity_notification_context(*, email: str, cta_url: str) -> dict:
     return {
         "email": email,
-        "cta_url": cta_url,
-    }
-
-
-def payment_notification_context(
-    *,
-    payment_reference: str,
-    amount: str,
-    currency: str,
-    status: str,
-    cta_url: str,
-) -> dict:
-    return {
-        "payment_reference": payment_reference,
-        "amount": amount,
-        "currency": currency,
-        "status": status,
         "cta_url": cta_url,
     }
 

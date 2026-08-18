@@ -1,6 +1,7 @@
 from django.conf import settings
 
 from application.identity.account import (
+    ChangeEmailUseCase,
     DeactivateAccountUseCase,
     RegisterAccountUseCase,
     UpdateAccountProfileUseCase,
@@ -43,6 +44,9 @@ from application.identity.sessions import (
     RevokeSessionUseCase,
     StepUpAccessUseCase,
 )
+from application.identity.shared.security_event_recording import (
+    SecurityEventRecordingDispatcher,
+)
 from application.identity.verification import (
     RequestEmailVerificationByEmailUseCase,
     RequestEmailVerificationUseCase,
@@ -77,6 +81,9 @@ from infrastructure.identity.django_password_reset_gateway import (
 )
 from infrastructure.identity.django_pending_oauth_link_store import (
     DjangoPendingOAuthLinkStore,
+)
+from infrastructure.identity.django_security_event_repository import (
+    DjangoSecurityEventRepository,
 )
 from infrastructure.identity.django_unit_of_work import DjangoIdentityUnitOfWork
 from infrastructure.identity.django_user_repository import DjangoUserRepository
@@ -219,6 +226,24 @@ def _account_lockout_service() -> AccountLockoutService:
     )
 
 
+def _security_event_repository() -> DjangoSecurityEventRepository:
+    return DjangoSecurityEventRepository()
+
+
+def _event_outbox():
+    """Durable domain-event outbox wrapped with SecurityEvent audit recording.
+
+    Every use case dispatches its domain events through this helper, so
+    security-relevant events (password/email changes, MFA lifecycle, session
+    revocation, role/account changes, logins) are appended to the audit trail
+    at the same transaction as the aggregate write.
+    """
+    return SecurityEventRecordingDispatcher(
+        DjangoIdentityEventOutboxDispatcher(),
+        _security_event_repository(),
+    )
+
+
 def _session_issuer() -> AuthenticatedSessionIssuer:
     return AuthenticatedSessionIssuer(
         JWTTokenService(),
@@ -231,7 +256,7 @@ def get_register_account_use_case() -> RegisterAccountUseCase:
     return RegisterAccountUseCase(
         account_repository=DjangoUserRepository(),
         password_hasher=DjangoPasswordHasher(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         id_generator=UuidGenerator(),
         unit_of_work=DjangoIdentityUnitOfWork(),
@@ -244,10 +269,24 @@ def get_update_account_profile_use_case() -> UpdateAccountProfileUseCase:
     )
 
 
+def get_change_email_use_case() -> ChangeEmailUseCase:
+    return ChangeEmailUseCase(
+        account_repository=DjangoUserRepository(),
+        password_hasher=DjangoPasswordHasher(),
+        verification_challenge_repository=DjangoVerificationChallengeRepository(),
+        token_service=JWTTokenService(),
+        email_verification_sender=DjangoEmailVerificationSender(),
+        event_outbox=_event_outbox(),
+        unit_of_work=DjangoIdentityUnitOfWork(),
+        # Same server-side pepper as the issuance/verification flows.
+        code_hmac_key=verification_code_hmac_key(),
+    )
+
+
 def get_deactivate_account_use_case() -> DeactivateAccountUseCase:
     return DeactivateAccountUseCase(
         account_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
         revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
@@ -258,9 +297,10 @@ def get_login_with_password_use_case() -> LoginWithPasswordUseCase:
     return LoginWithPasswordUseCase(
         account_repository=DjangoUserRepository(),
         password_hasher=DjangoPasswordHasher(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         account_lockout_service=_account_lockout_service(),
         session_issuer=_session_issuer(),
+        security_event_repository=_security_event_repository(),
     )
 
 
@@ -279,7 +319,7 @@ def get_complete_mfa_login_use_case() -> CompleteMfaLoginUseCase:
             recovery_code_hasher=HmacRecoveryCodeHasher(),
             clock=SystemClock(),
         ),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         session_issuer=_session_issuer(),
     )
 
@@ -299,7 +339,7 @@ def get_confirm_mfa_enrollment_use_case() -> ConfirmMfaEnrollmentUseCase:
         mfa_enrollment_repository=DjangoMfaEnrollmentStore(),
         mfa_replay_store=DjangoMfaReplayStore(),
         totp_service=PyotpTotpService(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
 
@@ -309,7 +349,7 @@ def get_verify_email_use_case() -> VerifyEmailUseCase:
         account_repository=DjangoUserRepository(),
         verification_challenge_repository=DjangoVerificationChallengeRepository(),
         token_service=JWTTokenService(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         # Same server-side pepper the issuance flow hashes codes with — a
         # keyless verify policy would be a mismatch (fail-closed only when
         # codes are checked, silent inconsistency otherwise).
@@ -336,7 +376,7 @@ def get_google_login_use_case() -> GoogleLoginUseCase:
         clock=SystemClock(),
         id_generator=UuidGenerator(),
         mfa_challenge_repository=DjangoMfaChallengeRepository(),
-        event_dispatcher=DjangoIdentityEventOutboxDispatcher(),
+        event_dispatcher=_event_outbox(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
 
@@ -389,7 +429,7 @@ def get_reset_password_handler() -> ResetPasswordCommandHandler:
         password_reset_repository=reset_gateway,
         password_history_repository=reset_gateway,
         password_hasher=DjangoPasswordHasher(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -410,7 +450,7 @@ def get_request_email_verification_use_case() -> RequestEmailVerificationUseCase
         verification_challenge_repository=DjangoVerificationChallengeRepository(),
         token_service=JWTTokenService(),
         email_verification_sender=DjangoEmailVerificationSender(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         code_hmac_key=verification_code_hmac_key(),
     )
 
@@ -430,7 +470,7 @@ def get_resend_email_verification_use_case() -> ResendEmailVerificationUseCase:
         verification_challenge_repository=DjangoVerificationChallengeRepository(),
         token_service=JWTTokenService(),
         email_verification_sender=DjangoEmailVerificationSender(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
     )
 
 
@@ -438,7 +478,7 @@ def get_setup_password_use_case() -> SetupPasswordUseCase:
     return SetupPasswordUseCase(
         account_repository=DjangoUserRepository(),
         password_hasher=DjangoPasswordHasher(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -448,7 +488,7 @@ def get_change_password_use_case() -> ChangePasswordUseCase:
     return ChangePasswordUseCase(
         account_repository=DjangoUserRepository(),
         password_hasher=DjangoPasswordHasher(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -485,7 +525,7 @@ def get_disable_mfa_use_case() -> DisableMfaUseCase:
     return DisableMfaUseCase(
         account_repository=DjangoUserRepository(),
         totp_secret_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -521,7 +561,7 @@ def get_revoke_other_sessions_use_case() -> RevokeOtherSessionsUseCase:
 def get_assign_role_use_case() -> AssignRoleUseCase:
     return AssignRoleUseCase(
         account_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -530,7 +570,7 @@ def get_assign_role_use_case() -> AssignRoleUseCase:
 def get_suspend_account_use_case() -> SuspendAccountUseCase:
     return SuspendAccountUseCase(
         account_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
         revoke_all_sessions_use_case=get_revoke_all_sessions_use_case(),
@@ -540,7 +580,7 @@ def get_suspend_account_use_case() -> SuspendAccountUseCase:
 def get_reactivate_account_use_case() -> ReactivateAccountUseCase:
     return ReactivateAccountUseCase(
         account_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -549,7 +589,7 @@ def get_reactivate_account_use_case() -> ReactivateAccountUseCase:
 def get_unlock_account_use_case() -> UnlockAccountUseCase:
     return UnlockAccountUseCase(
         account_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )
@@ -558,7 +598,7 @@ def get_unlock_account_use_case() -> UnlockAccountUseCase:
 def get_restore_account_use_case() -> RestoreAccountUseCase:
     return RestoreAccountUseCase(
         account_repository=DjangoUserRepository(),
-        event_outbox=DjangoIdentityEventOutboxDispatcher(),
+        event_outbox=_event_outbox(),
         clock=SystemClock(),
         unit_of_work=DjangoIdentityUnitOfWork(),
     )

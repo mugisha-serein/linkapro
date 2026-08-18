@@ -65,10 +65,8 @@ app.conf.update(
         "tasks.identity_domain_events",
         "tasks.marketplace_sync",
         "tasks.notifications",
-        "tasks.payment_domain_events",
         "tasks.vendor_domain_events",
         "tasks.verification_tasks",
-        "payments.tasks",
     )
 )
 
@@ -77,7 +75,5 @@ if not apps.ready and not getattr(apps, "loading", False):
 
 # Load task modules from all registered Django app configs.
 app.autodiscover_tasks()
-# payments is a standalone package, so register it explicitly.
-app.autodiscover_tasks(["payments"])
 if apps.ready:
     app.loader.import_default_modules()

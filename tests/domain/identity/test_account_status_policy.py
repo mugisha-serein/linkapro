@@ -172,6 +172,9 @@ class TestTransitionTable:
             AccountStatus.SUSPENDED_PENDING_VERIFICATION,
             AccountStatus.DEACTIVATED,
         },
+        # Changing the email identifier drops the verified dimension, so every
+        # status is a legal source (unverified ones map to themselves).
+        AccountAction.CHANGE_EMAIL: set(ALL_STATUSES),
     }
 
     @pytest.mark.parametrize("action", ALL_ACTIONS)
@@ -405,6 +408,57 @@ class TestNextStatusTransitions:
                 status=AccountStatus.LOCKED,
                 is_verified=False,
             )
+
+    @pytest.mark.parametrize(
+        ("status", "expected"),
+        [
+            # Verified sources drop the verified dimension (the new address
+            # must be re-verified).
+            (AccountStatus.ACTIVE, AccountStatus.PENDING_VERIFICATION),
+            (
+                AccountStatus.DEACTIVATED,
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.SUSPENDED,
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.LOCKED,
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+            ),
+            # Already-unverified sources keep their state: only the identifier
+            # changed, there is no further unverified state to drop into.
+            (
+                AccountStatus.PENDING_VERIFICATION,
+                AccountStatus.PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+                AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+                AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+            ),
+            (
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+                AccountStatus.LOCKED_PENDING_VERIFICATION,
+            ),
+        ],
+    )
+    def test_next_status_after_email_change(self, status, expected):
+        assert (
+            AccountStatusPolicy.next_status_after_email_change(status=status)
+            is expected
+        )
+        assert (
+            AccountStatusPolicy.transition(
+                status=status,
+                action=AccountAction.CHANGE_EMAIL,
+            )
+            is expected
+        )
 
 
 class TestIllegalTransitions:

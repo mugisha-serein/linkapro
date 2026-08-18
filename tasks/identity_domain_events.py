@@ -117,30 +117,111 @@ def _enqueue_email_notification(event: IdentityDomainEventOutbox) -> None:
     if not template:
         return
 
-    notification = _notification_for_event(event, template)
-    if notification is None:
+    notifications = _notifications_for_event(event, template)
+    if not notifications:
         return
 
     from tasks.notifications import send_email_task
 
-    send_email_task.delay(**notification)
+    for notification in notifications:
+        send_email_task.delay(**notification)
 
 
-def _notification_for_event(
+def _notifications_for_event(
     event: IdentityDomainEventOutbox, template: str
-) -> dict | None:
+) -> list[dict]:
+    if event.event_type == "UserEmailChanged":
+        # An email change produces two notifications: a security alert to the
+        # previous address (the account may have been taken over) and a
+        # confirm-the-new-address email to the new one.
+        return _email_changed_notifications(event)
+
     user = User.objects.filter(id=event.aggregate_id).only("id", "email").first()
     if user is None or not user.email:
-        return None
+        return []
 
-    return {
-        "to": user.email,
-        "template": template,
-        "context": identity_notification_context(
-            email=user.email,
-            cta_url=_account_security_url(),
-        ),
-    }
+    return [
+        {
+            "to": user.email,
+            "template": template,
+            "context": identity_notification_context(
+                email=user.email,
+                cta_url=_account_security_url(),
+            ),
+        }
+    ]
+
+
+def _email_changed_notifications(event: IdentityDomainEventOutbox) -> list[dict]:
+    payload = event.payload or {}
+    previous_email = str(payload.get("previous_email") or "").strip().lower()
+    new_email = str(payload.get("new_email") or "").strip().lower()
+    if not previous_email or not new_email:
+        return []
+
+    notifications = [
+        {
+            "to": previous_email,
+            "template": "email_changed_confirmation",
+            "context": {
+                "previous_email": previous_email,
+                "new_email": new_email,
+                "cta_url": _account_security_url(),
+            },
+        }
+    ]
+
+    challenge_id = payload.get("verification_challenge_id")
+    if challenge_id:
+        verify_url = _build_new_email_verification_url(
+            event.aggregate_id,
+            challenge_id,
+        )
+        context = {
+            "email": new_email,
+            "verify_url": verify_url,
+        }
+        timeout = getattr(settings, "EMAIL_VERIFICATION_TIMEOUT", None)
+        if timeout:
+            context["expiration"] = _format_timeout(timeout)
+        notifications.append(
+            {
+                "to": new_email,
+                "template": "email_change_verification",
+                "context": context,
+            }
+        )
+    return notifications
+
+
+def _build_new_email_verification_url(
+    user_id: str | uuid.UUID, challenge_id: str | uuid.UUID
+) -> str:
+    from domain.identity.verification import EmailVerificationToken
+    from infrastructure.identity.email_verification_sender import (
+        build_email_verification_url,
+    )
+    from infrastructure.identity.jwt_token_service import JWTTokenService
+
+    token = EmailVerificationToken(
+        JWTTokenService().create_email_verification_token(
+            str(user_id),
+            str(challenge_id),
+        )
+    )
+    return build_email_verification_url(token.reveal_for_email_verification())
+
+
+def _format_timeout(timeout: timedelta) -> str:
+    total_seconds = int(timeout.total_seconds())
+    if total_seconds % 86400 == 0:
+        days = total_seconds // 86400
+        return f"{days} day" if days == 1 else f"{days} days"
+    if total_seconds % 3600 == 0:
+        hours = total_seconds // 3600
+        return f"{hours} hour" if hours == 1 else f"{hours} hours"
+    minutes = max(1, total_seconds // 60)
+    return f"{minutes} minute" if minutes == 1 else f"{minutes} minutes"
 
 
 def _frontend_url() -> str:
@@ -167,11 +248,21 @@ def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
         )
 
 
+_SESSION_REVOKING_EVENT_REASONS = {
+    "UserPasswordChanged": "credential_change",
+    "UserEmailChanged": "email_changed",
+    "UserTwoFactorEnabled": "two_factor_enabled",
+    "UserTwoFactorDisabled": "two_factor_disabled",
+    "UserTwoFactorReplaced": "two_factor_replaced",
+}
+
+
 def _consume_identity_event(event: IdentityDomainEventOutbox) -> None:
-    if event.event_type == "UserPasswordChanged":
+    reason = _SESSION_REVOKING_EVENT_REASONS.get(event.event_type)
+    if reason:
         revoke_user_sessions(
             event.aggregate_id,
-            reason=_event_reason(event.payload) or "credential_change",
+            reason=_event_reason(event.payload) or reason,
             bump_auth_token_version=False,
         )
 

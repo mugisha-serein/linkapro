@@ -1,0 +1,7 @@
+Subject: Your authenticator app was replaced on your LinkaPro account
+
+The two-factor authenticator for the account {{ email }} was replaced. You will need your new authenticator app the next time you sign in.
+
+If you did not do this, please contact support immediately.
+
+Review your account security: {{ cta_url }}

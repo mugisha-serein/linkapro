@@ -8,7 +8,6 @@
     <img src="https://img.shields.io/badge/Celery-5.4-37814A?style=for-the-badge&logo=celery&logoColor=white" alt="Celery">
     <img src="https://img.shields.io/badge/Redis-7.2-D82C20?style=for-the-badge&logo=redis&logoColor=white" alt="Redis">
     <img src="https://img.shields.io/badge/Docker-24.0-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Docker">
-    <img src="https://img.shields.io/badge/Flutterwave-v3-orange?style=for-the-badge" alt="Flutterwave">
   </p>
 </div>
 
@@ -82,16 +81,6 @@ Core design constraints:
 - Public vendor exposure layer (read-only projection)
 - Rating and review aggregation model
 - Inquiry submission system with validation layer
-
----
-### 💳 Payments & Financial Domain
-- Secure one-time payments via **Flutterwave Standard v3**.
-- Support for Mobile Money (MTN, Airtel, M-Pesa), Cards, and Bank Transfers.
-- **Race condition protection** via Redis distributed locking.
-- Idempotent webhook processing and strict domain-driven state machine.
-- **JWE (JSON Web Encryption)** for secure request/response payloads using `jwcrypto`.
-- Multi-currency support (RWF, USD, EUR, KES, GHS, NGN).
-
 ---
 
 ### 📄 Document Generation Domain
@@ -203,7 +192,6 @@ Linkapro is decomposed into independent bounded contexts, each representing a co
 | Vendor Management    | Vendor identity, portfolios, services, availability        | Django                  |
 | Marketplace          | Search, discovery, ranking, public projections             | FastAPI                 |
 | Document Generation  | Report generation, exports, document rendering pipelines   | Celery Workers          |
-| Payments             | Transaction lifecycle, webhooks, provider reconciliation   | Django + Flutterwave    |
 | Governance           | System moderation, approvals, auditability, analytics      | Django Admin            |
 
 ---
@@ -274,13 +262,6 @@ linkapro/
 │   ├── documents/                  #   - Triggering PDF/Excel export commands and state handshakes
 │   └── governance/                 #   - Moderation actions, vendor approvals, suspensions, analytics queries
 │
-├── payments/                       # Bounded Context: Payments (Self-contained DDD Slice)
-│   ├── domain/                     #   - State machine, velocity policy, JWE encryption, webhook decrypters
-│   ├── application/                #   - Initiate payment commands, webhook handlers, rotation commands, ports
-│   ├── infrastructure/             #   - Flutterwave API adapters, Redis blacklists, Vault key providers, middleware
-│   ├── helpers/                    #   - Payload structures, cryptographic utilities
-│   └── tasks.py                    #   - Celery tasks for expiration and webhook retries
-│
 ├── interface/                     # Layer 3: Django Web Framework Interface (Commands & Operations)
 │   ├── settings/                   #   - Settings configurations (base.py, test.py, production.py)
 │   ├── identity/                   #   - Models, views, DRF serializers, custom cookies & OAuth state
@@ -288,7 +269,6 @@ linkapro/
 │   ├── vendors/                    #   - Vendor profile models, portfolio uploads, packages management views
 │   ├── documents/                  #   - Export jobs model, download views, signal handlers
 │   ├── governance/                 #   - Admin portal customizations, approval workflows
-│   ├── payments/                   #   - Payment state database models, webhook ingress views
 │   ├── common/                     #   - Shared views, base serializers, common middleware
 │   ├── urls.py                     #   - Django main routing table
 │   └── wsgi.py                     #   - WSGI application gate
@@ -321,7 +301,6 @@ linkapro/
 │   ├── infrastructure/             #   - Tests for repositories and adapters
 │   ├── interface/                 #   - Django client views, endpoint, and serializer tests
 │   ├── fastapi_app/                #   - FastAPI async router and database repos tests
-│   ├── payments/                   #   - Self-contained security, token rotation, and payment handler tests
 │   └── tasks/                      #   - Celery async worker logic tests
 │
 ├── docker-compose.yml              # Multi-container local orchestration (Nginx, Django, FastAPI, Celery, Postgres, Redis)
@@ -349,7 +328,7 @@ The Domain Layer is the **heart of the platform**, representing core business ru
 
 #### ⚙️ 2. The Application Layer (`/application`)
 The Application Layer implements the use cases of the platform, orchestrating Domain Entities:
-- **Commands**: Simple DTO dataclasses carrying inputs for mutations (e.g., `RegisterUserCommand`, `InitiatePaymentCommand` in [commands.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/application/identity/commands.py)).
+- **Commands**: Simple DTO dataclasses carrying inputs for mutations (e.g., `RegisterUserCommand` in [commands.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/application/identity/commands.py)).
 - **Command Handlers**: Use-case orchestration classes containing a method per command. They retrieve entities from repositories, trigger business logic, save changes, and publish domain events (e.g., [handlers.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/application/identity/handlers.py)).
 - **Queries**: DTO dataclasses carrying read-operation parameters (e.g., `SearchVendorsQuery`).
 - **Query Handlers**: Perform queries and return DTO response payloads.
@@ -364,28 +343,6 @@ Everything that interacts with filesystems, networks, databases, or frameworks:
   - **Django (`interface/`)**: Exposes REST API views, Django REST Framework serializers, routes, signals, and the administrative console (`interface/governance/admin.py`).
   - **FastAPI (`fastapi_app/`)**: High-performance, async API endpoints optimized for read-heavy operations, including the public vendor search, ratings/reviews, and CAPTCHA checking.
   - **Celery Tasks (`tasks/`)**: Offloaded async processing for WeasyPrint PDFs, OpenPyXL spreadsheets, Cloudinary uploads, and webhook retries.
-
----
-
-### 📦 Self-Contained Context: The Payments Module (`/payments`)
-Unlike other modules that share directories inside the global layers, the `payments/` module is designed as a **completely self-contained architectural slice** representing the Financial Bounded Context.
-
-It replicates the entire 3-layer architecture internally:
-1. **Payments Domain (`payments/domain/`)**:
-   - [entities.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/domain/entities.py): Defines the `Payment` aggregate and transactional states.
-   - [policy.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/domain/policy.py) & [velocity.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/domain/velocity.py): Encapsulates validation and velocity checking rules (hourly limit, daily limit, fraud detection).
-   - [webhook_crypto.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/domain/webhook_crypto.py) & [step_up_policy.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/domain/step_up_policy.py): Manages payment authentication rules.
-2. **Payments Application (`payments/application/`)**:
-   - [commands.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/application/commands.py) & [dtos.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/application/dtos.py): Input/output structures for payment creation.
-   - [handlers.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/application/handlers.py): State transition rules, initiating checkouts, processing provider callbacks.
-   - [ports.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/application/ports.py): Outbound ports (gateways, logging, caching interfaces).
-3. **Payments Infrastructure (`payments/infrastructure/`)**:
-   - [flutterwave_gateway.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/infrastructure/flutterwave_gateway.py): Concrete adapter for Flutterwave API integration.
-   - [jwe_adapter.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/infrastructure/jwe_adapter.py) & [jwe_middleware.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/infrastructure/jwe_middleware.py): Handles JSON Web Encryption (JWE) payloads using `jwcrypto` to secure webhooks and internal payment queries.
-   - [vault_key_provider.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/infrastructure/vault_key_provider.py): Retrieves encryption keys from HashiCorp Vault to secure transactions.
-   - [repositories.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/infrastructure/repositories.py): Maps payment aggregates to database tables.
-   - [middleware.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/infrastructure/middleware.py): HMAC signature verification and webhook authentication hooks.
-   - [tasks.py](file:///c:/Users/jules/Desktop/LinkaPro/linkapro/payments/tasks.py): Asynchronous payment workflows (expiring stale checkouts, retry schedulers).
 
 ---
 
@@ -598,16 +555,6 @@ RATE_LIMIT_HASH_KEY=<strong-dedicated-hmac-key>
 ```
 
 `TOKEN_ENV` controls identity/security token validity for access tokens, refresh tokens, password reset links, email verification links, and temporary 2FA tokens. Keep it stable as `production` across Django web, Celery Worker, and Celery Beat.
-
-`PAYMENT_ENV` controls payment provider mode only, for example `PAYMENT_ENV=test` or `PAYMENT_ENV=live`. Changing `PAYMENT_ENV` must not invalidate identity tokens or password reset links.
-
-During the transition away from legacy identity tokens that used `PAYMENT_ENV`, the backend rejects them by default. Temporarily opt in only for environments that still need the compatibility window:
-
-```env
-ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=true
-```
-
-Leave this unset or set it to `false` after existing short-lived reset/email/2FA/session tokens have expired.
 
 Production settings provide these SendGrid SMTP defaults:
 

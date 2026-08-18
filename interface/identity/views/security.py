@@ -3,6 +3,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.views import APIView
 
 from application.identity.errors import (
+    DuplicateUserError,
     InvalidCredentialsError,
     MfaNotEnabledError,
     StepUpRequiredError,
@@ -14,6 +15,7 @@ from domain.identity.sessions import MalformedRefreshToken
 from infrastructure.identity.jwt_token_service import STEP_UP_TOKEN_LIFETIME_SECONDS
 from interface.common.api_responses import api_error, api_success
 from interface.identity.services import (
+    get_change_email_use_case,
     get_change_password_use_case,
     get_disable_mfa_use_case,
     get_generate_recovery_codes_use_case,
@@ -22,9 +24,15 @@ from interface.identity.services import (
 )
 from interface.identity.shared.cookies import clear_auth_cookies
 from interface.identity.shared.serializers import (
+    ChangeEmailSerializer,
     ChangePasswordSerializer,
     RecoveryCodesSerializer,
     StepUpAccessSerializer,
+)
+from interface.identity.throttles import (
+    EmailVerificationEmailThrottle,
+    EmailVerificationIPThrottle,
+    EmailVerificationRateLimited,
 )
 from interface.identity.token_throttles import (
     PasswordChangeIPThrottle,
@@ -158,6 +166,60 @@ class ChangePasswordView(APIView):
             code="password_changed",
             message="Password changed successfully.",
             data={},
+            request=request,
+        )
+        clear_auth_cookies(response)
+        return response
+
+
+class ChangeEmailView(APIView):
+    permission_classes = [IsAuthenticated]
+    throttle_classes = [EmailVerificationIPThrottle, EmailVerificationEmailThrottle]
+
+    def throttled(self, request, wait):
+        raise EmailVerificationRateLimited(wait=wait, request=request)
+
+    def post(self, request):
+        serializer = ChangeEmailSerializer(data=request.data)
+        if not serializer.is_valid():
+            return api_error(
+                code="email_change_validation_failed",
+                message="Please fix the highlighted fields.",
+                field_errors=serializer.errors,
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+        try:
+            result = get_change_email_use_case().execute(
+                serializer.to_command(user_id=request.user.id)
+            )
+        except InvalidCredentialsError:
+            return api_error(
+                code="invalid_credentials",
+                message="Invalid password.",
+                field_errors={"password": ["Invalid password."]},
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+        except DuplicateUserError:
+            return api_error(
+                code="email_change_validation_failed",
+                message="Please fix the highlighted fields.",
+                field_errors={"email": ["Unable to use this email address."]},
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+        except UserNotFoundError:
+            return api_error(
+                code="email_change_failed",
+                message="Unable to change your email address.",
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
+        response = api_success(
+            code="email_change_requested",
+            message="Email change initiated. Verify the new address to sign in.",
+            data={"challenge_id": result.challenge_id},
             request=request,
         )
         clear_auth_cookies(response)

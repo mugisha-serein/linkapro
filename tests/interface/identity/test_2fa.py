@@ -322,6 +322,43 @@ class TestStepUpProtection:
         user.refresh_from_db()
         assert user.two_factor_enabled is False
 
+    def _enroll_new_secret(self):
+        enable_response = self.client.post(reverse("2fa-enable"))
+        assert enable_response.status_code == 200
+        secret = enable_response.data["data"]["secret"]
+        return pyotp.TOTP(secret).now()
+
+    def test_replacing_authenticator_requires_step_up(self):
+        user = self._user(two_factor_enabled=True)
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=False))
+
+        token = self._enroll_new_secret()
+        response = self.client.post(
+            reverse("2fa-verify-setup"), {"token": token}, format="json"
+        )
+
+        assert response.status_code == 403
+        assert response.data["code"] == "step_up_required"
+        user.refresh_from_db()
+        assert user.two_factor_enabled is True
+
+    def test_replacing_authenticator_allowed_with_step_up(self):
+        user = self._user(two_factor_enabled=True)
+        self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=True))
+
+        token = self._enroll_new_secret()
+        response = self.client.post(
+            reverse("2fa-verify-setup"), {"token": token}, format="json"
+        )
+
+        assert response.status_code == 200
+        assert response.data["code"] == "mfa_enabled"
+        user.refresh_from_db()
+        assert user.two_factor_enabled is True
+        # A replaced authenticator rotates the token version, invalidating
+        # every session minted before the swap.
+        assert user.auth_token_version >= 1
+
     def test_step_up_endpoint_issues_short_lived_token(self, monkeypatch):
         user = self._user()
         self.client.force_authenticate(user=user, token=_FakeAuthToken(step_up=False))

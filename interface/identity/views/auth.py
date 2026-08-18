@@ -361,7 +361,10 @@ class LoginView(APIView):
                 request=request,
             )
         email = serializer.validated_data["email"]
-        cmd = serializer.to_command()
+        cmd = serializer.to_command(
+            ip_address=get_client_ip(request),
+            user_agent=request.META.get("HTTP_USER_AGENT", "")[:512] or None,
+        )
         auth_result = get_command_handlers().login_user(cmd)
         if auth_result.status is AuthenticationStatus.MFA_REQUIRED:
             if not auth_result.temp_token:

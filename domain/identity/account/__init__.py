@@ -23,11 +23,13 @@ from .person_name import PersonName
 from .account_events import (
     UserActivated,
     UserDeactivated,
+    UserEmailChanged,
     UserLocked,
     UserRegistered,
     UserRestored,
     UserSuspended,
     UserUnlocked,
+    UserUsernameChanged,
 )
 from .account import User
 # isort: on
@@ -47,10 +49,12 @@ __all__ = [
     "User",
     "UserActivated",
     "UserDeactivated",
+    "UserEmailChanged",
     "UserLocked",
     "UserRegistered",
     "UserRestored",
     "UserRole",
     "UserSuspended",
     "UserUnlocked",
+    "UserUsernameChanged",
 ]

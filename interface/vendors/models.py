@@ -69,7 +69,12 @@ class VendorProfile(models.Model):
             # leftover timestamps (e.g. a profile that was submitted, then
             # returned to draft) so persisted rows always satisfy the domain
             # invariant "draft vendors cannot have submission metadata".
-            for field in ("submitted_at", "approved_at", "rejected_at", "rejection_reason"):
+            for field in (
+                "submitted_at",
+                "approved_at",
+                "rejected_at",
+                "rejection_reason",
+            ):
                 if getattr(self, field) is not None:
                     setattr(self, field, None)
                     changed_fields.add(field)
