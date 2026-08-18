@@ -35,15 +35,18 @@ from domain.identity.credentials import (
     PasswordHash,
     UserPasswordChanged,
 )
+from domain.identity.identity import Identity, Username
 from domain.identity.mfa import (
     MfaMethod,
     MfaMethodPolicy,
     UserTwoFactorDisabled,
     UserTwoFactorEnabled,
+    UserTwoFactorReplaced,
 )
 from domain.identity.oauth import UserOAuthLinked
 from domain.identity.shared.aggregate_root import AggregateRoot
 from domain.identity.shared.clock import SystemClock
+from domain.identity.shared.security_reason import SecurityReason
 from domain.identity.verification import (
     UserVerified,
     VerificationPolicy,
@@ -53,11 +56,13 @@ from domain.identity.verification import (
 from .account_events import (
     UserActivated,
     UserDeactivated,
+    UserEmailChanged,
     UserLocked,
     UserRegistered,
     UserRestored,
     UserSuspended,
     UserUnlocked,
+    UserUsernameChanged,
 )
 from .account_role import UserRole
 from .account_status_policy import AccountStatus, AccountStatusPolicy
@@ -89,11 +94,12 @@ class User(AggregateRoot):
             "password_hash",
             "auth_token_version",
             "two_factor_enabled",
+            "identity",
         }
     )
 
     id: uuid.UUID
-    email: Email
+    identity: Identity
     password_hash: PasswordHash | None
     first_name: str
     last_name: str
@@ -140,6 +146,8 @@ class User(AggregateRoot):
         created_at: datetime | None = None,
         updated_at: datetime | None = None,
         last_login: datetime | None = None,
+        username: Username | str | None = None,
+        identity: Identity | None = None,
         verification_policy: VerificationPolicy | None = None,
         role_assignment_policy: RoleAssignmentPolicy | None = None,
         mfa_policy: MfaMethodPolicy | None = None,
@@ -147,13 +155,6 @@ class User(AggregateRoot):
         object.__setattr__(self, "_events", [])
         object.__setattr__(self, "_hydrating", True)
         object.__setattr__(self, "id", id)
-        object.__setattr__(self, "email", email)
-        object.__setattr__(self, "password_hash", password_hash)
-        object.__setattr__(self, "first_name", first_name)
-        object.__setattr__(self, "last_name", last_name)
-        object.__setattr__(self, "role", role)
-        object.__setattr__(self, "two_factor_enabled", two_factor_enabled)
-        object.__setattr__(self, "auth_token_version", auth_token_version)
         object.__setattr__(
             self,
             "status",
@@ -166,6 +167,31 @@ class User(AggregateRoot):
         )
         object.__setattr__(self, "created_at", created_at or _system_clock.now())
         object.__setattr__(self, "updated_at", updated_at or _system_clock.now())
+        if identity is not None:
+            object.__setattr__(self, "identity", identity)
+        else:
+            # The email (and optional username) live on the Identity record,
+            # not on the aggregate. User.id is the immutable identity key; the
+            # email is mutable (change_email) and must be re-verified after a
+            # change (mark_verified). email_verified mirrors the verified
+            # dimension of the status, kept in sync by the mutators.
+            object.__setattr__(
+                self,
+                "identity",
+                Identity(
+                    user_id=id,
+                    email=email,
+                    username=username,
+                    email_verified=AccountStatusPolicy.is_verified(self.status),
+                    created_at=self.created_at,
+                ),
+            )
+        object.__setattr__(self, "password_hash", password_hash)
+        object.__setattr__(self, "first_name", first_name)
+        object.__setattr__(self, "last_name", last_name)
+        object.__setattr__(self, "role", role)
+        object.__setattr__(self, "two_factor_enabled", two_factor_enabled)
+        object.__setattr__(self, "auth_token_version", auth_token_version)
         object.__setattr__(self, "last_login", last_login)
         object.__setattr__(
             self,
@@ -220,6 +246,23 @@ class User(AggregateRoot):
     @property
     def is_verified(self) -> bool:
         return AccountStatusPolicy.is_verified(self.status)
+
+    @property
+    def email(self) -> Email:
+        """The account's current email identifier.
+
+        Mutable via ``change_email()`` — the email is not the identity key.
+        """
+        return self.identity.email
+
+    @email.setter
+    def email(self, value: object) -> None:
+        raise AttributeError("email must be changed through the change_email() mutator")
+
+    @property
+    def username(self) -> Username | None:
+        """The account's optional username identifier (set via set_username())."""
+        return self.identity.username
 
     @staticmethod
     def _validate_timezone_aware(value: datetime, field_name: str) -> None:
@@ -284,6 +327,7 @@ class User(AggregateRoot):
         created_at: datetime,
         updated_at: datetime,
         last_login: datetime | None = None,
+        username: Username | str | None = None,
         verification_policy: VerificationPolicy | None = None,
         role_assignment_policy: RoleAssignmentPolicy | None = None,
         mfa_policy: MfaMethodPolicy | None = None,
@@ -303,6 +347,7 @@ class User(AggregateRoot):
             created_at=created_at,
             updated_at=updated_at,
             last_login=last_login,
+            username=username,
             verification_policy=verification_policy,
             role_assignment_policy=role_assignment_policy,
             mfa_policy=mfa_policy,
@@ -367,12 +412,119 @@ class User(AggregateRoot):
             "status",
             AccountStatusPolicy.next_status_after_verification(self.status),
         )
+        # The status's verified dimension and the identity's email_verified
+        # flag are two views of the same fact; keep them in sync here (they
+        # are also synced on construction and change_email).
+        self.identity.verify_email()
         self.updated_at = occurred_at
         self._record_event(
             UserVerified(
                 user_id=self.id,
                 occurred_at=self.updated_at,
                 auth_token_version=self.auth_token_version,
+            )
+        )
+
+    def change_email(
+        self,
+        new_email: Email,
+        now: datetime | None = None,
+        *,
+        reason: SecurityReason | str | None = None,
+        verification_challenge_id: uuid.UUID | None = None,
+    ) -> None:
+        """Change the account's email identifier.
+
+        The email is NOT the identity key — ``id`` (the immutable UUID) is —
+        so it may change. A change drops the verified dimension (the new
+        address must be re-verified via ``mark_verified``) and rotates
+        ``auth_token_version`` so every live session is invalidated.
+        """
+        if new_email == self.email:
+            return
+        occurred_at = _now_or_system(now)
+        previous_email = self.email
+        self.identity.change_email(new_email, now=occurred_at)
+        object.__setattr__(
+            self,
+            "status",
+            AccountStatusPolicy.next_status_after_email_change(status=self.status),
+        )
+        self.rotate_auth_token_version(occurred_at)
+        self._record_event(
+            UserEmailChanged(
+                user_id=self.id,
+                previous_email=previous_email,
+                new_email=new_email,
+                reason=reason,
+                verification_challenge_id=verification_challenge_id,
+                occurred_at=self.updated_at,
+                auth_token_version=self.auth_token_version,
+            )
+        )
+
+    def reconcile_email(
+        self,
+        new_email: Email,
+        now: datetime | None = None,
+        *,
+        reason: SecurityReason | str | None = None,
+    ) -> None:
+        """Sync the account email to a trusted provider identity's address.
+
+        Used when a linked Google identity's email changes: the provider has
+        already verified the address, so the verified dimension is KEPT (the
+        account does not fall back to pending verification). ``auth_token_version``
+        still rotates so every live session must re-authenticate against the
+        new identifier.
+        """
+        if new_email == self.email:
+            return
+        occurred_at = _now_or_system(now)
+        previous_email = self.email
+        self.identity.change_email(new_email, now=occurred_at)
+        # The provider verified the address; do not drop the verified
+        # dimension (unlike a user-initiated change_email).
+        self.identity.verify_email()
+        self.rotate_auth_token_version(occurred_at)
+        self._record_event(
+            UserEmailChanged(
+                user_id=self.id,
+                previous_email=previous_email,
+                new_email=new_email,
+                reason=reason,
+                occurred_at=self.updated_at,
+                auth_token_version=self.auth_token_version,
+            )
+        )
+
+    def set_username(
+        self,
+        username: Username | str | None,
+        now: datetime | None = None,
+    ) -> None:
+        """Set, replace, or clear (``None``) the optional username identifier.
+
+        Username is not an authentication factor in this system, so this does
+        NOT rotate ``auth_token_version`` (unlike email changes). Uniqueness
+        is enforced at the persistence layer, not in the aggregate.
+        """
+        occurred_at = _now_or_system(now)
+        previous_username = (
+            None if self.identity.username is None else self.identity.username.value
+        )
+        if not self.identity.set_username(username, now=occurred_at):
+            return
+        self.updated_at = occurred_at
+        new_username = (
+            None if self.identity.username is None else self.identity.username.value
+        )
+        self._record_event(
+            UserUsernameChanged(
+                user_id=self.id,
+                previous_username=previous_username,
+                new_username=new_username,
+                occurred_at=self.updated_at,
             )
         )
 
@@ -626,6 +778,28 @@ class User(AggregateRoot):
         self.rotate_auth_token_version(occurred_at)
         self._record_event(
             UserTwoFactorDisabled(
+                user_id=self.id,
+                occurred_at=self.updated_at,
+                auth_token_version=self.auth_token_version,
+            )
+        )
+
+    def replace_two_factor(self, now: datetime | None = None) -> None:
+        """Swap the enrolled TOTP authenticator for a new one.
+
+        Two-factor stays enabled; only the authenticator secret changes (the
+        caller persists the new secret). Replacement is a high-risk identity
+        change: it rotates ``auth_token_version`` so every live session must
+        re-authenticate, and it records ``UserTwoFactorReplaced`` so the
+        account owner can be notified. Re-authentication (step-up) is enforced
+        by the application layer before this mutator runs.
+        """
+        if not self.two_factor_enabled:
+            return
+        occurred_at = _now_or_system(now)
+        self.rotate_auth_token_version(occurred_at)
+        self._record_event(
+            UserTwoFactorReplaced(
                 user_id=self.id,
                 occurred_at=self.updated_at,
                 auth_token_version=self.auth_token_version,

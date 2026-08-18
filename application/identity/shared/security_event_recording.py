@@ -12,7 +12,7 @@ back (fail-closed audit integrity).
 """
 
 import uuid
-from typing import Callable
+from collections.abc import Callable
 
 from domain.identity.account import (
     UserActivated,
@@ -34,7 +34,11 @@ from domain.identity.mfa import (
 )
 from domain.identity.oauth import UserOAuthLinked
 from domain.identity.recovery import PasswordResetRequested
-from domain.identity.security import SecurityEvent, SecurityEventSeverity, SecurityEventType
+from domain.identity.security import (
+    SecurityEvent,
+    SecurityEventSeverity,
+    SecurityEventType,
+)
 from domain.identity.sessions import (
     RefreshTokenReplayDetected,
     TokenFamilyRevoked,
@@ -156,9 +160,7 @@ def _replay_detected(event) -> SecurityEvent | None:
 _BUILDERS: dict[str, _SecurityEventBuilder] = {
     UserLoggedIn.__name__: _basic(SecurityEventType.LOGIN_SUCCEEDED),
     UserPasswordChanged.__name__: _basic(SecurityEventType.PASSWORD_CHANGED),
-    PasswordResetRequested.__name__: _basic(
-        SecurityEventType.PASSWORD_RESET_REQUESTED
-    ),
+    PasswordResetRequested.__name__: _basic(SecurityEventType.PASSWORD_RESET_REQUESTED),
     UserEmailChanged.__name__: _email_changed,
     UserVerified.__name__: _basic(SecurityEventType.EMAIL_VERIFIED),
     UserUsernameChanged.__name__: _username_changed,

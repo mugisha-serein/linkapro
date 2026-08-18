@@ -98,9 +98,7 @@ class LoginWithPasswordUseCase:
     ) -> AuthenticationDecision:
         decision = self.account_lockout_service.record_failure(account_key)
         if decision.locked:
-            self._record_security_event(
-                user, SecurityEventType.LOGIN_LOCKED, cmd=cmd
-            )
+            self._record_security_event(user, SecurityEventType.LOGIN_LOCKED, cmd=cmd)
             return AuthenticationDecision(AuthenticationStatus.LOCKED, user=user)
         self._record_security_event(user, SecurityEventType.LOGIN_FAILED, cmd=cmd)
         return AuthenticationDecision(status, user=user)
