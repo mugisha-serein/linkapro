@@ -1,8 +1,9 @@
 name: identity-ci
 
 on:
-  push:
   pull_request:
+  push:
+    branches: [main]
 
 concurrency:
   group: identity-ci-${{ github.ref }}
