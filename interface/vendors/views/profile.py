@@ -1,8 +1,8 @@
 from __future__ import annotations
 
+from django.views.decorators.csrf import ensure_csrf_cookie
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
-from django.views.decorators.csrf import ensure_csrf_cookie
 
 from application.vendors.shared.commands import OMITTED
 from infrastructure.repos.analytics.metrics import log_profile_view
@@ -159,8 +159,9 @@ class VendorBrandingMediaView(APIView):
         uploaded_media = _first_uploaded_file(request, "image", "media")
         if not uploaded_media:
             return _branding_media_error(
-                self.media_kind, "No image file provided. Send the file in a "
-                "multipart/form-data field named 'image'."
+                self.media_kind,
+                "No image file provided. Send the file in a "
+                "multipart/form-data field named 'image'.",
             )
 
         validation_error = self._validate_branding_image(uploaded_media)
@@ -660,7 +661,9 @@ class VendorVerificationDocumentView(APIView):
 
             if page_count == 0:
                 return {
-                    "document": ["Verification document must contain at least one page."]
+                    "document": [
+                        "Verification document must contain at least one page."
+                    ]
                 }
             return None
         finally:
