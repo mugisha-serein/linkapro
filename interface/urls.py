@@ -20,5 +20,4 @@ urlpatterns = [
     path("api/django/vendors/", include("interface.vendors.urls")),
     path("api/django/documents/", include("interface.documents.urls")),
     path("api/django/governance/", include("interface.governance.urls")),
-    path("api/django/payments/", include("interface.payments.urls")),
 ]
