@@ -35,9 +35,6 @@ from application.identity.oauth import ConfirmOAuthLinkUseCase, GoogleLoginUseCa
 from application.identity.queries import GetAccountQueryUseCase
 from application.identity.recovery import RequestPasswordResetUseCase
 from application.identity.recovery.reset_password import ResetPasswordCommandHandler
-from application.identity.shared.security_event_recording import (
-    SecurityEventRecordingDispatcher,
-)
 from application.identity.sessions import (
     ListActiveSessionsUseCase,
     RefreshSessionUseCase,
@@ -46,6 +43,9 @@ from application.identity.sessions import (
     RevokeOtherSessionsUseCase,
     RevokeSessionUseCase,
     StepUpAccessUseCase,
+)
+from application.identity.shared.security_event_recording import (
+    SecurityEventRecordingDispatcher,
 )
 from application.identity.verification import (
     RequestEmailVerificationByEmailUseCase,

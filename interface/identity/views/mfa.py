@@ -18,6 +18,7 @@ from application.identity.errors import (
     OAuthAccountLinkRequiresConfirmation,
     OAuthLinkGrantInvalidError,
     OAuthRelinkRequiresStepUp,
+    StepUpRequiredError,
     UserNotFoundError,
 )
 from application.identity.mfa.begin_mfa_enrollment_command import EnableTwoFactorCommand
@@ -79,6 +80,7 @@ from .auth import (
     _rate_limited_response,
     _redirect_error,
 )
+from .security import _has_step_up
 
 logger = logging.getLogger(__name__)
 
@@ -180,6 +182,7 @@ class VerifyTwoFactorSetupView(APIView):
         cmd = VerifyTwoFactorSetupCommand(
             user_id=request.user.id,
             token=serializer.verification_code(),
+            step_up_verified=_has_step_up(request),
         )
         handlers = get_command_handlers()
         try:
@@ -188,6 +191,13 @@ class VerifyTwoFactorSetupView(APIView):
                 code="mfa_enabled",
                 message="Two-factor authentication enabled.",
                 data={},
+                request=request,
+            )
+        except StepUpRequiredError:
+            return api_error(
+                code="step_up_required",
+                message="Re-authentication is required to replace your authenticator.",
+                status=status.HTTP_403_FORBIDDEN,
                 request=request,
             )
         except InvalidTwoFactorCodeError:
@@ -281,7 +291,12 @@ class GoogleLoginView(APIView):
         adapter = get_google_oauth_adapter()
         try:
             challenge = issue_oauth_state(signup_role)
-            auth_url = adapter.build_auth_url(state=challenge.state)
+            # The state's nonce doubles as the OpenID ``nonce``: Google echoes
+            # it back inside the id_token, where the adapter verifies it, so a
+            # captured id_token cannot be replayed into a different session.
+            auth_url = adapter.build_auth_url(
+                state=challenge.state, nonce=challenge.nonce
+            )
         except Exception:  # noqa: BLE001 - deliberate boundary catch
             return _redirect_error("oauth_not_configured")
         response = redirect(auth_url)
@@ -328,7 +343,11 @@ class GoogleCallbackView(APIView):
         adapter = get_google_oauth_adapter()
         try:
             signup_role = AccountRole(state_result.role)
-            command = adapter.build_login_command(code, signup_role=signup_role)
+            command = adapter.build_login_command(
+                code,
+                signup_role=signup_role,
+                nonce=state_result.nonce,
+            )
             result = get_google_login_use_case().execute(command)
         except OAuthAccountLinkRequiresConfirmation:
             return _start_pending_link_confirmation(command, role=state_result.role)

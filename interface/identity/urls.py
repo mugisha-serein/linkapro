@@ -30,6 +30,7 @@ from .views.password import (
     SessionRevokingSetupPasswordView,
 )
 from .views.security import (
+    ChangeEmailView,
     ChangePasswordView,
     DisableMfaView,
     GenerateRecoveryCodesView,
@@ -105,6 +106,7 @@ urlpatterns = [
     re_path(
         r"^change-password/?$", ChangePasswordView.as_view(), name="change-password"
     ),
+    re_path(r"^change-email/?$", ChangeEmailView.as_view(), name="change-email"),
     re_path(r"^auth/step-up/?$", StepUpAccessView.as_view(), name="step-up"),
     re_path(
         r"^setup-password/?$",
