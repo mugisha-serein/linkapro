@@ -110,6 +110,4 @@ def test_pdf_validation_rejects_non_pdf_header():
 
     error = VendorVerificationDocumentView()._validate_pdf(upload)
 
-    assert error == {
-        "document": ["Verification document is not a valid PDF file."]
-    }
+    assert error == {"document": ["Verification document is not a valid PDF file."]}

@@ -33,10 +33,10 @@ class _AdapterStub:
         self._auth_url = auth_url
         self.command = None
 
-    def build_auth_url(self, state=None):
+    def build_auth_url(self, state=None, nonce=None):
         return self._auth_url
 
-    def build_login_command(self, code, *, signup_role):
+    def build_login_command(self, code, *, signup_role, nonce=None):
         self.command = GoogleLoginCommand(
             identity=ProviderIdentity(
                 provider=OAuthProvider.GOOGLE,
@@ -220,7 +220,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         response = self.client.get(
@@ -257,7 +257,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         with caplog.at_level(logging.ERROR):
@@ -319,7 +319,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         response = self.client.get(
@@ -361,7 +361,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         response = self.client.get(
@@ -405,7 +405,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         response = self.client.get(
@@ -441,7 +441,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         with caplog.at_level(logging.INFO):
@@ -491,7 +491,7 @@ class TestGoogleOAuthViews:
         monkeypatch.setattr(
             google_mfa_views,
             "consume_oauth_state",
-            lambda state, nonce: SimpleNamespace(role="planner"),
+            lambda state, nonce: SimpleNamespace(role="planner", nonce="nonce-123"),
         )
 
         response = self.client.get(

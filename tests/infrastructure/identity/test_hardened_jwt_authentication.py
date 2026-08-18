@@ -26,9 +26,7 @@ class TestHardenedJWTAuthenticationContract:
         request = Mock()
         return request
 
-    @patch(
-        "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist"
-    )
+    @patch("infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist")
     @patch(
         "infrastructure.identity.hardened_jwt_authentication.is_token_revoked_for_user",
         return_value=False,
@@ -77,9 +75,7 @@ class TestHardenedJWTAuthenticationContract:
 
         assert result == (user, validated_token)
 
-    @patch(
-        "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist"
-    )
+    @patch("infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist")
     def test_blacklisted_jti_raises_invalid_token(self, mock_blacklist_cls):
         mock_blacklist = Mock()
         mock_blacklist.is_blacklisted.return_value = True
@@ -90,17 +86,17 @@ class TestHardenedJWTAuthenticationContract:
         validated_token = {"jti": "revoked-jti", "user_id": "user-123"}
         user = Mock()
 
-        with patch.object(
-            auth.__class__.__bases__[0],
-            "authenticate",
-            return_value=(user, validated_token),
+        with (
+            patch.object(
+                auth.__class__.__bases__[0],
+                "authenticate",
+                return_value=(user, validated_token),
+            ),
+            pytest.raises(InvalidToken, match="revoked"),
         ):
-            with pytest.raises(InvalidToken, match="revoked"):
-                auth.authenticate(request)
+            auth.authenticate(request)
 
-    @patch(
-        "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist"
-    )
+    @patch("infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist")
     @patch(
         "infrastructure.identity.hardened_jwt_authentication.is_token_revoked_for_user",
         return_value=False,
@@ -122,17 +118,17 @@ class TestHardenedJWTAuthenticationContract:
         }
         user = Mock()
 
-        with patch.object(
-            auth.__class__.__bases__[0],
-            "authenticate",
-            return_value=(user, validated_token),
+        with (
+            patch.object(
+                auth.__class__.__bases__[0],
+                "authenticate",
+                return_value=(user, validated_token),
+            ),
+            pytest.raises(InvalidToken, match="revoked"),
         ):
-            with pytest.raises(InvalidToken, match="revoked"):
-                auth.authenticate(request)
+            auth.authenticate(request)
 
-    @patch(
-        "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist"
-    )
+    @patch("infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist")
     @patch(
         "infrastructure.identity.hardened_jwt_authentication.is_token_revoked_for_user",
         return_value=True,
@@ -150,17 +146,17 @@ class TestHardenedJWTAuthenticationContract:
         validated_token = {"jti": "ok-jti", "family": "fam", "user_id": "user-123"}
         user = Mock()
 
-        with patch.object(
-            auth.__class__.__bases__[0],
-            "authenticate",
-            return_value=(user, validated_token),
+        with (
+            patch.object(
+                auth.__class__.__bases__[0],
+                "authenticate",
+                return_value=(user, validated_token),
+            ),
+            pytest.raises(InvalidToken, match="revoked"),
         ):
-            with pytest.raises(InvalidToken, match="revoked"):
-                auth.authenticate(request)
+            auth.authenticate(request)
 
-    @patch(
-        "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist"
-    )
+    @patch("infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist")
     @patch(
         "infrastructure.identity.hardened_jwt_authentication.is_token_revoked_for_user",
         return_value=False,
@@ -190,17 +186,17 @@ class TestHardenedJWTAuthenticationContract:
         }
         user = Mock()
 
-        with patch.object(
-            auth.__class__.__bases__[0],
-            "authenticate",
-            return_value=(user, validated_token),
+        with (
+            patch.object(
+                auth.__class__.__bases__[0],
+                "authenticate",
+                return_value=(user, validated_token),
+            ),
+            pytest.raises(InvalidToken, match="version mismatch"),
         ):
-            with pytest.raises(InvalidToken, match="version mismatch"):
-                auth.authenticate(request)
+            auth.authenticate(request)
 
-    @patch(
-        "infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist"
-    )
+    @patch("infrastructure.identity.hardened_jwt_authentication.RedisTokenBlacklist")
     @patch(
         "infrastructure.identity.hardened_jwt_authentication.is_token_revoked_for_user",
         return_value=False,
@@ -231,13 +227,15 @@ class TestHardenedJWTAuthenticationContract:
         }
         user = Mock()
 
-        with patch.object(
-            auth.__class__.__bases__[0],
-            "authenticate",
-            return_value=(user, validated_token),
+        with (
+            patch.object(
+                auth.__class__.__bases__[0],
+                "authenticate",
+                return_value=(user, validated_token),
+            ),
+            pytest.raises(InvalidToken, match="revoked"),
         ):
-            with pytest.raises(InvalidToken, match="revoked"):
-                auth.authenticate(request)
+            auth.authenticate(request)
 
     def test_missing_jti_raises_invalid_token(self):
         request = self._make_request({})
@@ -245,10 +243,12 @@ class TestHardenedJWTAuthenticationContract:
         validated_token = {"family": "fam"}  # no jti
         user = Mock()
 
-        with patch.object(
-            auth.__class__.__bases__[0],
-            "authenticate",
-            return_value=(user, validated_token),
+        with (
+            patch.object(
+                auth.__class__.__bases__[0],
+                "authenticate",
+                return_value=(user, validated_token),
+            ),
+            pytest.raises(InvalidToken, match="Malformed"),
         ):
-            with pytest.raises(InvalidToken, match="Malformed"):
-                auth.authenticate(request)
+            auth.authenticate(request)

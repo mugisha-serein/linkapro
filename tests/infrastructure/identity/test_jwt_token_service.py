@@ -137,24 +137,13 @@ def test_session_tokens_do_not_embed_profile_bootstrap_claims():
     assert refresh_payload["auth_token_version"] == 0
 
 
-@override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="payment-live")
-def test_password_reset_token_uses_token_env_not_payment_env():
+@override_settings(TOKEN_ENV="identity-prod")
+def test_password_reset_token_uses_token_env():
     service = JWTTokenService()
     token = service.create_password_reset_token("user-123")
     payload = jwt.decode(token, settings.SECRET_KEY, algorithms=["HS256"])
 
     assert payload["env"] == "identity-prod"
-    assert payload["env"] != settings.PAYMENT_ENV
-
-
-@override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="payment-live")
-def test_payment_env_change_does_not_invalidate_password_reset_token(settings):
-    service = JWTTokenService()
-    token = service.create_password_reset_token("user-123")
-
-    settings.PAYMENT_ENV = "payment-test"
-
-    assert service.decode_password_reset_token_payload(token)["user_id"] == "user-123"
 
 
 @override_settings(TOKEN_ENV="identity-prod")
@@ -167,7 +156,7 @@ def test_token_env_change_invalidates_password_reset_token(settings):
     assert service.decode_password_reset_token_payload(token) is None
 
 
-@override_settings(TOKEN_ENV="identity-prod", PAYMENT_ENV="payment-live")
+@override_settings(TOKEN_ENV="identity-prod")
 def test_email_verification_and_temp_tokens_use_token_env():
     service = JWTTokenService()
 
@@ -191,56 +180,6 @@ def test_email_verification_and_temp_tokens_use_token_env():
     assert str(grant.account_id) == user_id
     assert str(grant.challenge_id) == challenge_id
     assert grant.grant_id == temp_payload["jti"]
-
-
-@override_settings(
-    TOKEN_ENV="identity-prod",
-    PAYMENT_ENV="legacy-test",
-    ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=True,
-)
-def test_legacy_payment_env_password_reset_token_accepted(caplog):
-    now = settings.PASSWORD_RESET_TIMEOUT
-    token = jwt.encode(
-        {
-            "user_id": "user-123",
-            "token_type": "password_reset",
-            "jti": str(uuid.uuid4()),
-            "env": "legacy-test",
-            "exp": datetime_utc_plus(now),
-            "iat": datetime_utc_plus(timedelta(seconds=0)),
-        },
-        settings.SECRET_KEY,
-        algorithm="HS256",
-    )
-    caplog.set_level("WARNING", logger="infrastructure.identity.jwt_token_service")
-
-    assert (
-        JWTTokenService().decode_password_reset_token_payload(token)["user_id"]
-        == "user-123"
-    )
-    assert "legacy_payment_env_token_accepted_for_identity" in caplog.text
-
-
-@override_settings(
-    TOKEN_ENV="identity-prod",
-    PAYMENT_ENV="legacy-test",
-    ACCEPT_LEGACY_PAYMENT_ENV_TOKENS=False,
-)
-def test_legacy_payment_env_password_reset_token_rejected_when_disabled():
-    token = jwt.encode(
-        {
-            "user_id": "user-123",
-            "token_type": "password_reset",
-            "jti": str(uuid.uuid4()),
-            "env": "legacy-test",
-            "exp": datetime_utc_plus(settings.PASSWORD_RESET_TIMEOUT),
-            "iat": datetime_utc_plus(timedelta(seconds=0)),
-        },
-        settings.SECRET_KEY,
-        algorithm="HS256",
-    )
-
-    assert JWTTokenService().decode_password_reset_token_payload(token) is None
 
 
 @override_settings(TOKEN_ENV="")

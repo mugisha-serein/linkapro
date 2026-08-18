@@ -250,7 +250,7 @@ def test_change_password_rejects_password_containing_account_email_local_part():
                 user_id=user.id,
                 current_password=PlainPassword("CurrentPass1!"),
                 # "user" (the email local part) appears inside this password.
-                new_password=PlainPassword("User2024!"),
+                new_password=PlainPassword("User2024!!!!"),
             )
         )
 

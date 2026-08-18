@@ -35,6 +35,7 @@ from domain.identity.mfa import (
     RecoveryCode,
     UserTwoFactorDisabled,
     UserTwoFactorEnabled,
+    UserTwoFactorReplaced,
 )
 from domain.identity.verification import VerificationCode
 
@@ -193,6 +194,98 @@ def test_confirm_mfa_enrollment_enables_user_and_consumes_setup():
     account_repository.save.assert_called_once_with(user)
     event = event_outbox.dispatch.call_args.args[0]
     assert isinstance(event, UserTwoFactorEnabled)
+    assert unit_of_work.entered is True
+    assert unit_of_work.committed is True
+    assert unit_of_work.rolled_back is False
+
+
+def test_confirm_mfa_enrollment_replacement_requires_step_up():
+    """Replacing an enrolled authenticator must not ride on a plain session."""
+    user = _user(two_factor_enabled=True)
+    previous_token_version = user.auth_token_version
+    secret = pyotp.random_base32()
+    token = VerificationCode(pyotp.TOTP(secret).now())
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    totp_secret_repository = Mock()
+    mfa_enrollment_store = Mock()
+    BeginMfaEnrollmentUseCase(
+        account_repository=account_repository,
+        mfa_enrollment_repository=mfa_enrollment_store,
+        totp_service=_totp_service(secret),
+    ).execute(EnableTwoFactorCommand(user_id=user.id))
+    mfa_enrollment_store.get.return_value = mfa_enrollment_store.save.call_args.args[0]
+    mfa_enrollment_store.reset_mock()
+    mfa_replay_store = Mock()
+    mfa_replay_store.has_been_used.return_value = False
+    event_outbox = Mock()
+    unit_of_work = RecordingUnitOfWork()
+
+    with pytest.raises(StepUpRequiredError, match="step-up"):
+        ConfirmMfaEnrollmentUseCase(
+            account_repository=account_repository,
+            totp_secret_repository=totp_secret_repository,
+            mfa_enrollment_repository=mfa_enrollment_store,
+            mfa_replay_store=mfa_replay_store,
+            totp_service=_totp_service(),
+            event_outbox=event_outbox,
+            unit_of_work=unit_of_work,
+        ).execute(VerifyTwoFactorSetupCommand(user_id=user.id, token=token))
+
+    totp_secret_repository.set_totp_secret.assert_not_called()
+    event_outbox.dispatch.assert_not_called()
+    assert unit_of_work.entered is False
+    assert user.two_factor_enabled is True
+    assert user.auth_token_version == previous_token_version
+
+
+def test_confirm_mfa_enrollment_replacement_with_step_up_records_replaced_event():
+    """A step-up-confirmed replacement swaps the secret and records the event."""
+    user = _user(two_factor_enabled=True)
+    previous_token_version = user.auth_token_version
+    secret = pyotp.random_base32()
+    token = VerificationCode(pyotp.TOTP(secret).now())
+    account_repository = Mock()
+    account_repository.get_by_id.return_value = user
+    totp_secret_repository = Mock()
+    mfa_enrollment_store = Mock()
+    BeginMfaEnrollmentUseCase(
+        account_repository=account_repository,
+        mfa_enrollment_repository=mfa_enrollment_store,
+        totp_service=_totp_service(secret),
+    ).execute(EnableTwoFactorCommand(user_id=user.id))
+    mfa_enrollment_store.get.return_value = mfa_enrollment_store.save.call_args.args[0]
+    mfa_enrollment_store.reset_mock()
+    mfa_replay_store = Mock()
+    mfa_replay_store.has_been_used.return_value = False
+    event_outbox = Mock()
+    unit_of_work = RecordingUnitOfWork()
+
+    ConfirmMfaEnrollmentUseCase(
+        account_repository=account_repository,
+        totp_secret_repository=totp_secret_repository,
+        mfa_enrollment_repository=mfa_enrollment_store,
+        mfa_replay_store=mfa_replay_store,
+        totp_service=_totp_service(),
+        event_outbox=event_outbox,
+        unit_of_work=unit_of_work,
+    ).execute(
+        VerifyTwoFactorSetupCommand(
+            user_id=user.id,
+            token=token,
+            step_up_verified=True,
+        )
+    )
+
+    # MFA stays enabled; only the authenticator secret is swapped.
+    assert user.two_factor_enabled is True
+    assert user.auth_token_version == previous_token_version + 1
+    totp_secret_repository.set_totp_secret.assert_called_once()
+    account_repository.save.assert_called_once_with(user)
+    event = event_outbox.dispatch.call_args.args[0]
+    assert isinstance(event, UserTwoFactorReplaced)
+    assert event.auth_token_version == user.auth_token_version
+    mfa_enrollment_store.consume.assert_called_once_with(user.id)
     assert unit_of_work.entered is True
     assert unit_of_work.committed is True
     assert unit_of_work.rolled_back is False

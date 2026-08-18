@@ -6,10 +6,9 @@ import pytest
 
 from domain.identity.account import User as DomainUser
 from domain.identity.account import UserRole
-from domain.identity.credentials import Email, PasswordHash, PlainPassword
+from domain.identity.credentials import Email, PasswordHash
 from domain.identity.identity import Username
 from infrastructure.identity.django_user_repository import DjangoUserRepository
-from interface.identity.models import User as DjangoUser
 
 pytestmark = pytest.mark.django_db
 

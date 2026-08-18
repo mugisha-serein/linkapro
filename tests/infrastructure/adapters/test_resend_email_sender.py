@@ -22,13 +22,10 @@ def test_resend_email_sender_renders_template_and_calls_sdk(monkeypatch):
 
     ResendEmailSender().send(
         to="planner@example.com",
-        template="PaymentCompleted",
+        template="VendorApproved",
         context={
-            "payment_reference": "pay_123",
-            "amount": "15000",
-            "currency": "RWF",
-            "status": "success",
-            "cta_url": "https://linkapro.test/payments/pay_123",
+            "business_name": "Kigali Events",
+            "cta_url": "https://linkapro.test/vendors/dashboard",
         },
     )
 
@@ -36,9 +33,9 @@ def test_resend_email_sender_renders_template_and_calls_sdk(monkeypatch):
     assert len(sent) == 1
     assert sent[0]["from"] == "LinkaPro <no-reply@example.com>"
     assert sent[0]["to"] == ["planner@example.com"]
-    assert sent[0]["subject"] == "Your LinkaPro payment receipt"
-    assert "pay_123" in sent[0]["html"]
-    assert "pay_123" in sent[0]["text"]
+    assert sent[0]["subject"] == "Your LinkaPro vendor profile is approved"
+    assert "Kigali Events" in sent[0]["html"]
+    assert "Kigali Events" in sent[0]["text"]
     assert "template" not in sent[0]
 
 
