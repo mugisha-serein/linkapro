@@ -91,3 +91,46 @@ class UserUnlocked(DomainEvent):
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "reason", _normalize_reason(self.reason))
+
+
+@dataclass(frozen=True)
+class UserEmailChanged(DomainEvent):
+    """The account's mutable email identifier was replaced.
+
+    The email is not the identity key (``User.id`` is); a change drops the
+    verified dimension — the new address must be re-verified — and rotates
+    ``auth_token_version`` so every live session is invalidated immediately.
+    """
+
+    user_id: uuid.UUID
+    previous_email: Email
+    new_email: Email
+    reason: SecurityReason | str | None = None
+    # Set when the change also issued a verification challenge for the new
+    # address (user-initiated email change); ``None`` for reconciliations
+    # driven by a trusted provider identity (e.g. Google email sync), where
+    # the address is already verified.
+    verification_challenge_id: uuid.UUID | None = None
+    auth_token_version: int | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "reason", _normalize_reason(self.reason))
+
+
+@dataclass(frozen=True)
+class UserUsernameChanged(DomainEvent):
+    """The optional username identifier was set, replaced, or cleared.
+
+    Unlike an email change, this does NOT rotate ``auth_token_version``:
+    username is not an authentication factor in this system (login is keyed
+    by email), so no live session is affected. Uniqueness is enforced at the
+    persistence layer, not here.
+    """
+
+    user_id: uuid.UUID
+    previous_username: str | None
+    new_username: str | None
+    reason: SecurityReason | str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "reason", _normalize_reason(self.reason))

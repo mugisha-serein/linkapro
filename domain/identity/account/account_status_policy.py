@@ -48,6 +48,7 @@ class AccountAction(str, Enum):
     RESTORE = "restore"
     LOCK = "lock"
     UNLOCK = "unlock"
+    CHANGE_EMAIL = "change_email"
 
 
 # Statuses that count as "active" (may be used, may authenticate after the
@@ -155,6 +156,22 @@ _TRANSITIONS: dict[AccountAction, dict[AccountStatus, AccountStatus]] = {
         AccountStatus.SUSPENDED: AccountStatus.ACTIVE,
         AccountStatus.SUSPENDED_PENDING_VERIFICATION: AccountStatus.PENDING_VERIFICATION,
         AccountStatus.DEACTIVATED: AccountStatus.ACTIVE,
+    },
+    AccountAction.CHANGE_EMAIL: {
+        # Changing the email address drops the verified dimension — the new
+        # address must be re-verified before the account may authenticate.
+        # Already-unverified statuses map to themselves: only the identifier
+        # changed, there is no further unverified state to drop into. The
+        # table covers every status so the aggregate's change_email() can
+        # always route through it.
+        AccountStatus.ACTIVE: AccountStatus.PENDING_VERIFICATION,
+        AccountStatus.PENDING_VERIFICATION: AccountStatus.PENDING_VERIFICATION,
+        AccountStatus.DEACTIVATED: AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+        AccountStatus.DEACTIVATED_PENDING_VERIFICATION: AccountStatus.DEACTIVATED_PENDING_VERIFICATION,
+        AccountStatus.SUSPENDED: AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+        AccountStatus.SUSPENDED_PENDING_VERIFICATION: AccountStatus.SUSPENDED_PENDING_VERIFICATION,
+        AccountStatus.LOCKED: AccountStatus.LOCKED_PENDING_VERIFICATION,
+        AccountStatus.LOCKED_PENDING_VERIFICATION: AccountStatus.LOCKED_PENDING_VERIFICATION,
     },
 }
 
@@ -288,6 +305,19 @@ class AccountStatusPolicy:
             status=status,
             is_verified=is_verified,
             action=AccountAction.UNLOCK,
+        )
+
+    @staticmethod
+    def next_status_after_email_change(*, status: AccountStatus | str) -> AccountStatus:
+        """Status after the account's email identifier changes.
+
+        The change drops the verified dimension (the new address must be
+        re-verified); unverified statuses are unchanged. See the
+        CHANGE_EMAIL table.
+        """
+        return AccountStatusPolicy.transition(
+            status=status,
+            action=AccountAction.CHANGE_EMAIL,
         )
 
     @staticmethod

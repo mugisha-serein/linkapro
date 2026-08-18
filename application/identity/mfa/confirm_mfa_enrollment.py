@@ -1,6 +1,10 @@
 """Confirm TOTP MFA enrollment for an account."""
 
-from application.identity.errors import InvalidTwoFactorCodeError, UserNotFoundError
+from application.identity.errors import (
+    InvalidTwoFactorCodeError,
+    StepUpRequiredError,
+    UserNotFoundError,
+)
 from application.identity.mfa.confirm_mfa_enrollment_command import (
     VerifyTwoFactorSetupCommand,
 )
@@ -80,11 +84,23 @@ class ConfirmMfaEnrollmentUseCase:
             ttl=self.mfa_policy.remaining_challenge_ttl_seconds(challenge, now=now),
         )
 
+        if user.two_factor_enabled and not cmd.step_up_verified:
+            # Confirming a new secret on an account that already has MFA
+            # REPLACES the enrolled authenticator. That is a high-risk change
+            # (the old authenticator stops working and sessions are rotated),
+            # so it requires re-authentication — never a plain session.
+            raise StepUpRequiredError(
+                "Replacing the authenticator requires step-up verification"
+            )
+
         with self.unit_of_work as unit_of_work:
             self.totp_secret_repository.set_totp_secret(
                 user.id, TOTPSecret(setup_state.secret)
             )
-            user.enable_two_factor()
+            if user.two_factor_enabled:
+                user.replace_two_factor(now=now)
+            else:
+                user.enable_two_factor()
             self.account_repository.save(user)
             for event in user.pull_events():
                 self.event_outbox.dispatch(event)
