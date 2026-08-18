@@ -2,9 +2,9 @@
 set -euo pipefail
 
 TRANSIT_MOUNT="transit"
-TRANSIT_KEY="linkapro-payments-kek"
+TRANSIT_KEY="linkapro-encryption-kek"
 APPROLE_MOUNT="approle"
-ROLE_NAME="payments-app"
+ROLE_NAME="linkapro-encryption-app"
 POLICY_NAME="linkapro-encryption"
 
 require_env() {
