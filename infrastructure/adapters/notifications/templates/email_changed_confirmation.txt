@@ -1,0 +1,7 @@
+Subject: Your LinkaPro email address was changed
+
+The email address for your LinkaPro account was changed from {{ previous_email }} to {{ new_email }}.
+
+If you did not make this change, please contact support immediately.
+
+Review your account security: {{ cta_url }}
