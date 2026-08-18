@@ -1,7 +1,7 @@
-path "transit/encrypt/linkapro-payments-kek" {
+path "transit/encrypt/linkapro-encryption-kek" {
   capabilities = ["update"]
 }
 
-path "transit/decrypt/linkapro-payments-kek" {
+path "transit/decrypt/linkapro-encryption-kek" {
   capabilities = ["update"]
 }
