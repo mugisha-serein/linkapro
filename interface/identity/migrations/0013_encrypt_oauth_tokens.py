@@ -25,10 +25,13 @@ def _encrypt_existing_oauth_tokens(apps, schema_editor):
         return
 
     from django.core.exceptions import ImproperlyConfigured
-    from payments.application.exceptions import InfrastructureUnavailableError, KeyProviderError
-    from payments.infrastructure.crypto import encrypt_field
-    from payments.helpers.encryption import encrypted_field_to_json
-    from payments.infrastructure.vault_key_provider import VaultKeyProvider
+    from infrastructure.identity.encryption.exceptions import (
+        InfrastructureUnavailableError,
+        KeyProviderError,
+    )
+    from infrastructure.identity.encryption.crypto import encrypt_field
+    from infrastructure.identity.encryption.helpers import encrypted_field_to_json
+    from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider
 
     provider = None
     try:

@@ -86,12 +86,9 @@ class AdminMetricsView(APIView):
                 {
                     "total_users": latest.total_users,
                     "active_vendors": latest.active_vendors,
-                    "payments_today": 0,
-                    "fraud_signals": 0,
                     "total_events": latest.total_events,
                     "total_vendors": latest.total_vendors,
                     "vendor_status_counts": _vendor_status_counts(),
-                    "revenue": "0",
                     "pending_vendor_approvals": latest.pending_vendor_approvals,
                 }
             )
@@ -103,11 +100,8 @@ class AdminMetricsView(APIView):
                     status=VendorProfile.Status.APPROVED
                 ).count(),
                 "vendor_status_counts": _vendor_status_counts(),
-                "payments_today": 0,
-                "fraud_signals": 0,
                 "total_events": Event.objects.count(),
                 "total_vendors": VendorProfile.objects.count(),
-                "revenue": "0",
                 "pending_vendor_approvals": VendorProfile.objects.filter(
                     status=VendorProfile.Status.PENDING_REVIEW
                 ).count(),

@@ -80,17 +80,10 @@ VAULT_ROLE_ID_FILE = os.environ.get("VAULT_ROLE_ID_FILE", "")
 VAULT_SECRET_ID = os.environ.get("VAULT_SECRET_ID", "")
 VAULT_SECRET_ID_FILE = os.environ.get("VAULT_SECRET_ID_FILE", "")
 VAULT_TRANSIT_KEY_NAME = os.environ.get(
-    "VAULT_TRANSIT_KEY_NAME", "linkapro-payments-kek"
+    "VAULT_TRANSIT_KEY_NAME", "linkapro-encryption-kek"
 )
 VAULT_AUTH_TIMEOUT_SECONDS = _positive_int_env("VAULT_AUTH_TIMEOUT_SECONDS", "10")
 VAULT_REQUEST_TIMEOUT_SECONDS = _positive_int_env("VAULT_REQUEST_TIMEOUT_SECONDS", "15")
 VAULT_TOKEN_RENEWAL_MARGIN_SECONDS = _non_negative_int_env(
     "VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60"
-)
-
-# ---------------------------------------------------------------------------
-# HMAC provider key (test-only fixed value)
-# ---------------------------------------------------------------------------
-PROVIDER_REFERENCE_HMAC_KEY = os.environ.get(
-    "PROVIDER_REFERENCE_HMAC_KEY", "change-me-in-production"
 )
