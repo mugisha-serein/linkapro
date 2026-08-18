@@ -20,7 +20,7 @@ environments, grouped by functional area:
     - Logging
     - CORS & CSRF
     - Email (SendGrid / SMTP)
-    - External integrations (Google OAuth, reCAPTCHA, FastAPI, Flutterwave, Vault)
+    - External integrations (Google OAuth, reCAPTCHA, FastAPI, Vault)
 
 Hardcoded constants are exposed as environment variables with the exact same
 defaults, so behavior is unchanged unless the environment is configured.
@@ -113,7 +113,6 @@ INSTALLED_APPS = [
     "interface.vendors",
     "interface.documents.apps.DocumentsConfig",
     "interface.governance.apps.GovernanceConfig",
-    "interface.payments",
 ]
 
 MIDDLEWARE = [
@@ -125,8 +124,6 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
-    "payments.infrastructure.middleware.HmacRequestValidator",
-    "payments.infrastructure.correlation_middleware.CorrelationMiddleware",
 ]
 
 ROOT_URLCONF = "interface.urls"
@@ -237,13 +234,18 @@ if _env_bool("DATABASE_SSL", False):
 # ---------------------------------------------------------------------------
 AUTH_USER_MODEL = "identity.User"
 
+# Length-first, OWASP-aligned: 12+ characters, no composition rules, no
+# arbitrary rotation. Breached-password blocking and email-similarity checks
+# are enforced by the domain PasswordPolicy (which also runs in the use
+# cases), so the Django-side validators only mirror the length floor.
 AUTH_PASSWORD_VALIDATORS = [
     {
         "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
     },
-    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
-    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
-    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+    {
+        "NAME": "django.contrib.auth.password_validation.MinimumLengthValidator",
+        "OPTIONS": {"min_length": 12},
+    },
 ]
 
 
@@ -293,7 +295,7 @@ MEDIA_ANALYZER_TIMEOUT_SECONDS = _positive_int_env(
 # ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": (
-        "payments.infrastructure.authentication.HardenedJWTAuthentication",
+        "infrastructure.identity.hardened_jwt_authentication.HardenedJWTAuthentication",
     ),
     "DEFAULT_PERMISSION_CLASSES": ("rest_framework.permissions.IsAuthenticated",),
     "EXCEPTION_HANDLER": "interface.common.exception_handler.api_exception_handler",
@@ -376,8 +378,6 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-JWE_PRIVATE_KEY = os.environ.get("JWE_PRIVATE_KEY", "")
-
 
 def _default_token_env() -> str:
     settings_module = os.environ.get("DJANGO_SETTINGS_MODULE", "").lower()
@@ -392,7 +392,6 @@ TOKEN_ENV = os.environ.get(
     "TOKEN_ENV",
     os.environ.get("APP_ENV", os.environ.get("DJANGO_ENV", _default_token_env())),
 )
-ACCEPT_LEGACY_PAYMENT_ENV_TOKENS = _env_bool("ACCEPT_LEGACY_PAYMENT_ENV_TOKENS", False)
 
 
 # ---------------------------------------------------------------------------
@@ -440,9 +439,6 @@ def _configure_celery_redis(redis_url: str) -> None:
         globals()["CELERY_REDIS_BACKEND_USE_SSL"] = redis_ssl_options(redis_url)
 
 
-CELERY_BEAT_EXPIRE_PAYMENTS_INTERVAL_MINUTES = _positive_int_env(
-    "CELERY_BEAT_EXPIRE_PAYMENTS_INTERVAL_MINUTES", "5"
-)
 CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES = _positive_int_env(
     "CELERY_BEAT_MARKETPLACE_RETRY_INTERVAL_MINUTES", "5"
 )
@@ -466,10 +462,6 @@ VERIFICATION_EMAIL_NUDGE_COOLDOWN_HOURS = _positive_int_env(
 )
 
 CELERY_BEAT_SCHEDULE = {
-    "expire-stale-payments": {
-        "task": "payments.tasks.expire_stale_payments_task",
-        "schedule": crontab(minute=f"*/{CELERY_BEAT_EXPIRE_PAYMENTS_INTERVAL_MINUTES}"),
-    },
     "retry-marketplace-projection-outbox": {
         "task": "tasks.marketplace_sync.retry_due_marketplace_projection_outbox_events_task",
         "schedule": crontab(
@@ -564,12 +556,6 @@ RECAPTCHA_SECRET_KEY = os.environ.get("RECAPTCHA_SECRET_KEY", "")
 FASTAPI_INTERNAL_URL = os.environ.get("FASTAPI_INTERNAL_URL")
 FASTAPI_INTERNAL_SHARED_SECRET = os.environ.get("FASTAPI_INTERNAL_SHARED_SECRET")
 
-# Flutterwave
-FLW_SECRET_KEY = os.environ.get("FLW_SECRET_KEY", "")
-FLW_SECRET_HASH = os.environ.get("FLW_SECRET_HASH", "")
-FLW_ENCRYPTION_KEY = os.environ.get("FLW_ENCRYPTION_KEY", "")
-PAYMENT_ENV = os.environ.get("PAYMENT_ENV", "test")
-
 # HashiCorp Vault (production field encryption; file-mounted secrets preferred)
 VAULT_ADDR = os.environ.get("VAULT_ADDR")
 VAULT_ROLE_ID = os.environ.get("VAULT_ROLE_ID", "")
@@ -577,13 +563,10 @@ VAULT_ROLE_ID_FILE = os.environ.get("VAULT_ROLE_ID_FILE", "")
 VAULT_SECRET_ID = os.environ.get("VAULT_SECRET_ID", "")
 VAULT_SECRET_ID_FILE = os.environ.get("VAULT_SECRET_ID_FILE", "")
 VAULT_TRANSIT_KEY_NAME = os.environ.get(
-    "VAULT_TRANSIT_KEY_NAME", "linkapro-payments-kek"
+    "VAULT_TRANSIT_KEY_NAME", "linkapro-encryption-kek"
 )
 VAULT_AUTH_TIMEOUT_SECONDS = _positive_int_env("VAULT_AUTH_TIMEOUT_SECONDS", "10")
 VAULT_REQUEST_TIMEOUT_SECONDS = _positive_int_env("VAULT_REQUEST_TIMEOUT_SECONDS", "15")
 VAULT_TOKEN_RENEWAL_MARGIN_SECONDS = _non_negative_int_env(
     "VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60"
 )
-
-# Provider reference HMAC key
-PROVIDER_REFERENCE_HMAC_KEY = os.environ.get("PROVIDER_REFERENCE_HMAC_KEY")
