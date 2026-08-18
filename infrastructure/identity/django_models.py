@@ -35,6 +35,10 @@ def identity_domain_event_outbox_model() -> Any:
     return identity_model("IdentityDomainEventOutbox")
 
 
+def security_event_record_model() -> Any:
+    return identity_model("SecurityEventRecord")
+
+
 __all__ = [
     "identity_domain_event_outbox_model",
     "identity_model",
@@ -42,5 +46,6 @@ __all__ = [
     "oauth_token_model",
     "password_history_entry_model",
     "password_reset_token_model",
+    "security_event_record_model",
     "user_model",
 ]

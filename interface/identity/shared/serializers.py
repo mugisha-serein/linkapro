@@ -2,6 +2,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 
+from application.identity.account.change_email_command import ChangeEmailCommand
 from application.identity.account.register_account_command import RegisterUserCommand
 from application.identity.authentication.login_with_password_command import (
     LoginUserCommand,
@@ -56,7 +57,7 @@ def validate_plain_password(value, *, email=None):
 
 class RegisterSerializer(serializers.Serializer):
     email = serializers.EmailField()
-    password = serializers.CharField(write_only=True, min_length=8)
+    password = serializers.CharField(write_only=True, min_length=12)
     first_name = serializers.CharField(max_length=150)
     last_name = serializers.CharField(max_length=150)
     role = serializers.ChoiceField(choices=["planner", "vendor"])
@@ -89,10 +90,19 @@ class LoginSerializer(serializers.Serializer):
     email = serializers.EmailField()
     password = serializers.CharField(write_only=True, trim_whitespace=False)
 
-    def to_command(self) -> LoginUserCommand:
+    def to_command(
+        self,
+        *,
+        ip_address: str | None = None,
+        user_agent: str | None = None,
+        device_label: str | None = None,
+    ) -> LoginUserCommand:
         return LoginUserCommand(
             email=Email(self.validated_data["email"]),
             plain_password=PlainPassword(self.validated_data["password"]),
+            ip_address=ip_address,
+            user_agent=user_agent,
+            device_label=device_label,
         )
 
 
@@ -216,7 +226,7 @@ class ConfirmOAuthLinkSerializer(serializers.Serializer):
 
 class ChangePasswordSerializer(serializers.Serializer):
     current_password = serializers.CharField(write_only=True, trim_whitespace=False)
-    new_password = serializers.CharField(write_only=True, min_length=8)
+    new_password = serializers.CharField(write_only=True, min_length=12)
 
     def validate_new_password(self, value):
         return validate_plain_password(value)
@@ -226,6 +236,34 @@ class ChangePasswordSerializer(serializers.Serializer):
             user_id=user_id,
             current_password=PlainPassword(self.validated_data["current_password"]),
             new_password=PlainPassword(self.validated_data["new_password"]),
+        )
+
+
+class ChangeEmailSerializer(serializers.Serializer):
+    """Change the authenticated account's email address.
+
+    ``password`` proves knowledge of the current password when the account has
+    one; the use case refuses the change for password accounts without it.
+    """
+
+    email = serializers.EmailField()
+    password = serializers.CharField(
+        write_only=True, trim_whitespace=False, required=False, allow_blank=True
+    )
+
+    def validate_email(self, value):
+        try:
+            Email(value)
+        except Exception as e:  # noqa: BLE001 - deliberate boundary catch
+            raise serializers.ValidationError(str(e))
+        return value
+
+    def to_command(self, *, user_id) -> ChangeEmailCommand:
+        password = self.validated_data.get("password")
+        return ChangeEmailCommand(
+            user_id=user_id,
+            new_email=Email(self.validated_data["email"]),
+            current_password=PlainPassword(password) if password else None,
         )
 
 
@@ -254,7 +292,7 @@ class RecoveryCodesSerializer(serializers.Serializer):
 
 
 class SetupPasswordSerializer(serializers.Serializer):
-    password = serializers.CharField(write_only=True, min_length=8)
+    password = serializers.CharField(write_only=True, min_length=12)
 
     def validate_password(self, value):
         return validate_plain_password(value)
@@ -267,8 +305,8 @@ class ForgotPasswordSerializer(serializers.Serializer):
 class ResetPasswordSerializer(serializers.Serializer):
     token = serializers.CharField(required=False)
     reset_token = serializers.CharField(required=False)
-    new_password = serializers.CharField(write_only=True, min_length=8, required=False)
-    password = serializers.CharField(write_only=True, min_length=8, required=False)
+    new_password = serializers.CharField(write_only=True, min_length=12, required=False)
+    password = serializers.CharField(write_only=True, min_length=12, required=False)
 
     def validate(self, attrs):
         token = attrs.get("token") or attrs.get("reset_token")
