@@ -1,9 +1,14 @@
+import base64
+import hmac
 import time
 from datetime import timedelta
 from typing import ClassVar
 from urllib.parse import urlencode
 
+import jwt as pyjwt
 import requests
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 from django.conf import settings
 from django.utils import timezone
 
@@ -17,17 +22,33 @@ class GoogleOAuthAdapterError(Exception):
     pass
 
 
+def _b64int(value: str) -> int:
+    padded = value + "=" * (-len(value) % 4)
+    return int.from_bytes(base64.urlsafe_b64decode(padded), "big")
+
+
+def _jwk_to_public_key(jwk: dict) -> bytes:
+    """Convert a Google JWKS RSA key into a PEM SubjectPublicKeyInfo blob."""
+    public_key = rsa.RSAPublicNumbers(
+        e=_b64int(jwk["e"]),
+        n=_b64int(jwk["n"]),
+    ).public_key()
+    return public_key.public_bytes(Encoding.PEM, PublicFormat.SubjectPublicKeyInfo)
+
+
 class GoogleOAuthAdapter:
     AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
     TOKEN_URL = "https://oauth2.googleapis.com/token"
-    TOKEN_INFO_URL = "https://oauth2.googleapis.com/tokeninfo"
+    JWKS_URL = "https://www.googleapis.com/oauth2/v3/certs"
     USERINFO_URL = "https://openidconnect.googleapis.com/v1/userinfo"
     VALID_ISSUERS: ClassVar[set[str]] = {
         "accounts.google.com",
         "https://accounts.google.com",
     }
+    _JWKS_TTL_SECONDS: ClassVar[int] = 300
+    _jwks_cache: ClassVar[dict] = {"fetched_at": 0.0, "keys": None}
 
-    def build_auth_url(self, state: str | None = None) -> str:
+    def build_auth_url(self, state: str | None = None, nonce: str | None = None) -> str:
         client_id = settings.GOOGLE_CLIENT_ID
         redirect_uri = settings.GOOGLE_REDIRECT_URI
         if not client_id or not redirect_uri:
@@ -48,9 +69,11 @@ class GoogleOAuthAdapter:
         }
         if state:
             params["state"] = state
+        if nonce:
+            params["nonce"] = nonce
         return f"{self.AUTH_URL}?{urlencode(params)}"
 
-    def exchange_code(self, code: str) -> dict:
+    def exchange_code(self, code: str, *, nonce: str | None = None) -> dict:
         if not settings.GOOGLE_CLIENT_SECRET:
             raise GoogleOAuthAdapterError("Google OAuth is not configured")
 
@@ -78,13 +101,17 @@ class GoogleOAuthAdapter:
         id_token = data.get("id_token")
         if not id_token:
             raise GoogleOAuthAdapterError("Google token response missing id_token")
-        self._validate_id_token(id_token)
+        self._validate_id_token(id_token, nonce=nonce)
         return data
 
     def build_login_command(
-        self, code: str, *, signup_role: AccountRole
+        self,
+        code: str,
+        *,
+        signup_role: AccountRole,
+        nonce: str | None = None,
     ) -> GoogleLoginCommand:
-        token_data = self.exchange_code(code)
+        token_data = self.exchange_code(code, nonce=nonce)
         user_data = self.get_user_info(token_data["access_token"])
         return self._to_login_command(
             user_data=user_data,
@@ -187,36 +214,85 @@ class GoogleOAuthAdapter:
 
         return "Google", "User"
 
-    def _validate_id_token(self, id_token: str) -> None:
+    @classmethod
+    def _jwks(cls) -> list[dict]:
+        """Return Google's current signing keys, cached briefly in-process."""
+        now = time.monotonic()
+        cached = cls._jwks_cache
+        if (
+            cached["keys"] is not None
+            and now - cached["fetched_at"] < cls._JWKS_TTL_SECONDS
+        ):
+            return cached["keys"]
         try:
-            response = requests.get(
-                self.TOKEN_INFO_URL,
-                params={"id_token": id_token},
-                timeout=10,
-            )
+            response = requests.get(cls.JWKS_URL, timeout=10)
         except requests.RequestException as exc:
-            raise GoogleOAuthAdapterError("Failed to validate Google id_token") from exc
-
+            raise GoogleOAuthAdapterError(
+                "Failed to reach Google JWKS endpoint"
+            ) from exc
         if not response.ok:
-            raise GoogleOAuthAdapterError("Google id_token validation failed")
+            raise GoogleOAuthAdapterError("Google JWKS request failed")
+        keys = (response.json() or {}).get("keys") or []
+        if not keys:
+            raise GoogleOAuthAdapterError("Google JWKS response missing keys")
+        cls._jwks_cache = {"fetched_at": time.monotonic(), "keys": keys}
+        return keys
 
-        claims = response.json()
-        audience = claims.get("aud")
-        issuer = claims.get("iss")
-        if audience != settings.GOOGLE_CLIENT_ID:
-            raise GoogleOAuthAdapterError("Google id_token audience mismatch")
-        if issuer not in self.VALID_ISSUERS:
+    def _validate_id_token(self, id_token: str, *, nonce: str | None) -> dict:
+        """Verify the Google id_token locally against Google's JWKS.
+
+        Checks (all fail closed): RS256 signature against a key from Google's
+        published JWKS, ``exp``, ``aud`` == our client id, ``iss`` in the
+        Google issuer set, ``azp`` when present, and the OpenID ``nonce``
+        bound to this authorization attempt (replay/CSRF protection).
+        """
+        try:
+            header = pyjwt.get_unverified_header(id_token)
+        except pyjwt.InvalidTokenError as exc:
+            raise GoogleOAuthAdapterError("Google id_token is malformed") from exc
+
+        if header.get("alg") != "RS256":
+            raise GoogleOAuthAdapterError("Google id_token algorithm is not RS256")
+
+        kid = header.get("kid")
+        signing_key = next(
+            (key for key in self._jwks() if key.get("kid") == kid),
+            None,
+        )
+        if signing_key is None:
+            raise GoogleOAuthAdapterError("Google id_token signing key not found")
+
+        try:
+            claims = pyjwt.decode(
+                id_token,
+                _jwk_to_public_key(signing_key),
+                algorithms=["RS256"],
+                audience=settings.GOOGLE_CLIENT_ID,
+                options={"require": ["exp", "aud", "sub"]},
+            )
+        except pyjwt.InvalidAudienceError as exc:
+            raise GoogleOAuthAdapterError("Google id_token audience mismatch") from exc
+        except pyjwt.ExpiredSignatureError as exc:
+            raise GoogleOAuthAdapterError("Google id_token is expired") from exc
+        except pyjwt.InvalidTokenError as exc:
+            raise GoogleOAuthAdapterError("Google id_token validation failed") from exc
+
+        if claims.get("iss") not in self.VALID_ISSUERS:
             raise GoogleOAuthAdapterError("Google id_token issuer mismatch")
 
-        exp = claims.get("exp")
-        if exp is not None:
-            try:
-                if int(exp) <= int(time.time()):
-                    raise GoogleOAuthAdapterError("Google id_token is expired")
-            except ValueError as exc:
-                raise GoogleOAuthAdapterError(
-                    "Google id_token exp claim is invalid"
-                ) from exc
+        azp = claims.get("azp")
+        if azp and azp != settings.GOOGLE_CLIENT_ID:
+            raise GoogleOAuthAdapterError("Google id_token audience mismatch")
+
+        token_nonce = claims.get("nonce")
+        if (
+            not nonce
+            or not token_nonce
+            or not hmac.compare_digest(str(token_nonce), str(nonce))
+        ):
+            raise GoogleOAuthAdapterError("Google id_token nonce mismatch")
+
+        return claims
 
     @staticmethod
     def _enforce_https_in_production(url: str, field_name: str) -> None:

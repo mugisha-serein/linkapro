@@ -20,12 +20,12 @@ from infrastructure.identity.django_models import (
     password_history_entry_model,
     user_model,
 )
+from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
 from infrastructure.identity.encryption.helpers import (
     encrypted_field_from_json,
     encrypted_field_to_json,
     is_encrypted_payload,
 )
-from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
 from infrastructure.identity.encryption.ports import IKeyProvider
 from infrastructure.identity.encryption.value_objects import EncryptedField
 from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider

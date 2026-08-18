@@ -22,15 +22,15 @@ from domain.identity.account import AccountRole
 from domain.identity.credentials import Email
 from domain.identity.oauth import OAuthAccessToken, OAuthProvider, OAuthRefreshToken
 from domain.shared.utils import utc_now
-from payments.application.ports import IKeyProvider
-from payments.domain.value_objects import EncryptedField
-from payments.helpers.encryption import (
+from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
+from infrastructure.identity.encryption.helpers import (
     encrypted_field_from_json,
     encrypted_field_to_json,
     is_encrypted_payload,
 )
-from payments.infrastructure.crypto import decrypt_field, encrypt_field
-from payments.infrastructure.vault_key_provider import VaultKeyProvider
+from infrastructure.identity.encryption.ports import IKeyProvider
+from infrastructure.identity.encryption.value_objects import EncryptedField
+from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider
 
 logger = logging.getLogger(__name__)
 
