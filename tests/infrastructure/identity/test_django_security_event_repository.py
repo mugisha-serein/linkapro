@@ -164,7 +164,9 @@ def test_nested_details_survive_serialization():
     assert dict(event.details) == {
         "previous_email": "old@example.com",
         "new_email": "new@example.com",
-        "verification": {"challenge_id": list(event.details["verification"].values())[0]},
+        "verification": {
+            "challenge_id": next(iter(event.details["verification"].values()))
+        },
     }
     assert isinstance(event.details["verification"], dict)
 

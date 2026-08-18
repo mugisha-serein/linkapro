@@ -23,7 +23,8 @@ from rest_framework.test import APIClient
 from weasyprint import HTML
 
 from infrastructure.adapters.cloudinary_adapter import CloudinaryAdapter
-from interface.vendors.models import VerificationDocument, VendorProfile as DjangoProfile
+from interface.vendors.models import VendorProfile as DjangoProfile
+from interface.vendors.models import VerificationDocument
 
 User = get_user_model()
 
@@ -41,9 +42,9 @@ def real_compressed_pdf_bytes() -> bytes:
     scanned for.  This is the exact class of file that used to be rejected.
     """
     output = __import__("io").BytesIO()
-    HTML(string="<html><body><h1>Registration certificate</h1></body></html>").write_pdf(
-        output
-    )
+    HTML(
+        string="<html><body><h1>Registration certificate</h1></body></html>"
+    ).write_pdf(output)
     payload = output.getvalue()
     assert b"/Type /Page" not in payload and b"/Type/Page" not in payload, (
         "fixture must exercise the compressed-PDF path (no literal /Type /Page bytes)"
@@ -94,15 +95,15 @@ def make_vendor_user(client: APIClient):
 
 
 def make_profile(user, **kwargs):
-    defaults = dict(
-        business_name="Test Studio",
-        category="photography",
-        description="A complete vendor description for review.",
-        service_area="Kigali",
-        contact_email="test@example.com",
-        contact_phone="+250700000000",
-        status="pending_review",
-    )
+    defaults = {
+        "business_name": "Test Studio",
+        "category": "photography",
+        "description": "A complete vendor description for review.",
+        "service_area": "Kigali",
+        "contact_email": "test@example.com",
+        "contact_phone": "+250700000000",
+        "status": "pending_review",
+    }
     defaults.update(kwargs)
     return DjangoProfile.objects.create(user=user, **defaults)
 
@@ -115,7 +116,9 @@ def client():
 @pytest.fixture
 def stub_cloudinary_and_tasks(monkeypatch):
     monkeypatch.setattr(
-        CloudinaryAdapter, "upload_file", lambda self, *args, **kwargs: CLOUDINARY_RESULT
+        CloudinaryAdapter,
+        "upload_file",
+        lambda self, *args, **kwargs: CLOUDINARY_RESULT,
     )
     monkeypatch.setattr(
         "tasks.document_tasks.process_vendor_verification_document_task.delay",
@@ -221,10 +224,14 @@ def test_zero_page_pdf_rejected(client):
 def test_wrong_content_type_rejected(client):
     make_profile(make_vendor_user(client))
 
-    response = upload(client, blank_pdf_bytes(), content_type="application/octet-stream")
+    response = upload(
+        client, blank_pdf_bytes(), content_type="application/octet-stream"
+    )
 
     assert response.status_code == 400
-    assert "must be uploaded as PDF files" in response.data["field_errors"]["document"][0]
+    assert (
+        "must be uploaded as PDF files" in response.data["field_errors"]["document"][0]
+    )
 
 
 # ---------------------------------------------------------------------------
