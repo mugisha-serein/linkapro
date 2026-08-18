@@ -64,7 +64,7 @@ def test_register_serializer_rejects_common_and_email_similar_passwords():
     email_similar = RegisterSerializer(
         data={
             "email": "test@example.com",
-            "password": "TestPass1!",
+            "password": "TestPass2024!!",
             "first_name": "A",
             "last_name": "B",
             "role": "planner",
@@ -111,7 +111,7 @@ def test_reset_password_serializer_builds_typed_command_with_hashed_metadata():
     serializer = ResetPasswordSerializer(
         data={
             "token": "raw-reset-token",
-            "new_password": "ValidPass1!",
+            "new_password": "ValidPass2024!",
         }
     )
 

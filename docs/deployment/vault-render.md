@@ -8,9 +8,9 @@ LinkaPro uses envelope encryption for sensitive application fields. The database
 
 Vault is required for:
 
-- Payment encrypted fields that already depend on `payments.infrastructure.crypto` and `VaultKeyProvider`.
-- Identity OAuth token encryption in `interface/identity/migrations/0010_encrypt_oauth_tokens.py`.
-- Identity TOTP secret encryption in `interface/identity/migrations/0011_encrypt_totp_secret.py`.
+- Identity OAuth token encryption in `interface/identity/migrations/0013_encrypt_oauth_tokens.py`.
+- Identity TOTP secret encryption in `interface/identity/migrations/0014_encrypt_totp_secret.py`.
+- At-rest encryption of OAuth tokens, TOTP secrets, and pending OAuth-link payloads via `infrastructure/identity/encryption/`.
 - Any future Django/Celery code path that reads or writes those encrypted fields.
 
 If Vault is sealed, unreachable, misconfigured, or missing Transit permissions, encrypted-field reads/writes fail by design.
@@ -75,17 +75,17 @@ Run `deploy/vault/scripts/bootstrap.sh` manually after Vault is initialized and 
 The bootstrap script is idempotent for the expected setup:
 
 - Enables the Transit secrets engine at `transit/` if needed.
-- Creates `linkapro-payments-kek` if needed.
+- Creates `linkapro-encryption-kek` if needed.
 - Enables AppRole auth if needed.
 - Writes the `linkapro-encryption` policy.
-- Creates or updates the `payments-app` AppRole.
+- Creates or updates the `linkapro-encryption-app` AppRole.
 - Prints the Role ID.
 - Generates a Secret ID and shows it once so it can be stored in the deployment secret manager.
 
 The committed policy grants only:
 
-- `update` on `transit/encrypt/linkapro-payments-kek`
-- `update` on `transit/decrypt/linkapro-payments-kek`
+- `update` on `transit/encrypt/linkapro-encryption-kek`
+- `update` on `transit/decrypt/linkapro-encryption-kek`
 
 There are no root, wildcard, admin, or rewrap capabilities in the application policy.
 
@@ -96,7 +96,7 @@ Django web, Celery worker, and Celery beat need the same Vault configuration:
 - `VAULT_ADDR`: HTTPS production Vault address.
 - `VAULT_ROLE_ID` or `VAULT_ROLE_ID_FILE`: AppRole Role ID, with file-based value preferred.
 - `VAULT_SECRET_ID` or `VAULT_SECRET_ID_FILE`: AppRole Secret ID, with file-based value preferred.
-- `VAULT_TRANSIT_KEY_NAME`: `linkapro-payments-kek`.
+- `VAULT_TRANSIT_KEY_NAME`: `linkapro-encryption-kek`.
 - `VAULT_NAMESPACE`: optional, only when using Vault Enterprise namespaces.
 - `VAULT_CACERT`: optional CA bundle path for TLS verification.
 - `VAULT_AUTH_TIMEOUT_SECONDS`: positive integer.
@@ -141,16 +141,16 @@ Use this order for the Vault rollout and identity encryption migrations:
 3. Start the private Vault service and manually initialize it if it is a new Vault data directory.
 4. Manually unseal Vault after startup; this deployment does not configure auto-unseal and Vault remains sealed after restart until manually unsealed.
 5. Run the one-time manual bootstrap script with `VAULT_ADDR` and a privileged bootstrap token supplied only through the operator environment.
-6. Store the AppRole Role ID and Secret ID in the deployment secret manager for Django web, Celery worker, and Celery beat, preferably through `VAULT_ROLE_ID_FILE` and `VAULT_SECRET_ID_FILE`; configure HTTPS `VAULT_ADDR` and `VAULT_TRANSIT_KEY_NAME=linkapro-payments-kek`.
+6. Store the AppRole Role ID and Secret ID in the deployment secret manager for Django web, Celery worker, and Celery beat, preferably through `VAULT_ROLE_ID_FILE` and `VAULT_SECRET_ID_FILE`; configure HTTPS `VAULT_ADDR` and `VAULT_TRANSIT_KEY_NAME=linkapro-encryption-kek`.
 7. From the same runtime environment that Django/Celery will use, run `python manage.py vault_preflight` and require it to pass before any encryption migration or app rollout.
-8. Run Django migrations only after preflight passes. Migrations `0010_encrypt_oauth_tokens.py` and `0011_encrypt_totp_secret.py` call Vault only when plaintext OAuth tokens or TOTP secrets exist; they do not print plaintext token/secret values, generated DEKs, wrapped DEKs, ciphertexts, Vault tokens, Secret IDs, or response bodies.
+8. Run Django migrations only after preflight passes. Migrations `0013_encrypt_oauth_tokens.py` and `0014_encrypt_totp_secret.py` call Vault only when plaintext OAuth tokens or TOTP secrets exist; they do not print plaintext token/secret values, generated DEKs, wrapped DEKs, ciphertexts, Vault tokens, Secret IDs, or response bodies.
 9. Start or roll Django web, Celery worker, and Celery beat after migrations complete, then monitor application logs for sanitized Vault availability/configuration errors only.
 
 ## Migration Logging Check
 
-`interface/identity/migrations/0010_encrypt_oauth_tokens.py` contains no logging or print calls. It reads plaintext `access_token` and optional `refresh_token` only to encrypt them into the new encrypted fields before removing the plaintext columns.
+`interface/identity/migrations/0013_encrypt_oauth_tokens.py` contains no logging or print calls. It reads plaintext `access_token` and optional `refresh_token` only to encrypt them into the new encrypted fields before removing the plaintext columns.
 
-`interface/identity/migrations/0011_encrypt_totp_secret.py` contains no logging or print calls. It reads plaintext `totp_secret` only to encrypt it into the replacement encrypted JSON field before renaming that field back to `totp_secret`.
+`interface/identity/migrations/0014_encrypt_totp_secret.py` contains no logging or print calls. It reads plaintext `totp_secret` only to encrypt it into the replacement encrypted JSON field.
 
 Both migrations rely on `VaultKeyProvider.wrap_dek()` for the wrapped DEK and fail the migration if Vault configuration/auth/connectivity is not ready. That is intentional: run `vault_preflight` before `migrate`.
 
@@ -172,8 +172,8 @@ Restore must be rehearsed in a non-production environment. A useful restore dril
 
 - Vault starts from restored Raft data.
 - Required unseal material works.
-- Transit key `linkapro-payments-kek` exists.
-- The `payments-app` AppRole/policy can authenticate and decrypt test data.
+- Transit key `linkapro-encryption-kek` exists.
+- The `linkapro-encryption-app` AppRole/policy can authenticate and decrypt test data.
 - `python manage.py vault_preflight` passes from the Django runtime.
 
 Do not rely on database backups alone. The database contains Vault-wrapped DEKs; without the matching Vault Transit key history, encrypted fields may be unrecoverable.

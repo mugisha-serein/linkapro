@@ -31,6 +31,7 @@ from .password_reset_repository import (
 from .pending_oauth_link_store import PendingOAuthLinkStore
 from .recovery_code_generator import RecoveryCodeGenerator
 from .recovery_code_hasher import RecoveryCodeHasher
+from .security_event_repository import SecurityEventRepository
 from .session_bootstrap_reader import SessionBootstrapReader
 from .session_repository import (
     AUTH_TOKEN_VERSION_CLAIM,
@@ -77,6 +78,7 @@ __all__ = [
     "RecoveryCodeHasher",
     "RefreshTokenClaims",
     "RotatedTokenPairRequest",
+    "SecurityEventRepository",
     "SessionBootstrapReader",
     "SessionRepository",
     "SessionSecurityStateReader",

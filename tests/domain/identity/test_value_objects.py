@@ -131,32 +131,18 @@ class TestPlainPassword:
 
     def test_too_short_raises_error(self):
         password = PlainPassword("Short1")
-        with pytest.raises(WeakPasswordError, match="at least 8 characters"):
+        with pytest.raises(WeakPasswordError, match="at least 12 characters"):
             PasswordPolicy.validate(password)
 
-    def test_missing_uppercase_raises_error(self):
-        password = PlainPassword("nouppercase1!")
-        with pytest.raises(WeakPasswordError, match="uppercase"):
+    def test_short_11_character_password_is_rejected(self):
+        password = PlainPassword("whale-trout")
+        with pytest.raises(WeakPasswordError, match="at least 12 characters"):
             PasswordPolicy.validate(password)
 
-    def test_missing_lowercase_raises_error(self):
-        password = PlainPassword("NOLOWERCASE1!")
-        with pytest.raises(WeakPasswordError, match="lowercase"):
-            PasswordPolicy.validate(password)
-
-    def test_missing_digit_raises_error(self):
-        password = PlainPassword("NoDigitHere!")
-        with pytest.raises(WeakPasswordError, match="digit"):
-            PasswordPolicy.validate(password)
-
-    def test_missing_special_character_raises_error(self):
-        password = PlainPassword("NoSpecial1")
-        with pytest.raises(WeakPasswordError, match="special character"):
-            PasswordPolicy.validate(password)
-
-    def test_whitespace_cannot_satisfy_special_character_rule(self):
-        with pytest.raises(WeakPasswordError):
-            PlainPassword("Password1 ")
+    def test_long_passphrase_without_composition_is_accepted(self):
+        # OWASP/NIST length-first: a long lowercase passphrase needs no
+        # character-class mixing to be acceptable.
+        PasswordPolicy.validate(PlainPassword("correcthorsebatterystaple"))
 
     def test_too_long_raises_error(self):
         password = PlainPassword("A1!" + "a" * 126)
@@ -283,9 +269,9 @@ class TestPasswordPolicy:
         "password",
         [
             "Password123!",  # normalizes to "password123"
-            "Passw0rd!",  # normalizes to "passw0rd"
-            "Qwerty1!",  # normalizes to "qwerty1"
-            "Monkey1!",  # normalizes to "monkey1"
+            "Passw0rd!!!!!!",  # normalizes to "passw0rd"
+            "Qwerty1!!!!!!!",  # normalizes to "qwerty1"
+            "Monkey1!!!!!!!",  # normalizes to "monkey1"
         ],
     )
     def test_common_passwords_are_rejected_even_with_variant_casing(self, password):
@@ -298,23 +284,25 @@ class TestPasswordPolicy:
     def test_password_containing_account_email_local_part_is_rejected(self):
         with pytest.raises(WeakPasswordError, match="email"):
             PasswordPolicy.validate(
-                PlainPassword("User2024!"), email="user@example.com"
+                PlainPassword("User2024!!!!!!"), email="user@example.com"
             )
 
     def test_password_containing_full_email_is_rejected(self):
         with pytest.raises(WeakPasswordError, match="email"):
             PasswordPolicy.validate(
-                PlainPassword("Ab@Example.com1!"), email="ab@example.com"
+                PlainPassword("Ab@Example.com1!!"), email="ab@example.com"
             )
 
     def test_short_local_part_does_not_block_unrelated_password(self):
         # Two- and three-character local parts are too short to be meaningful
-        # similarity signals ("Anderson2024!" is fine for and@example.com).
-        PasswordPolicy.validate(PlainPassword("XyZ2024!"), email="ab@example.com")
-        PasswordPolicy.validate(PlainPassword("Anderson2024!"), email="and@example.com")
+        # similarity signals ("Anderson2024!!" is fine for and@example.com).
+        PasswordPolicy.validate(PlainPassword("XyZ2024!!!!!!"), email="ab@example.com")
+        PasswordPolicy.validate(
+            PlainPassword("Anderson2024!!"), email="and@example.com"
+        )
 
     def test_email_check_is_skipped_when_no_email_provided(self):
-        PasswordPolicy.validate(PlainPassword("User2024!"))
+        PasswordPolicy.validate(PlainPassword("User2024!!!!!!"))
 
 
 class TestOAuthTokenValues:

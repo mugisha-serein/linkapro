@@ -2,7 +2,11 @@
 
 from .mfa_challenge import MfaChallenge
 from .mfa_errors import MfaChallengeExpired, MfaError, RecoveryCodeAlreadyUsed
-from .mfa_events import UserTwoFactorDisabled, UserTwoFactorEnabled
+from .mfa_events import (
+    UserTwoFactorDisabled,
+    UserTwoFactorEnabled,
+    UserTwoFactorReplaced,
+)
 from .mfa_method import MfaMethod
 from .mfa_policy import (
     MfaChallengePolicy,
@@ -31,4 +35,5 @@ __all__ = [
     "TOTPSecret",
     "UserTwoFactorDisabled",
     "UserTwoFactorEnabled",
+    "UserTwoFactorReplaced",
 ]

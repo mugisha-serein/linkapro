@@ -44,7 +44,7 @@ class DjangoEventDispatcher:
                 self.dispatch(event)
             except Exception:
                 logger.exception(
-                    "Failed to dispatch payment domain event after commit",
+                    "Failed to dispatch domain event after commit",
                     extra={"event_type": type(event).__name__},
                 )
 

@@ -26,7 +26,7 @@ def _production_env(**overrides):
             "VAULT_ADDR": "https://vault:8200",
             "VAULT_ROLE_ID": "role-id",
             "VAULT_SECRET_ID": "secret-id",
-            "VAULT_TRANSIT_KEY_NAME": "linkapro-payments-kek",
+            "VAULT_TRANSIT_KEY_NAME": "linkapro-encryption-kek",
         }
     )
     for key, value in overrides.items():
@@ -280,7 +280,7 @@ def test_production_settings_raise_if_email_verification_code_hash_key_missing()
 def test_production_settings_default_token_env_is_production():
     result = _run_settings_snippet(
         "from interface.settings import production as settings\nassert settings.TOKEN_ENV == 'production'\nprint('ok')",
-        _production_env(TOKEN_ENV=None, PAYMENT_ENV="live"),
+        _production_env(TOKEN_ENV=None),
     )
 
     assert result.returncode == 0, result.stderr

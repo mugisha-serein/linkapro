@@ -14,12 +14,14 @@ from .account import (
     User,
     UserActivated,
     UserDeactivated,
+    UserEmailChanged,
     UserLocked,
     UserRegistered,
     UserRestored,
     UserRole,
     UserSuspended,
     UserUnlocked,
+    UserUsernameChanged,
 )
 from .authentication import (
     AccountLockoutDecision,
@@ -33,16 +35,29 @@ from .authentication import (
     ensure_authentication_allowed,
     evaluate_authentication_eligibility,
 )
+from .authenticator import (
+    Authenticator,
+    AuthenticatorAlreadyExists,
+    AuthenticatorDisabled,
+    AuthenticatorError,
+    AuthenticatorNotFound,
+    AuthenticatorPolicy,
+    AuthenticatorType,
+)
 from .authorization import (
     ROLE_PERMISSIONS,
     AuthorizationError,
+    InvalidResourceError,
     Permission,
+    Resource,
+    ResourcePermission,
     RoleAssignmentContext,
     RoleAssignmentDenied,
     RoleAssignmentPolicy,
     RoleAssignmentRequiresActor,
     RoleCannotBeSelfAssigned,
     UserRoleChanged,
+    permission_covers,
     permissions_for_role,
 )
 from .credentials import (
@@ -60,6 +75,7 @@ from .credentials import (
     UserPasswordChanged,
     WeakPasswordError,
 )
+from .identity import Identity, InvalidUsernameError, Username
 from .mfa import (
     MfaChallenge,
     MfaChallengeExpired,
@@ -76,6 +92,7 @@ from .mfa import (
     TOTPSecret,
     UserTwoFactorDisabled,
     UserTwoFactorEnabled,
+    UserTwoFactorReplaced,
 )
 from .oauth import (
     OAuthAccessToken,
@@ -95,6 +112,12 @@ from .recovery import (
     PasswordResetToken,
     PasswordResetTokenStatus,
     PasswordResetUserInactive,
+)
+from .security import (
+    SecurityEvent,
+    SecurityEventSeverity,
+    SecurityEventType,
+    severity_for,
 )
 from .sessions import (
     IdentitySession,
@@ -167,6 +190,13 @@ __all__ = [
     "AuthenticationEligibility",
     "AuthenticationError",
     "AuthenticationNotAllowed",
+    "Authenticator",
+    "AuthenticatorAlreadyExists",
+    "AuthenticatorDisabled",
+    "AuthenticatorError",
+    "AuthenticatorNotFound",
+    "AuthenticatorPolicy",
+    "AuthenticatorType",
     "AuthorizationError",
     "Clock",
     "DomainError",
@@ -174,10 +204,13 @@ __all__ = [
     "Email",
     "Entity",
     "FailedAttemptCounter",
+    "Identity",
     "IdentitySession",
     "InvalidEmailError",
     "InvalidPasswordResetToken",
+    "InvalidResourceError",
     "InvalidSecurityReasonError",
+    "InvalidUsernameError",
     "InvalidVerificationCode",
     "MalformedRefreshToken",
     "MfaChallenge",
@@ -223,12 +256,17 @@ __all__ = [
     "RefreshTokenReuseDetected",
     "RefreshTokenRotated",
     "RefreshTokenSnapshot",
+    "Resource",
+    "ResourcePermission",
     "RoleAssignmentContext",
     "RoleAssignmentDenied",
     "RoleAssignmentPolicy",
     "RoleAssignmentRequiresActor",
     "RoleCannotBeSelfAssigned",
     "SecretValue",
+    "SecurityEvent",
+    "SecurityEventSeverity",
+    "SecurityEventType",
     "SecurityReason",
     "SessionError",
     "SessionId",
@@ -244,6 +282,7 @@ __all__ = [
     "User",
     "UserActivated",
     "UserDeactivated",
+    "UserEmailChanged",
     "UserLocked",
     "UserLoggedIn",
     "UserOAuthLinked",
@@ -255,8 +294,11 @@ __all__ = [
     "UserSuspended",
     "UserTwoFactorDisabled",
     "UserTwoFactorEnabled",
+    "UserTwoFactorReplaced",
     "UserUnlocked",
+    "UserUsernameChanged",
     "UserVerified",
+    "Username",
     "VerificationAttemptFailed",
     "VerificationAttemptLimitExceeded",
     "VerificationAttemptsExhausted",
@@ -277,5 +319,7 @@ __all__ = [
     "WeakPasswordError",
     "ensure_authentication_allowed",
     "evaluate_authentication_eligibility",
+    "permission_covers",
     "permissions_for_role",
+    "severity_for",
 ]

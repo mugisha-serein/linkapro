@@ -842,6 +842,119 @@ class TestGoogleLoginUseCase:
         assert saved_token.user_id == user.id
         assert saved_token.provider_user_id == "google-owner"
 
+    def test_google_email_change_reconciles_existing_linked_account(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+        mock_token_service,
+    ):
+        """When a linked Google identity's email changes, the account follows
+        the provider: the email is replaced (keeping the verified dimension —
+        the provider verified it), the auth token version rotates, and a
+        UserEmailChanged event is recorded."""
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("old.oauth@example.com"),
+            password_hash=None,
+            first_name="Social",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        existing_user_link = OAuthToken(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="google-same-id",
+            access_token="old_access",
+            refresh_token=None,
+            expires_at=utc_now() + timedelta(hours=1),
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = existing_user_link
+        mock_oauth_repo.get_by_user_and_provider.return_value = existing_user_link
+
+        result = use_case.execute(
+            _google_command(
+                email="new.oauth@example.com",
+                name="Social User",
+                google_id="google-same-id",
+                email_verified=True,
+                refresh_token=None,
+            )
+        )
+
+        assert result.requires_2fa is False
+        assert result.access == "access_token"
+        assert user.email == Email("new.oauth@example.com")
+        # The provider verified the address — the account stays verified.
+        assert user.is_verified is True
+        assert user.status is AccountStatus.ACTIVE
+        assert user.auth_token_version == 1
+
+        dispatched = [
+            call.args[0] for call in use_case.event_dispatcher.dispatch.call_args_list
+        ]
+        email_events = [e for e in dispatched if type(e).__name__ == "UserEmailChanged"]
+        assert len(email_events) == 1
+        assert email_events[0].previous_email == Email("old.oauth@example.com")
+        assert email_events[0].new_email == Email("new.oauth@example.com")
+        # Provider-driven sync issues no verification challenge.
+        assert email_events[0].verification_challenge_id is None
+
+    def test_google_login_does_not_reconcile_untrusted_email_claim(
+        self,
+        use_case,
+        mock_user_repo,
+        mock_oauth_repo,
+    ):
+        """Fail closed: a missing/false email-verified claim never rewrites the
+        account email, even for an already-linked identity."""
+        user = User(
+            id=uuid.uuid4(),
+            email=Email("old.oauth@example.com"),
+            password_hash=None,
+            first_name="Social",
+            last_name="User",
+            role=UserRole.PLANNER,
+            is_verified=True,
+        )
+        existing_user_link = OAuthToken(
+            id=uuid.uuid4(),
+            user_id=user.id,
+            provider=OAuthProvider.GOOGLE,
+            provider_user_id="google-same-id",
+            access_token="old_access",
+            refresh_token=None,
+            expires_at=utc_now() + timedelta(hours=1),
+        )
+        mock_user_repo.get_by_email.return_value = user
+        mock_user_repo.save.side_effect = lambda u: u
+        mock_oauth_repo.get_by_provider_and_user.return_value = existing_user_link
+        mock_oauth_repo.get_by_user_and_provider.return_value = existing_user_link
+
+        result = use_case.execute(
+            _google_command(
+                email="new.oauth@example.com",
+                name="Social User",
+                google_id="google-same-id",
+                email_verified=False,
+                refresh_token=None,
+            )
+        )
+
+        assert result.requires_2fa is False
+        assert result.access == "access_token"
+        # The account email is untouched when the provider claim is untrusted.
+        assert user.email == Email("old.oauth@example.com")
+        assert user.auth_token_version == 0
+        dispatched = [
+            call.args[0] for call in use_case.event_dispatcher.dispatch.call_args_list
+        ]
+        assert not [e for e in dispatched if type(e).__name__ == "UserEmailChanged"]
+
     def test_password_confirmed_link_allowed_with_untrusted_email(
         self,
         use_case,

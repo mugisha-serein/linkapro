@@ -157,11 +157,11 @@ def test_register_account_rejects_weak_password_before_any_write():
     password_hasher = Mock()
     event_outbox = Mock()
 
-    with pytest.raises(WeakPasswordError, match="at least 8 characters"):
+    with pytest.raises(WeakPasswordError, match="at least 12 characters"):
         _use_case(account_repository, password_hasher, event_outbox).execute(
             RegisterUserCommand(
                 email=Email("weak@example.com"),
-                plain_password=PlainPassword("short"),
+                plain_password=PlainPassword("shortpass"),
                 first_name="Weak",
                 last_name="Pass",
                 role=AccountRole.PLANNER,
@@ -184,7 +184,7 @@ def test_register_account_rejects_password_containing_email_local_part():
             RegisterUserCommand(
                 email=Email("alice@example.com"),
                 # Contains the local part "alice".
-                plain_password=PlainPassword("Alice2024!"),
+                plain_password=PlainPassword("Alice2024!!!!"),
                 first_name="A",
                 last_name="User",
                 role=AccountRole.PLANNER,

@@ -25,5 +25,5 @@ jobs:
         with:
           enable-cache: true
 
-      - name: Run pre-commit hooks (validates config + checks)
-        run: uvx --from pre-commit==4.6.2 pre-commit run --all-files
+      - name: Check dependency sync (requirements vs pyproject.toml)
+        run: uv run python scripts/check_deps_sync.py

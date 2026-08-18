@@ -214,6 +214,27 @@ class GoogleLoginUseCase:
             self.user_repo.save(user)
             pending_events.extend(user.pull_events())
 
+        # Google email reconciliation: a linked Google identity's address is
+        # authoritative (it was verified by the provider), so when it differs
+        # from the account's stored email the account follows the provider.
+        # The provider email claim must be explicitly trusted (fail closed),
+        # and password-confirmed links are authorized by password knowledge
+        # rather than the email claim — so we only reconcile for password-less
+        # accounts or after step-up confirmation, mirroring the guard that
+        # governs the link itself.
+        if (
+            user is not None
+            and str(user.email).lower() != str(identity.email).lower()
+            and OAuthLinkingPolicy.is_provider_email_verification_trusted(
+                provider=identity.provider,
+                provider_email_verified=identity.email_verified,
+            )
+            and (not user.password_hash or cmd.step_up_password_verified)
+        ):
+            user.reconcile_email(identity.email, now=now)
+            self.user_repo.save(user)
+            pending_events.extend(user.pull_events())
+
         decision = self.session_issuer.evaluate_oauth_login(user)
         if oauth_token_to_save and decision.status in (
             AuthenticationStatus.AUTHENTICATED,
