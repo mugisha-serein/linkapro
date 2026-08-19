@@ -1,18 +1,19 @@
 from decimal import Decimal
 
+from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models import Count, Q, Sum
+from django.db import transaction
+from django.db.models import Count, F, Q, Sum
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from interface.common.api_responses import api_error
-from interface.common.permissions import IsPlanner
+from interface.common.permissions import IsEventOwner, IsPlanner
 from interface.vendors.models import ServicePackage, VendorProfile
 
 from .models import (
-    Event,
     EventActivityLog,
     EventBudgetItem,
     EventDocument,
@@ -32,24 +33,22 @@ from .workspace_serializers import (
     EventVendorRequirementSerializer,
 )
 from .workspace_service import generate_event_workspace, log_workspace_activity
-
-
-def planner_event(event_id, user):
-    return Event.objects.filter(id=event_id, planner_id=user.id).first()
+from .workspace_template_registry import registry
 
 
 def stage_for_event(event, stage_id):
-    return EventStage.objects.filter(
-        id=stage_id, event_id=event.id, event__planner_id=event.planner_id
-    ).first()
+    return EventStage.objects.filter(id=stage_id, event_id=event.id).first()
 
 
 def paginated_response(request, queryset, serializer_class):
+    default = getattr(django_settings, "WORKSPACE_PAGE_SIZE_DEFAULT", 50)
+    min_size = getattr(django_settings, "WORKSPACE_PAGE_SIZE_MIN", 1)
+    max_size = getattr(django_settings, "WORKSPACE_PAGE_SIZE_MAX", 100)
     try:
         page = max(int(request.query_params.get("page", 1)), 1)
-        page_size = min(max(int(request.query_params.get("page_size", 50)), 1), 100)
+        page_size = min(max(int(request.query_params.get("page_size", default)), min_size), max_size)
     except ValueError:
-        page, page_size = 1, 50
+        page, page_size = 1, default
     count = queryset.count()
     start = (page - 1) * page_size
     return Response(
@@ -65,10 +64,11 @@ def paginated_response(request, queryset, serializer_class):
 
 
 class PlannerWorkspaceView(APIView):
-    permission_classes = [IsAuthenticated, IsPlanner]
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get_event(self, request, event_id):
-        return planner_event(event_id, request.user)
+        """Return the event set by IsEventOwner permission on request.event."""
+        return getattr(request, "event", None)
 
     def not_found(self):
         return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
@@ -79,10 +79,7 @@ class EventWorkspaceView(PlannerWorkspaceView):
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-        if (
-            event.event_type == Event.EventType.WEDDING
-            and event.country.lower() == "rwanda"
-        ):
+        if registry.has_generator(event.event_type, event.country):
             try:
                 generate_event_workspace(event)
             except ImproperlyConfigured as exc:
@@ -157,16 +154,63 @@ class EventWorkspaceView(PlannerWorkspaceView):
 class EventStageDetailView(PlannerWorkspaceView):
     def patch(self, request, event_id, stage_id):
         event = self.get_event(request, event_id)
-        stage = stage_for_event(event, stage_id) if event else None
-        if not stage:
+        if not event:
             return self.not_found()
-        serializer = EventStageSerializer(stage, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
-        log_workspace_activity(
-            event, request.user, "stage_updated", stage, {"status": stage.status}
-        )
-        return Response(serializer.data)
+
+        client_version = request.data.get("version")
+        if client_version is not None:
+            with transaction.atomic():
+                updated = (
+                    EventStage.objects.select_for_update()
+                    .filter(
+                        id=stage_id,
+                        event_id=event.id,
+                        version=client_version,
+                    )
+                    .first()
+                )
+                if updated is None:
+                    return Response(
+                        {
+                            "error": "Conflict",
+                            "detail": (
+                                "The record has been modified since you "
+                                "loaded it. Please refresh and try again."
+                            ),
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+                data = {k: v for k, v in request.data.items() if k != "version"}
+                serializer = EventStageSerializer(updated, data=data, partial=True)
+                serializer.is_valid(raise_exception=True)
+                serializer.save()
+                EventStage.objects.filter(id=updated.id).update(
+                    version=F("version") + 1
+                )
+            updated.refresh_from_db()
+            log_workspace_activity(
+                event,
+                request.user,
+                "stage_updated",
+                updated,
+                {"status": updated.status},
+            )
+            return Response(EventStageSerializer(updated).data)
+        else:
+            stage = stage_for_event(event, stage_id)
+            if not stage:
+                return self.not_found()
+            serializer = EventStageSerializer(stage, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+            log_workspace_activity(
+                event,
+                request.user,
+                "stage_updated",
+                stage,
+                {"status": stage.status},
+            )
+            return Response(serializer.data)
 
 
 class WorkspaceCollectionView(PlannerWorkspaceView):
@@ -231,9 +275,14 @@ class WorkspaceDetailView(PlannerWorkspaceView):
 
     def patch(self, request, event_id, object_id):
         event = self.get_event(request, event_id)
-        instance = self.get_object(event, object_id) if event else None
-        if not instance:
+        if not event:
             return self.not_found()
+
+        # Optimistic locking: if the client sends a ``version`` field, the
+        # update only succeeds when the stored version matches.  This
+        # prevents silent overwrites when two tabs edit the same record.
+        client_version = request.data.get("version")
+
         if "stage" in request.data and not stage_for_event(
             event, request.data["stage"]
         ):
@@ -248,13 +297,52 @@ class WorkspaceDetailView(PlannerWorkspaceView):
             return Response(
                 {"assigned_vendor": ["Choose an approved vendor."]}, status=400
             )
-        serializer = self.serializer_class(instance, data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
-        serializer.save()
+
+        # Remove version from data — it is bumped server-side, not client-set.
+        data = {k: v for k, v in request.data.items() if k != "version"}
+
+        with transaction.atomic():
+            if client_version is not None:
+                instance = (
+                    self.model.objects.select_for_update()
+                    .filter(
+                        id=object_id,
+                        event_id=event.id,
+                        version=client_version,
+                    )
+                    .first()
+                )
+                if instance is None:
+                    return Response(
+                        {
+                            "error": "Conflict",
+                            "detail": (
+                                "The record has been modified since you "
+                                "loaded it. Please refresh and try again."
+                            ),
+                        },
+                        status=status.HTTP_409_CONFLICT,
+                    )
+            else:
+                instance = self.get_object(event, object_id)
+                if not instance:
+                    return self.not_found()
+
+            serializer = self.serializer_class(instance, data=data, partial=True)
+            serializer.is_valid(raise_exception=True)
+            serializer.save()
+
+            # Bump version atomically using F() to avoid TOCTOU races.
+            self.model.objects.filter(id=instance.id).update(
+                version=F("version") + 1
+            )
+
         log_workspace_activity(
             event, request.user, f"{self.model._meta.model_name}_updated", instance
         )
-        return Response(serializer.data)
+        # Re-fetch to return the bumped version.
+        instance.refresh_from_db()
+        return Response(self.serializer_class(instance).data)
 
     def delete(self, request, event_id, object_id):
         event = self.get_event(request, event_id)
@@ -267,6 +355,7 @@ class WorkspaceDetailView(PlannerWorkspaceView):
         EventActivityLog.objects.create(
             event=event,
             actor=request.user,
+            actor_email=request.user.email,
             action=f"{model_name}_deleted",
             entity_type=model_name,
             entity_id=entity_id,
@@ -345,6 +434,52 @@ class EventDocumentDetailView(WorkspaceDetailView):
     serializer_class = EventDocumentSerializer
 
 
+class EventDocumentExportView(PlannerWorkspaceView):
+    """Trigger an async export (PDF / Excel) for an event.
+
+    POST {"export_type": "event_brief"|"timeline"|"budget"|"guest_list"}
+
+    Returns 202 Accepted with the export job details.  The actual file
+    is generated asynchronously by a Celery worker.
+    """
+
+    def post(self, request, event_id):
+        from interface.documents.models import ExportJob
+
+        event = self.get_event(request, event_id)
+        if not event:
+            return self.not_found()
+
+        export_type = request.data.get("export_type")
+        if export_type not in dict(ExportJob.ExportType.choices):
+            return Response(
+                {
+                    "export_type": [
+                        f"Invalid choice. Must be one of: {', '.join(c[0] for c in ExportJob.ExportType.choices)}"
+                    ]
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        from .workspace_export_service import request_workspace_export
+
+        job = request_workspace_export(
+            event=event,
+            export_type=export_type,
+            user_id=request.user.id,
+        )
+
+        return Response(
+            {
+                "id": str(job.id),
+                "export_type": job.export_type,
+                "status": job.status,
+                "message": "Export queued. Poll the status endpoint for completion.",
+            },
+            status=status.HTTP_202_ACCEPTED,
+        )
+
+
 class EventActivityView(PlannerWorkspaceView):
     def get(self, request, event_id):
         event = self.get_event(request, event_id)
@@ -363,6 +498,8 @@ class EventActivityView(PlannerWorkspaceView):
 
 class EventVendorRecommendationView(PlannerWorkspaceView):
     def get(self, request, event_id):
+        from .vendor_recommendation_scoring import score_vendors
+
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
@@ -381,21 +518,45 @@ class EventVendorRecommendationView(PlannerWorkspaceView):
         vendors = VendorProfile.objects.filter(status=VendorProfile.Status.APPROVED)
         if category:
             vendors = vendors.filter(category=category)
+        # Broaden location filter for scoring — prefer but don't hard-filter.
+        location_filtered = vendors
         if event.venue:
             location = event.venue.split(",")[0].strip()
-            vendors = vendors.filter(service_area__icontains=location)
+            location_filtered = vendors.filter(service_area__icontains=location)
         if requirement and requirement.maximum_budget is not None:
-            vendors = vendors.filter(
+            budget_filtered = location_filtered.filter(
                 packages__is_deleted=False,
                 packages__is_active=True,
                 packages__approval_status=ServicePackage.ApprovalStatus.APPROVED,
                 packages__price__lte=requirement.maximum_budget,
             )
-        vendors = vendors.distinct().order_by("business_name")[:30]
+            # Include vendors slightly over budget for scoring (soft filter).
+            candidates = (budget_filtered | location_filtered).distinct()
+        else:
+            candidates = location_filtered if event.venue else vendors
+        candidates = candidates.distinct()[:60]
+        vendor_list = list(candidates)
+        scored = score_vendors(vendor_list, event.venue, requirement)
+        vendor_map = {v.id: v for v in vendor_list}
+        results = []
+        for s in scored[:30]:
+            v = vendor_map.get(s.vendor_id)
+            if v is None:
+                continue
+            entry = serialize_vendor(v)
+            entry["score"] = s.total
+            entry["score_breakdown"] = {
+                "category": s.category,
+                "location": s.location,
+                "budget": s.budget,
+                "rating": s.rating,
+                "completeness": s.completeness,
+            }
+            results.append(entry)
         return Response(
             {
-                "count": len(vendors),
-                "results": [serialize_vendor(vendor) for vendor in vendors],
+                "count": len(results),
+                "results": results,
             }
         )
 
@@ -432,5 +593,5 @@ def serialize_vendor(vendor):
         "category": vendor.category,
         "service_area": vendor.service_area,
         "starting_price": str(package.price) if package else None,
-        "currency": package.currency if package else "RWF",
+        "currency": package.currency if package else getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
     }

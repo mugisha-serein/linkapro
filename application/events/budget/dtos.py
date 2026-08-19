@@ -11,3 +11,4 @@ class BudgetLineDTO:
     estimated_cost: float
     actual_cost: float | None
     notes: str | None
+    currency: str = ""

@@ -16,6 +16,7 @@ def to_event_dto(
         total_budget=float(e.total_budget.amount),
         created_at=e.created_at,
         updated_at=e.updated_at,
+        status=getattr(e, "status", "active"),
         vendors_count=vendors_count,
         progress_percent=progress_percent,
     )

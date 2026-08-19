@@ -14,30 +14,58 @@ from .models import (
     EventTemplate,
     EventVendorRequirement,
 )
-from .template_seeders.rwanda_wedding import ensure_rwanda_wedding_template
+from .template_seeders.rwanda_wedding import (
+    RWANDA_WEDDING_TEMPLATE_SLUG,
+    ensure_rwanda_wedding_template,
+)
+from .workspace_template_registry import registry
+
+# ------------------------------------------------------------------
+# Registry bootstrap — register built-in template generators here.
+# ------------------------------------------------------------------
 
 
-@transaction.atomic
-def generate_event_workspace(event: Event) -> list[EventStage]:
-    existing = list(event.workspace_stages.order_by("order"))
-    if existing:
-        return existing
+def _resolve_wedding_rwanda(event: Event) -> EventTemplate | None:
+    """Return the Rwanda wedding template, creating it if necessary."""
+    # Fast path: look up by stable slug first.
+    template = EventTemplate.objects.filter(
+        slug=RWANDA_WEDDING_TEMPLATE_SLUG, is_active=True
+    ).first()
+    if template:
+        return template
+    # Slow path: seed the template from scratch.
+    return ensure_rwanda_wedding_template()
 
-    if (
-        event.event_type == Event.EventType.WEDDING
-        and event.country.lower() == "rwanda"
-    ):
-        template = ensure_rwanda_wedding_template()
-        template_filter = {"id": template.id}
-    else:
-        template_filter = {
-            "event_type": event.event_type,
-            "country__iexact": event.country,
-            "is_active": True,
-        }
 
-    template = (
-        EventTemplate.objects.filter(**template_filter)
+registry.register(
+    Event.EventType.WEDDING,
+    "Rwanda",
+    _resolve_wedding_rwanda,
+)
+
+
+# ------------------------------------------------------------------
+# Workspace generation
+# ------------------------------------------------------------------
+
+
+def _resolve_template(event: Event) -> EventTemplate | None:
+    """Return the ``EventTemplate`` to use for *event*.
+
+    1. If a specialised generator is registered for ``(event_type, country)``
+       in the :data:`registry`, call it and return the result.
+    2. Otherwise fall back to the generic DB lookup.
+    """
+    generator = registry.get(event.event_type, event.country)
+    if generator is not None:
+        return generator(event)
+
+    return (
+        EventTemplate.objects.filter(
+            event_type=event.event_type,
+            country__iexact=event.country,
+            is_active=True,
+        )
         .prefetch_related(
             Prefetch(
                 "stages",
@@ -49,6 +77,15 @@ def generate_event_workspace(event: Event) -> list[EventStage]:
         .order_by("-version", "-updated_at")
         .first()
     )
+
+
+@transaction.atomic
+def generate_event_workspace(event: Event) -> list[EventStage]:
+    existing = list(event.workspace_stages.order_by("order"))
+    if existing:
+        return existing
+
+    template = _resolve_template(event)
     if not template:
         return []
 
@@ -123,6 +160,7 @@ def generate_event_workspace(event: Event) -> list[EventStage]:
     EventActivityLog.objects.create(
         event=event,
         actor=event.planner,
+        actor_email=event.planner.email if event.planner else None,
         action="workspace_generated",
         entity_type="event",
         entity_id=event.id,
@@ -135,6 +173,7 @@ def log_workspace_activity(event, actor, action, instance, details=None):
     return EventActivityLog.objects.create(
         event=event,
         actor=actor,
+        actor_email=getattr(actor, "email", None),
         action=action,
         entity_type=instance._meta.model_name,
         entity_id=instance.id,

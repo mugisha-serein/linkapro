@@ -1,0 +1,153 @@
+"""Celery tasks for consuming the event-planning domain event outbox."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from datetime import timedelta
+
+from celery import shared_task
+from django.db import transaction
+from django.utils import timezone
+
+from interface.events.models import EventDomainEventOutbox
+
+logger = logging.getLogger(__name__)
+MAX_EVENT_ATTEMPTS = 5
+
+
+@shared_task(
+    bind=True,
+    name="tasks.event_domain_events.publish_event_domain_event_task",
+    max_retries=0,
+)
+def publish_event_domain_event_task(self, event_id: str) -> bool:
+    return publish_event_domain_event(event_id)
+
+
+@shared_task(name="tasks.event_domain_events.retry_due_event_domain_events_task")
+def retry_due_event_domain_events_task(batch_size: int = 50) -> dict:
+    """Pick up pending outbox rows that need (re)processing."""
+    now = timezone.now()
+
+    # Fresh pending rows with no next_attempt_at yet.
+    fresh_ids = list(
+        EventDomainEventOutbox.objects.filter(
+            status=EventDomainEventOutbox.Status.PENDING,
+            next_attempt_at__isnull=True,
+        )
+        .order_by("created_at")
+        .values_list("id", flat=True)[:batch_size]
+    )
+
+    # Retriable rows whose back-off window has elapsed.
+    due_ids = list(
+        EventDomainEventOutbox.objects.filter(
+            status=EventDomainEventOutbox.Status.PENDING,
+            next_attempt_at__lte=now,
+        )
+        .order_by("next_attempt_at", "created_at")
+        .values_list("id", flat=True)[: max(0, batch_size - len(fresh_ids))]
+    )
+
+    published = 0
+    failed = 0
+    for event_id in [*fresh_ids, *due_ids]:
+        try:
+            if publish_event_domain_event(event_id):
+                published += 1
+        except Exception:  # noqa: BLE001 - deliberate boundary catch
+            failed += 1
+
+    return {
+        "attempted": len(fresh_ids) + len(due_ids),
+        "published": published,
+        "failed": failed,
+    }
+
+
+def publish_event_domain_event(event_id: str | uuid.UUID) -> bool:
+    """Process a single outbox row: mark it processing, run side-effects, mark published."""
+    with transaction.atomic():
+        try:
+            outbox_event = EventDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
+        except EventDomainEventOutbox.DoesNotExist:
+            return False
+
+        if outbox_event.status == EventDomainEventOutbox.Status.PUBLISHED:
+            return True
+        if outbox_event.status == EventDomainEventOutbox.Status.FAILED:
+            return False
+
+        outbox_event.status = EventDomainEventOutbox.Status.PROCESSING
+        outbox_event.attempts += 1
+        outbox_event.save(update_fields=["status", "attempts", "updated_at"])
+
+    try:
+        _consume_event(outbox_event)
+
+        with transaction.atomic():
+            outbox_event = EventDomainEventOutbox.objects.select_for_update().get(
+                id=event_id
+            )
+            outbox_event.status = EventDomainEventOutbox.Status.PUBLISHED
+            outbox_event.published_at = timezone.now()
+            outbox_event.last_error = None
+            outbox_event.next_attempt_at = None
+            outbox_event.save(
+                update_fields=[
+                    "status",
+                    "published_at",
+                    "last_error",
+                    "next_attempt_at",
+                    "updated_at",
+                ]
+            )
+        return True
+
+    except Exception as exc:
+        _mark_failed_or_pending(event_id, exc)
+        raise
+
+
+def _consume_event(outbox_event: EventDomainEventOutbox) -> None:
+    """Execute side-effects for a published domain event.
+
+    Currently this is a no-op placeholder.  When notification templates
+    or projection rebuilds are added for event domain events, they will
+    be dispatched here.
+    """
+    logger.info(
+        "event_domain_event_consumed",
+        extra={
+            "outbox_id": str(outbox_event.id),
+            "event_type": outbox_event.event_type,
+            "aggregate_id": str(outbox_event.aggregate_id),
+        },
+    )
+
+
+def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
+    """Transition an outbox row to FAILED (if retries exhausted) or PENDING with back-off."""
+    with transaction.atomic():
+        outbox_event = EventDomainEventOutbox.objects.select_for_update().get(
+            id=event_id
+        )
+        outbox_event.last_error = type(exc).__name__
+        if outbox_event.attempts >= MAX_EVENT_ATTEMPTS:
+            outbox_event.status = EventDomainEventOutbox.Status.FAILED
+            outbox_event.next_attempt_at = None
+        else:
+            outbox_event.status = EventDomainEventOutbox.Status.PENDING
+            delay = min(2**outbox_event.attempts, 300)
+            outbox_event.next_attempt_at = timezone.now() + timedelta(seconds=delay)
+        outbox_event.save(
+            update_fields=[
+                "status",
+                "last_error",
+                "next_attempt_at",
+                "updated_at",
+            ]
+        )

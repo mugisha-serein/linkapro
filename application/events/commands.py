@@ -29,6 +29,12 @@ class UpdateEventCommand:
 
 
 @dataclass(frozen=True)
+class TransitionEventStatusCommand:
+    event_id: uuid.UUID
+    target_status: str
+
+
+@dataclass(frozen=True)
 class DeleteEventCommand:
     event_id: uuid.UUID
 

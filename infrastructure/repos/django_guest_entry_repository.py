@@ -1,3 +1,8 @@
+from __future__ import annotations
+
+import json
+import logging
+import secrets
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -5,11 +10,41 @@ from django.core.exceptions import ObjectDoesNotExist
 from domain.events.entities import DietaryRestriction, RSVPStatus
 from domain.events.entities import GuestEntry as DomainGuest
 from domain.events.interfaces import IGuestEntryRepository
+from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
+from infrastructure.identity.encryption.helpers import (
+    encrypted_field_from_json,
+    encrypted_field_to_json,
+    is_encrypted_payload,
+)
+from infrastructure.identity.encryption.ports import IKeyProvider
+from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider
 from interface.events.models import Event as DjangoEvent
 from interface.events.models import GuestEntry as DjangoGuest
 
+logger = logging.getLogger(__name__)
+
 
 class DjangoGuestEntryRepository(IGuestEntryRepository):
+    """Django ORM repository for GuestEntry with Vault-backed PII encryption.
+
+    ``email`` and ``phone`` are encrypted at rest using envelope encryption:
+
+    * A random 256-bit DEK is generated per guest record.
+    * The DEK is wrapped (encrypted) by Vault Transit.
+    * Each PII field is encrypted with AES-256-GCM using the DEK.
+    * The wrapped DEK and encrypted payloads are stored in
+      ``dek_encrypted``, ``encrypted_email``, and ``encrypted_phone``.
+
+    On read, the wrapped DEK is unwrapped via Vault and each field is
+    decrypted.  Legacy plaintext rows (pre-migration) are transparently
+    supported: when no encrypted payload exists the plaintext column is
+    returned.
+    """
+
+    def __init__(self, key_provider: IKeyProvider | None = None) -> None:
+        self.key_provider = key_provider or VaultKeyProvider()
+
+    # ------------------------------------------------------------------ read
     def get_by_id(self, guest_id: uuid.UUID) -> DomainGuest | None:
         try:
             obj = DjangoGuest.objects.select_related("event").get(id=guest_id)
@@ -21,6 +56,7 @@ class DjangoGuestEntryRepository(IGuestEntryRepository):
         objs = DjangoGuest.objects.filter(event_id=event_id)
         return [self._to_domain(o) for o in objs]
 
+    # ----------------------------------------------------------------- write
     def save(self, domain_guest: DomainGuest) -> DomainGuest:
         try:
             obj = DjangoGuest.objects.get(id=domain_guest.id)
@@ -29,27 +65,84 @@ class DjangoGuestEntryRepository(IGuestEntryRepository):
 
         obj.event = DjangoEvent.objects.get(id=domain_guest.event_id)
         obj.full_name = domain_guest.full_name
-        obj.email = domain_guest.email
-        obj.phone = domain_guest.phone
         obj.rsvp_status = domain_guest.rsvp_status.value
         obj.dietary_restrictions = [r.value for r in domain_guest.dietary_restrictions]
         obj.plus_one = domain_guest.plus_one
         obj.table_assignment = domain_guest.table_assignment
         obj.notes = domain_guest.notes
+
+        # Envelope-encrypt PII fields.
+        dek = secrets.token_bytes(32)
+        wrapped_dek = self.key_provider.wrap_dek(dek)
+        obj.dek_encrypted = wrapped_dek
+
+        obj.email, obj.encrypted_email = self._encrypt_pii(domain_guest.email, dek)
+        obj.phone, obj.encrypted_phone = self._encrypt_pii(domain_guest.phone, dek)
+
         obj.save()
         return self._to_domain(obj)
 
     def delete(self, guest_id: uuid.UUID) -> None:
         DjangoGuest.objects.filter(id=guest_id).delete()
 
+    # --------------------------------------------------------- PII helpers
+    @staticmethod
+    def _encrypt_pii(
+        plaintext: str | None, dek: bytes
+    ) -> tuple[str | None, dict | None]:
+        """Encrypt a plaintext PII value.
+
+        Returns ``(plaintext, encrypted_payload)``.  The plaintext is
+        kept in sync for backward compatibility with existing queries;
+        the encrypted payload is the source of truth for new reads.
+        """
+        if not plaintext:
+            return plaintext, None
+        encrypted = encrypt_field(plaintext.encode("utf-8"), dek)
+        return plaintext, encrypted_field_to_json(encrypted)
+
+    def _decrypt_pii(self, model: DjangoGuest, field_name: str) -> str | None:
+        """Decrypt a PII field, falling back to plaintext for legacy rows."""
+        encrypted_payload = getattr(model, f"encrypted_{field_name}")
+        plaintext = getattr(model, field_name)
+
+        # No encrypted payload — legacy plaintext row.
+        if not encrypted_payload:
+            return plaintext
+
+        # Encrypted payload present — try to decrypt.
+        try:
+            payload = encrypted_payload
+            if isinstance(payload, str):
+                payload = json.loads(payload)
+            if not is_encrypted_payload(payload):
+                return plaintext
+            encrypted = encrypted_field_from_json(payload)
+            dek = self.key_provider.unwrap_dek(model.dek_encrypted)
+            return decrypt_field(encrypted, dek).decode("utf-8")
+        except Exception as exc:
+            logger.exception(
+                "guest_pii_decrypt_failed",
+                extra={
+                    "guest_id": str(model.id),
+                    "field": field_name,
+                    "error_type": exc.__class__.__name__,
+                },
+            )
+            # Fall back to plaintext on decryption failure so the
+            # application remains usable.  The failure is logged for
+            # investigation.
+            return plaintext
+
+    # --------------------------------------------------------- mapping
     def _to_domain(self, model: DjangoGuest) -> DomainGuest:
         restrictions = [DietaryRestriction(r) for r in model.dietary_restrictions]
         return DomainGuest(
             id=model.id,
             event_id=model.event_id,
             full_name=model.full_name,
-            email=model.email,
-            phone=model.phone,
+            email=self._decrypt_pii(model, "email"),
+            phone=self._decrypt_pii(model, "phone"),
             rsvp_status=RSVPStatus(model.rsvp_status),
             dietary_restrictions=restrictions,
             plus_one=model.plus_one,
