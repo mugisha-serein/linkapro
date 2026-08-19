@@ -1,7 +1,7 @@
-"""Legacy in-process signal dispatcher for domains without an outbox.
+"""Event-planning domain event dispatcher.
 
-Identity and vendors use their domain outbox dispatchers as the single live
-event mechanism for aggregate side effects.
+Combines durable outbox publication (for at-least-once delivery) with
+in-process Django signals (for backward-compatible projections).
 """
 
 import logging
@@ -11,7 +11,7 @@ from django.dispatch import Signal
 
 logger = logging.getLogger(__name__)
 
-# Define events signals
+# In-process signals (kept for backward-compatible projections).
 event_created = Signal()
 checklist_created = Signal()
 budget_line_added = Signal()
@@ -20,18 +20,51 @@ timeline_block_added = Signal()
 
 export_requested = Signal()
 
+# Event types that should be persisted to the outbox.
+_OUTBOX_EVENT_TYPES = frozenset(
+    {
+        "EventCreated",
+        "ChecklistCreated",
+        "BudgetLineAdded",
+        "GuestAdded",
+        "TimelineBlockAdded",
+    }
+)
+
 
 class DjangoEventDispatcher:
+    """Dispatch domain events via both signals and the durable outbox."""
+
+    def __init__(self, outbox=None):
+        # Lazy import to avoid circular dependency at module level.
+        if outbox is None:
+            from infrastructure.adapters.django_event_outbox import (
+                DjangoEventOutboxDispatcher,
+            )
+
+            outbox = DjangoEventOutboxDispatcher()
+        self._outbox = outbox
+
     def dispatch(self, event) -> None:
         event_type = type(event).__name__
+
+        # 1) Durable outbox (at-least-once delivery).
+        if event_type in _OUTBOX_EVENT_TYPES:
+            try:
+                self._outbox.dispatch(event)
+            except Exception:
+                logger.exception(
+                    "event_outbox_dispatch_failed",
+                    extra={"event_type": event_type},
+                )
+
+        # 2) In-process signal (backward-compatible projections).
         signal_map = {
-            # events
             "EventCreated": event_created,
             "ChecklistCreated": checklist_created,
             "BudgetLineAdded": budget_line_added,
             "GuestAdded": guest_added,
             "TimelineBlockAdded": timeline_block_added,
-            # documents
             "ExportRequested": export_requested,
         }
         signal = signal_map.get(event_type)

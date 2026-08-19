@@ -25,11 +25,12 @@ class EventStageSerializer(serializers.ModelSerializer):
             "description",
             "status",
             "order",
+            "version",
             "tasks_count",
             "completed_tasks_count",
             "updated_at",
         )
-        read_only_fields = ("id", "event_id", "slug", "order", "updated_at")
+        read_only_fields = ("id", "event_id", "slug", "order", "version", "updated_at")
 
 
 class EventTaskSerializer(serializers.ModelSerializer):
@@ -49,10 +50,11 @@ class EventTaskSerializer(serializers.ModelSerializer):
             "assigned_to",
             "notes",
             "order",
+            "version",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "event_id", "created_at", "updated_at")
+        read_only_fields = ("id", "event_id", "version", "created_at", "updated_at")
 
 
 class EventBudgetItemSerializer(serializers.ModelSerializer):
@@ -72,10 +74,11 @@ class EventBudgetItemSerializer(serializers.ModelSerializer):
             "status",
             "notes",
             "order",
+            "version",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "event_id", "created_at", "updated_at")
+        read_only_fields = ("id", "event_id", "version", "created_at", "updated_at")
 
 
 class EventVendorRequirementSerializer(serializers.ModelSerializer):
@@ -101,10 +104,18 @@ class EventVendorRequirementSerializer(serializers.ModelSerializer):
             "status",
             "notes",
             "order",
+            "version",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "event_id", "category", "created_at", "updated_at")
+        read_only_fields = (
+            "id",
+            "event_id",
+            "category",
+            "version",
+            "created_at",
+            "updated_at",
+        )
 
 
 class EventQuestionAnswerSerializer(serializers.ModelSerializer):
@@ -116,6 +127,7 @@ class EventQuestionAnswerSerializer(serializers.ModelSerializer):
             "stage",
             "question",
             "answer",
+            "version",
             "created_at",
             "updated_at",
         )
@@ -124,6 +136,7 @@ class EventQuestionAnswerSerializer(serializers.ModelSerializer):
             "event_id",
             "stage",
             "question",
+            "version",
             "created_at",
             "updated_at",
         )
@@ -145,10 +158,11 @@ class EventTimelineItemSerializer(serializers.ModelSerializer):
             "description",
             "status",
             "order",
+            "version",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "event_id", "created_at", "updated_at")
+        read_only_fields = ("id", "event_id", "version", "created_at", "updated_at")
 
 
 class EventDocumentSerializer(serializers.ModelSerializer):
@@ -165,7 +179,8 @@ class EventDocumentSerializer(serializers.ModelSerializer):
             "document_type",
             "file_url",
             "notes",
+            "version",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "event_id", "created_at", "updated_at")
+        read_only_fields = ("id", "event_id", "version", "created_at", "updated_at")

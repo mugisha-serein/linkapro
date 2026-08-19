@@ -116,6 +116,7 @@ extend-immutable-calls = [
 "interface/**/*views.py" = ["RUF012"]
 "interface/**/views/*.py" = ["RUF012"]
 "interface/**/{admin,serializers,urls,forms,apps}.py" = ["RUF012"]
+"interface/**/*serializers.py" = ["RUF012"]
 
 [tool.pytest.ini_options]
 DJANGO_SETTINGS_MODULE = "interface.settings.test"

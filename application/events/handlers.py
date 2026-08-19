@@ -4,13 +4,8 @@ import uuid
 from datetime import date
 
 from application.events.budget.command_handlers import BudgetCommandHandlers
-from application.events.budget.mappers import to_budget_dto
 from application.events.budget.query_handlers import BudgetQueryHandlers
 from application.events.checklists.command_handlers import ChecklistCommandHandlers
-from application.events.checklists.mappers import (
-    to_checklist_dto,
-    to_checklist_item_dto,
-)
 from application.events.checklists.query_handlers import ChecklistQueryHandlers
 from application.events.event.command_handlers import (
     EventCommandHandlers as EventOnlyCommandHandlers,
@@ -20,19 +15,12 @@ from application.events.event.query_handlers import (
     EventQueryHandlers as EventOnlyQueryHandlers,
 )
 from application.events.guests.command_handlers import GuestCommandHandlers
-from application.events.guests.mappers import to_guest_dto
 from application.events.guests.query_handlers import GuestQueryHandlers
 from application.events.timeline.command_handlers import TimelineCommandHandlers
-from application.events.timeline.mappers import to_timeline_dto
 from application.events.timeline.query_handlers import TimelineQueryHandlers
 from domain.events.entities import (
-    BudgetLine,
-    Checklist,
-    ChecklistItem,
     ChecklistItemStatus,
     Event,
-    GuestEntry,
-    TimelineBlock,
 )
 from domain.events.interfaces import (
     IBudgetLineRepository,
@@ -101,6 +89,9 @@ class EventCommandHandlers:
     def update_event(self, cmd: UpdateEventCommand) -> EventDTO:
         return self.event_handlers.update_event(cmd)
 
+    def transition_status(self, cmd):
+        return self.event_handlers.transition_status(cmd)
+
     def delete_event(self, cmd: DeleteEventCommand) -> None:
         self.event_repo.delete(cmd.event_id)
 
@@ -130,7 +121,7 @@ class EventCommandHandlers:
     def add_timeline_block(self, cmd: AddTimelineBlockCommand) -> TimelineBlockDTO:
         return self.timeline_handlers.add_timeline_block(cmd)
 
-    # DTO converters
+    # DTO converter — used by EventQueryHandlers._enrich_event
     @staticmethod
     def _to_event_dto(
         e: Event, vendors_count: int = 0, progress_percent: float = 0.0
@@ -138,26 +129,6 @@ class EventCommandHandlers:
         return to_event_dto(
             e, vendors_count=vendors_count, progress_percent=progress_percent
         )
-
-    @staticmethod
-    def _to_checklist_dto(c: Checklist) -> ChecklistDTO:
-        return to_checklist_dto(c)
-
-    @staticmethod
-    def _to_item_dto(i: ChecklistItem) -> ChecklistItemDTO:
-        return to_checklist_item_dto(i)
-
-    @staticmethod
-    def _to_budget_dto(b: BudgetLine) -> BudgetLineDTO:
-        return to_budget_dto(b)
-
-    @staticmethod
-    def _to_guest_dto(g: GuestEntry) -> GuestEntryDTO:
-        return to_guest_dto(g)
-
-    @staticmethod
-    def _to_timeline_dto(t: TimelineBlock) -> TimelineBlockDTO:
-        return to_timeline_dto(t)
 
 
 class EventQueryHandlers:
@@ -186,17 +157,29 @@ class EventQueryHandlers:
         self.guest_query_handlers = GuestQueryHandlers(guest_repo)
         self.timeline_query_handlers = TimelineQueryHandlers(timeline_repo)
 
-    def get_event(self, event_id: uuid.UUID) -> EventDTO | None:
+    def get_event(
+        self,
+        event_id: uuid.UUID,
+        vendors_counts: dict[uuid.UUID, int] | None = None,
+    ) -> EventDTO | None:
         event = self.event_query_handlers.get_event(event_id)
         if not event:
             return None
-        return self._enrich_event(event)
+        return self._enrich_event(event, vendors_counts=vendors_counts)
 
-    def list_events_by_planner(self, planner_id: uuid.UUID) -> list[EventDTO]:
+    def list_events_by_planner(
+        self,
+        planner_id: uuid.UUID,
+        vendors_counts: dict[uuid.UUID, int] | None = None,
+    ) -> list[EventDTO]:
         events = self.event_query_handlers.list_events_by_planner(planner_id)
-        return [self._enrich_event(e) for e in events]
+        return [self._enrich_event(e, vendors_counts=vendors_counts) for e in events]
 
-    def _enrich_event(self, e: Event) -> EventDTO:
+    def _enrich_event(
+        self,
+        e: Event,
+        vendors_counts: dict[uuid.UUID, int] | None = None,
+    ) -> EventDTO:
         # Calculate progress from checklist items
         checklists = self.checklist_repo.list_by_event(e.id)
         total_items = 0
@@ -209,10 +192,11 @@ class EventQueryHandlers:
             )
 
         progress = (completed_items / total_items * 100) if total_items > 0 else 0.0
+        vendors_count = (vendors_counts or {}).get(e.id, 0)
 
         return EventCommandHandlers._to_event_dto(
             e,
-            vendors_count=0,  # Placeholder
+            vendors_count=vendors_count,
             progress_percent=round(progress, 1),
         )
 

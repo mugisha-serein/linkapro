@@ -4,11 +4,18 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from domain.events.event.errors import InvalidEventDetails
-from domain.events.event.events import EventCreated
 from domain.events.event.value_objects import EventType
 from domain.events.shared.aggregate_root import AggregateRoot
 from domain.events.shared.money import Money
 from domain.shared.utils import utc_now
+
+
+@dataclass(frozen=True)
+class EventCreated:
+    event_id: uuid.UUID
+    planner_id: uuid.UUID
+    occurred_at: datetime
+
 
 EventBudgetInput = Money | Decimal | int | str | float
 
