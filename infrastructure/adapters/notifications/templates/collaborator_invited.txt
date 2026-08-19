@@ -1,0 +1,15 @@
+Subject: You've been invited to collaborate on {{ event_name }}
+
+Hi {{ invitee_name }},
+
+{{ inviter_name }} has invited you to collaborate on the event "{{ event_name }}" as a {{ role_display }}.
+
+Event details:
+- Event: {{ event_name }}
+- Date: {{ event_date }}
+- Your role: {{ role_display }}
+
+Log in to view the event and start collaborating.
+
+Best regards,
+The LinkaPro Team

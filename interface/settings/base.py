@@ -250,6 +250,16 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # ---------------------------------------------------------------------------
+# Event planning defaults
+# ---------------------------------------------------------------------------
+DEFAULT_EVENT_COUNTRY = os.environ.get("DEFAULT_EVENT_COUNTRY", "Rwanda")
+WORKSPACE_PAGE_SIZE_DEFAULT = _positive_int_env("WORKSPACE_PAGE_SIZE_DEFAULT", "50")
+WORKSPACE_PAGE_SIZE_MIN = _positive_int_env("WORKSPACE_PAGE_SIZE_MIN", "1")
+WORKSPACE_PAGE_SIZE_MAX = _positive_int_env("WORKSPACE_PAGE_SIZE_MAX", "100")
+DEFAULT_CURRENCY = os.environ.get("DEFAULT_CURRENCY", "RWF")
+
+
+# ---------------------------------------------------------------------------
 # Static & media
 # ---------------------------------------------------------------------------
 STATIC_URL = "static/"
@@ -319,6 +329,7 @@ REST_FRAMEWORK = {
         ),
         "google_oauth_ip": os.environ.get("GOOGLE_OAUTH_IP_RATE", "20/min"),
         "public_vendor_inquiry": os.environ.get("PUBLIC_VENDOR_INQUIRY_RATE", "5/hour"),
+        "event_create": os.environ.get("EVENT_CREATE_RATE", "10/hour"),
     },
 }
 
@@ -570,3 +581,6 @@ VAULT_REQUEST_TIMEOUT_SECONDS = _positive_int_env("VAULT_REQUEST_TIMEOUT_SECONDS
 VAULT_TOKEN_RENEWAL_MARGIN_SECONDS = _non_negative_int_env(
     "VAULT_TOKEN_RENEWAL_MARGIN_SECONDS", "60"
 )
+
+# GitGuard Action
+GITGUARDIAN_API_KEY = os.environ.get("GITGUARDIAN_API_KEY", "")

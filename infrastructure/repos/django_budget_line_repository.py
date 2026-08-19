@@ -37,6 +37,9 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
             else None
         )
         obj.notes = domain_line.notes
+        # Preserve the interface-layer currency field.
+        if hasattr(domain_line, "currency"):
+            obj.currency = domain_line.currency
         obj.save()
         return self._to_domain(obj)
 
@@ -44,7 +47,7 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
         DjangoLine.objects.filter(id=line_id).delete()
 
     def _to_domain(self, model: DjangoLine) -> DomainLine:
-        return DomainLine(
+        entity = DomainLine(
             id=model.id,
             event_id=model.event_id,
             category=BudgetCategory(model.category),
@@ -55,3 +58,8 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
+        # Carry the interface-layer currency across the mapping.
+        entity.currency = model.currency or getattr(
+            model.event, "currency", "RWF"
+        )
+        return entity

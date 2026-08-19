@@ -1,4 +1,5 @@
 from application.events.handlers import EventCommandHandlers, EventQueryHandlers
+from application.events.shared.django_unit_of_work import DjangoEventUnitOfWork
 from infrastructure.adapters.django_event_dispatcher import DjangoEventDispatcher
 from infrastructure.repos.django_budget_line_repository import (
     DjangoBudgetLineRepository,
@@ -37,3 +38,7 @@ def get_query_handlers():
         guest_repo=DjangoGuestEntryRepository(),
         timeline_repo=DjangoTimelineBlockRepository(),
     )
+
+
+def get_unit_of_work():
+    return DjangoEventUnitOfWork()

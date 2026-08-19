@@ -60,4 +60,5 @@ class BudgetCommandHandlers:
             if b.actual_cost is not None
             else None,
             notes=b.notes,
+            currency=getattr(b, "currency", ""),
         )

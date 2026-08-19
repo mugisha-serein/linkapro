@@ -17,6 +17,7 @@ class EventDTO:
     total_budget: float
     created_at: datetime
     updated_at: datetime
+    status: str = "active"
     vendors_count: int = 0
     progress_percent: float = 0.0
 
