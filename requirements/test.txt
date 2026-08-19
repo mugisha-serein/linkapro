@@ -1,9 +1,9 @@
 -r base.txt
 -r fastapi.txt
-pytest==9.0.3
-pytest-django==4.7.0
-pytest-asyncio==0.21.1
+pytest==9.1.1
+pytest-django==4.14.0
+pytest-asyncio==0.26.0
 pytest-cov==4.1.0
-freezegun==1.4.0
-factory-boy==3.3.0
-ruff==0.16.2
+freezegun==1.5.5
+factory-boy==3.3.3
+ruff==0.16.3
