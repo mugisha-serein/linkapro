@@ -250,6 +250,16 @@ AUTH_PASSWORD_VALIDATORS = [
 
 
 # ---------------------------------------------------------------------------
+# Event planning defaults
+# ---------------------------------------------------------------------------
+DEFAULT_EVENT_COUNTRY = os.environ.get("DEFAULT_EVENT_COUNTRY", "Rwanda")
+WORKSPACE_PAGE_SIZE_DEFAULT = _positive_int_env("WORKSPACE_PAGE_SIZE_DEFAULT", "50")
+WORKSPACE_PAGE_SIZE_MIN = _positive_int_env("WORKSPACE_PAGE_SIZE_MIN", "1")
+WORKSPACE_PAGE_SIZE_MAX = _positive_int_env("WORKSPACE_PAGE_SIZE_MAX", "100")
+DEFAULT_CURRENCY = os.environ.get("DEFAULT_CURRENCY", "RWF")
+
+
+# ---------------------------------------------------------------------------
 # Static & media
 # ---------------------------------------------------------------------------
 STATIC_URL = "static/"

@@ -1,14 +1,24 @@
-from collections.abc import Callable
-from typing import Protocol, TypeVar
+"""Unit-of-work port for event planning multi-write flows."""
 
-T = TypeVar("T")
+from __future__ import annotations
+
+from typing import Protocol, Self
 
 
 class EventUnitOfWork(Protocol):
-    """Current event handlers use direct repository calls with no UoW.
+    """Transaction boundary for event-planning application flows.
 
-    This protocol captures the smallest transaction boundary needed for future
-    wiring without changing today's handler behavior.
+    Wraps a Django ``transaction.atomic`` savepoint so that callers can
+    group multiple repository writes (event + workspace + activity log)
+    into a single atomic unit.  On exception the savepoint is rolled
+    back automatically; callers may also call :meth:`commit` explicitly
+    at the end of the happy path.
     """
 
-    def execute(self, operation: Callable[[], T]) -> T: ...
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, exc_type, exc, traceback) -> bool | None: ...
+
+    def commit(self) -> None: ...
+
+    def rollback(self) -> None: ...

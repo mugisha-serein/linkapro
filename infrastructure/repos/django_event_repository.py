@@ -1,6 +1,7 @@
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
+from django.utils import timezone
 
 from domain.events.entities import Event as DomainEvent
 from domain.events.entities import EventType
@@ -18,8 +19,9 @@ class DjangoEventRepository(IEventRepository):
             return None
 
     def list_by_planner(self, planner_id: uuid.UUID) -> list[DomainEvent]:
-        events = DjangoEvent.objects.filter(planner_id=planner_id).select_related(
-            "planner"
+        events = (
+            DjangoEvent.objects.filter(planner_id=planner_id, is_deleted=False)
+            .select_related("planner")
         )
         return [self._to_domain(e) for e in events]
 
@@ -36,14 +38,19 @@ class DjangoEventRepository(IEventRepository):
         django_event.venue = domain_event.venue
         django_event.expected_guests = domain_event.expected_guests
         django_event.total_budget = domain_event.total_budget.amount
+        # Preserve the interface-layer status field.
+        if hasattr(domain_event, "status"):
+            django_event.status = domain_event.status
         django_event.save()
         return self._to_domain(django_event)
 
     def delete(self, event_id: uuid.UUID) -> None:
-        DjangoEvent.objects.filter(id=event_id).delete()
+        DjangoEvent.objects.filter(id=event_id).update(
+            is_deleted=True, deleted_at=timezone.now()
+        )
 
     def _to_domain(self, model: DjangoEvent) -> DomainEvent:
-        return DomainEvent(
+        entity = DomainEvent(
             id=model.id,
             planner_id=model.planner_id,
             name=model.name,
@@ -55,3 +62,6 @@ class DjangoEventRepository(IEventRepository):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
+        # Carry the interface-layer status across the mapping.
+        entity.status = model.status
+        return entity

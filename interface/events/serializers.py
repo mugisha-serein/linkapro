@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.conf import settings as django_settings
 from rest_framework import serializers
 
 from application.events.commands import (
@@ -11,14 +12,19 @@ from application.events.commands import (
     CreateEventCommand,
     UpdateEventCommand,
 )
+from interface.events.models import (
+    BudgetLine,
+    ChecklistItem,
+    Event,
+    EventVendorAssignment,
+    GuestEntry,
+)
 
 
 class CreateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
     title = serializers.CharField(max_length=200, required=False, write_only=True)
-    event_type = serializers.ChoiceField(
-        choices=["wedding", "travel", "corporate", "other"]
-    )
+    event_type = serializers.ChoiceField(choices=Event.EventType.choices)
     event_date = serializers.DateField()
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
     location = serializers.CharField(
@@ -29,7 +35,14 @@ class CreateEventSerializer(serializers.Serializer):
     total_budget = serializers.DecimalField(
         max_digits=12, decimal_places=2, default=0.00
     )
-    country = serializers.CharField(max_length=100, default="Rwanda")
+    currency = serializers.CharField(
+        max_length=3,
+        default=getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
+    )
+    country = serializers.CharField(
+        max_length=100,
+        default=getattr(django_settings, "DEFAULT_EVENT_COUNTRY", "Rwanda"),
+    )
 
     def validate(self, attrs):
         attrs["name"] = attrs.get("name") or attrs.get("title")
@@ -55,15 +68,14 @@ class CreateEventSerializer(serializers.Serializer):
 
 class UpdateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
-    event_type = serializers.ChoiceField(
-        choices=["wedding", "travel", "corporate", "other"], required=False
-    )
+    event_type = serializers.ChoiceField(choices=Event.EventType.choices, required=False)
     event_date = serializers.DateField(required=False)
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
     expected_guests = serializers.IntegerField(min_value=0, required=False)
     total_budget = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False
     )
+    currency = serializers.CharField(max_length=3, required=False)
     country = serializers.CharField(max_length=100, required=False)
 
     def to_command(self, event_id):
@@ -75,6 +87,18 @@ class UpdateEventSerializer(serializers.Serializer):
             venue=self.validated_data.get("venue"),
             expected_guests=self.validated_data.get("expected_guests"),
             total_budget=self.validated_data.get("total_budget", None),
+        )
+
+
+class TransitionEventStatusSerializer(serializers.Serializer):
+    status = serializers.ChoiceField(choices=Event.Status.choices)
+
+    def to_command(self, event_id):
+        from application.events.commands import TransitionEventStatusCommand
+
+        return TransitionEventStatusCommand(
+            event_id=event_id,
+            target_status=self.validated_data["status"],
         )
 
 
@@ -103,10 +127,7 @@ class AddChecklistItemSerializer(serializers.Serializer):
 
 class UpdateChecklistItemSerializer(serializers.Serializer):
     description = serializers.CharField(required=False)
-    status = serializers.ChoiceField(
-        choices=["pending", "in_progress", "completed", "blocked"],
-        required=False,
-    )
+    status = serializers.ChoiceField(choices=ChecklistItem.Status.choices, required=False)
     due_date = serializers.DateField(required=False, allow_null=True)
     assigned_to = serializers.CharField(
         required=False, allow_blank=True, allow_null=True
@@ -114,22 +135,15 @@ class UpdateChecklistItemSerializer(serializers.Serializer):
 
 
 class AddBudgetLineSerializer(serializers.Serializer):
-    category = serializers.ChoiceField(
-        choices=[
-            "venue",
-            "catering",
-            "photography",
-            "decor",
-            "entertainment",
-            "transportation",
-            "attire",
-            "other",
-        ]
-    )
+    category = serializers.ChoiceField(choices=BudgetLine.Category.choices)
     description = serializers.CharField()
     estimated_cost = serializers.DecimalField(max_digits=12, decimal_places=2)
     actual_cost = serializers.DecimalField(
         max_digits=12, decimal_places=2, required=False, allow_null=True
+    )
+    currency = serializers.CharField(
+        max_length=3, required=False, allow_blank=True,
+        help_text="ISO 4217 code. Empty inherits from event.",
     )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
@@ -179,10 +193,7 @@ class UpdateGuestSerializer(serializers.Serializer):
     phone = serializers.CharField(
         max_length=30, required=False, allow_blank=True, allow_null=True
     )
-    rsvp_status = serializers.ChoiceField(
-        choices=["pending", "accepted", "declined", "maybe"],
-        required=False,
-    )
+    rsvp_status = serializers.ChoiceField(choices=GuestEntry.RSVPStatus.choices, required=False)
     dietary_restrictions = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -236,8 +247,5 @@ class AddEventVendorAssignmentSerializer(serializers.Serializer):
 
 
 class UpdateEventVendorAssignmentSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(
-        choices=["shortlisted", "contacted", "booked", "rejected"],
-        required=False,
-    )
+    status = serializers.ChoiceField(choices=EventVendorAssignment.Status.choices, required=False)
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
