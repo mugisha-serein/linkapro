@@ -19,7 +19,7 @@ from domain.events.entities import (
     TimelineBlock,
 )
 from domain.events.event.errors import InvalidEventDetails
-from domain.events.event.events import EventCreated
+from domain.events.event.entity import EventCreated
 from domain.events.guests.errors import InvalidGuestEntry
 from domain.events.shared.money import Money
 from domain.events.timeline.errors import InvalidTimelineRange

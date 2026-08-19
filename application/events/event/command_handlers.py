@@ -3,7 +3,11 @@
 import logging
 import uuid
 
-from application.events.commands import CreateEventCommand, UpdateEventCommand
+from application.events.commands import (
+    CreateEventCommand,
+    TransitionEventStatusCommand,
+    UpdateEventCommand,
+)
 from application.events.dtos import EventDTO
 from domain.events.domain_events import EventCreated
 from domain.events.event.entity import Event
@@ -55,6 +59,21 @@ class EventCommandHandlers:
         saved = self.event_repo.save(event)
         return self._to_event_dto(saved)
 
+    def transition_status(self, cmd: TransitionEventStatusCommand) -> EventDTO:
+        event = self.event_repo.get_by_id(cmd.event_id)
+        if not event:
+            raise EventNotFound("Event not found")
+        # Import here to avoid circular import at module level
+        from interface.events.event_state_machine import transition_event
+
+        error = transition_event(event, cmd.target_status)
+        if error:
+            from domain.events.event.errors import InvalidEventDetails
+
+            raise InvalidEventDetails(error)
+        saved = self.event_repo.save(event)
+        return self._to_event_dto(saved)
+
     @staticmethod
     def _to_event_dto(
         e: Event, vendors_count: int = 0, progress_percent: float = 0.0
@@ -70,6 +89,7 @@ class EventCommandHandlers:
             total_budget=float(e.total_budget.amount),
             created_at=e.created_at,
             updated_at=e.updated_at,
+            status=getattr(e, "status", "active"),
             vendors_count=vendors_count,
             progress_percent=progress_percent,
         )

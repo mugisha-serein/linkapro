@@ -1,5 +1,13 @@
 from django.urls import path
 
+from .collaborator_views import (
+    EventCollaboratorDetailView,
+    EventCollaboratorListView,
+)
+from .vendor_portal_views import (
+    VendorPortalEventDetailView,
+    VendorPortalEventListView,
+)
 from .views import (
     BudgetLineDetailView,
     BudgetLineListCreateView,
@@ -7,8 +15,10 @@ from .views import (
     ChecklistItemListCreateView,
     ChecklistListCreateView,
     DashboardSummaryView,
+    EventBulkStatusTransitionView,
     EventDetailView,
     EventListCreateView,
+    EventStatusTransitionView,
     EventVendorAssignmentDetailView,
     EventVendorAssignmentListCreateView,
     GuestDetailView,
@@ -21,6 +31,7 @@ from .workspace_views import (
     EventBudgetItemDetailView,
     EventBudgetItemListView,
     EventDocumentDetailView,
+    EventDocumentExportView,
     EventDocumentListView,
     EventQuestionAnswerDetailView,
     EventQuestionAnswerListView,
@@ -40,11 +51,31 @@ urlpatterns = [
     path(
         "dashboard-summary/", DashboardSummaryView.as_view(), name="dashboard-summary"
     ),
+    path(
+        "bulk-status/",
+        EventBulkStatusTransitionView.as_view(),
+        name="event-bulk-status-transition",
+    ),
     path("<uuid:event_id>/", EventDetailView.as_view(), name="event-detail"),
+    path(
+        "<uuid:event_id>/status/",
+        EventStatusTransitionView.as_view(),
+        name="event-status-transition",
+    ),
     path(
         "<uuid:event_id>/workspace/",
         EventWorkspaceView.as_view(),
         name="event-workspace",
+    ),
+    path(
+        "<uuid:event_id>/collaborators/",
+        EventCollaboratorListView.as_view(),
+        name="event-collaborators",
+    ),
+    path(
+        "<uuid:event_id>/collaborators/<uuid:collaborator_id>/",
+        EventCollaboratorDetailView.as_view(),
+        name="event-collaborator-detail",
     ),
     path(
         "<uuid:event_id>/workspace/stages/<uuid:stage_id>/",
@@ -117,6 +148,11 @@ urlpatterns = [
         name="event-workspace-document-detail",
     ),
     path(
+        "<uuid:event_id>/workspace/export/",
+        EventDocumentExportView.as_view(),
+        name="event-workspace-export",
+    ),
+    path(
         "<uuid:event_id>/workspace/activity/",
         EventActivityView.as_view(),
         name="event-workspace-activity",
@@ -167,5 +203,16 @@ urlpatterns = [
         "timeline-blocks/<uuid:block_id>/",
         TimelineBlockDetailView.as_view(),
         name="timeline-block-detail",
+    ),
+    # Vendor portal
+    path(
+        "vendor-portal/events/",
+        VendorPortalEventListView.as_view(),
+        name="vendor-portal-events",
+    ),
+    path(
+        "vendor-portal/events/<uuid:event_id>/",
+        VendorPortalEventDetailView.as_view(),
+        name="vendor-portal-event-detail",
     ),
 ]

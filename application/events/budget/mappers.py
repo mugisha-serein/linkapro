@@ -11,4 +11,5 @@ def to_budget_dto(b: BudgetLine) -> BudgetLineDTO:
         estimated_cost=float(b.estimated_cost.amount),
         actual_cost=float(b.actual_cost.amount) if b.actual_cost is not None else None,
         notes=b.notes,
+        currency=getattr(b, "currency", ""),
     )
