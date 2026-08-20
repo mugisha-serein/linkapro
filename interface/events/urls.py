@@ -4,6 +4,14 @@ from .collaborator_views import (
     EventCollaboratorDetailView,
     EventCollaboratorListView,
 )
+from .invitation_views import (
+    GuestInvitationStatusView,
+    GuestRsvpSummaryView,
+    GuestSendBulkInvitationsView,
+    GuestSendBulkRemindersView,
+    GuestSendInvitationView,
+    GuestSendReminderView,
+)
 from .vendor_portal_views import (
     VendorPortalEventDetailView,
     VendorPortalEventListView,
@@ -203,6 +211,37 @@ urlpatterns = [
         "timeline-blocks/<uuid:block_id>/",
         TimelineBlockDetailView.as_view(),
         name="timeline-block-detail",
+    ),
+    # Guest RSVP invitations & reminders
+    path(
+        "<uuid:event_id>/guests/rsvp-summary/",
+        GuestRsvpSummaryView.as_view(),
+        name="guest-rsvp-summary",
+    ),
+    path(
+        "<uuid:event_id>/guests/send-bulk-invitations/",
+        GuestSendBulkInvitationsView.as_view(),
+        name="guest-bulk-invitations",
+    ),
+    path(
+        "<uuid:event_id>/guests/send-bulk-reminders/",
+        GuestSendBulkRemindersView.as_view(),
+        name="guest-bulk-reminders",
+    ),
+    path(
+        "<uuid:event_id>/guests/<uuid:guest_id>/send-invitation/",
+        GuestSendInvitationView.as_view(),
+        name="guest-send-invitation",
+    ),
+    path(
+        "<uuid:event_id>/guests/<uuid:guest_id>/send-reminder/",
+        GuestSendReminderView.as_view(),
+        name="guest-send-reminder",
+    ),
+    path(
+        "<uuid:event_id>/guests/<uuid:guest_id>/invitation/",
+        GuestInvitationStatusView.as_view(),
+        name="guest-invitation-status",
     ),
     # Vendor portal
     path(

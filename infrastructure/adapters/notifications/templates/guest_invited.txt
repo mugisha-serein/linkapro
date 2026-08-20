@@ -1,0 +1,18 @@
+Subject: You're invited to {{ event_name }}!
+Hi {{ guest_name }},
+
+You're invited to {{ event_name }}!
+
+Event Details:
+- Date: {{ event_date }}
+- Venue: {{ event_venue }}
+- Hosted by: {{ planner_name }}
+
+Please confirm your attendance by clicking the link below:
+
+{{ rsvp_link }}
+
+We look forward to seeing you!
+
+Best regards,
+The LinkaPro Team
