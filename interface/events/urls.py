@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .clone_view import EventCloneView
 from .collaborator_views import (
     EventCollaboratorDetailView,
     EventCollaboratorListView,
@@ -60,6 +61,11 @@ from .workspace_views import (
 
 urlpatterns = [
     path("", EventListCreateView.as_view(), name="event-list"),
+    path(
+        "<uuid:event_id>/clone/",
+        EventCloneView.as_view(),
+        name="event-clone",
+    ),
     path(
         "dashboard-summary/", DashboardSummaryView.as_view(), name="dashboard-summary"
     ),
