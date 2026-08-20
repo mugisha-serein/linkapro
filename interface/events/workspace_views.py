@@ -486,7 +486,7 @@ class EventActivityView(PlannerWorkspaceView):
         if not event:
             return self.not_found()
         items = EventActivityLog.objects.filter(
-            event_id=event.id, event__planner_id=request.user.id
+            event_id=event.id, event__planner_id=request.user.id, is_archived=False
         ).select_related("actor")
         return Response(
             {
