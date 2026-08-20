@@ -17,8 +17,8 @@ from domain.events.event.value_objects import EventType
 __all__ = [
     "Event",
     "EventNotFound",
-    "EventType",
     "EventStatus",
+    "EventType",
     "InvalidEventDetails",
     "InvalidStatusTransition",
     "can_transition",

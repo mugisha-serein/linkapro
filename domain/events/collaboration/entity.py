@@ -6,9 +6,9 @@ from datetime import datetime
 
 from domain.events._shared.utils import utc_now
 from domain.events.collaboration.errors import (
-    InvalidCollaborator,
-    CannotInviteSelf,
     CannotInviteOwner,
+    CannotInviteSelf,
+    InvalidCollaborator,
 )
 from domain.events.collaboration.value_objects import CollaboratorRole
 
@@ -50,13 +50,17 @@ class Collaborator:
         self.updated_at = utc_now()
 
     @staticmethod
-    def validate_cannot_invite_self(invitee_id: uuid.UUID, inviter_id: uuid.UUID) -> None:
+    def validate_cannot_invite_self(
+        invitee_id: uuid.UUID, inviter_id: uuid.UUID
+    ) -> None:
         """Raise if the inviter is trying to invite themselves."""
         if invitee_id == inviter_id:
             raise CannotInviteSelf("You cannot invite yourself as a collaborator.")
 
     @staticmethod
-    def validate_cannot_invite_owner(invitee_id: uuid.UUID, owner_id: uuid.UUID) -> None:
+    def validate_cannot_invite_owner(
+        invitee_id: uuid.UUID, owner_id: uuid.UUID
+    ) -> None:
         """Raise if trying to invite the event owner."""
         if invitee_id == owner_id:
             raise CannotInviteOwner("This user is already the event owner.")

@@ -65,8 +65,14 @@ _BUDGET_TRANSITIONS: dict[BudgetItemStatus, set[BudgetItemStatus]] = {
 }
 
 _VENDOR_TRANSITIONS: dict[VendorRequirementStatus, set[VendorRequirementStatus]] = {
-    VendorRequirementStatus.OPEN: {VendorRequirementStatus.SHORTLISTED, VendorRequirementStatus.BOOKED},
-    VendorRequirementStatus.SHORTLISTED: {VendorRequirementStatus.BOOKED, VendorRequirementStatus.OPEN},
+    VendorRequirementStatus.OPEN: {
+        VendorRequirementStatus.SHORTLISTED,
+        VendorRequirementStatus.BOOKED,
+    },
+    VendorRequirementStatus.SHORTLISTED: {
+        VendorRequirementStatus.BOOKED,
+        VendorRequirementStatus.OPEN,
+    },
     VendorRequirementStatus.BOOKED: set(),
 }
 
@@ -84,7 +90,9 @@ _TRANSITIONS_BY_ENUM = {
 }
 
 
-def validate_status_transition(current_enum_cls, current_value: str, target_value: str) -> None:
+def validate_status_transition(
+    current_enum_cls, current_value: str, target_value: str
+) -> None:
     """Validate that a status transition is allowed. Raises on invalid."""
     from domain.events.workspace.errors import InvalidStatusTransition
 
