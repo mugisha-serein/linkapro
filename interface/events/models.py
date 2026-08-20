@@ -116,6 +116,10 @@ class Event(models.Model):
     )
     is_deleted = models.BooleanField(default=False, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
+    template_version = models.PositiveIntegerField(
+        default=0,
+        help_text="Version of the EventTemplate used to generate the workspace. 0 = no workspace generated yet.",
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
