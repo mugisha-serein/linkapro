@@ -8,8 +8,8 @@ from datetime import datetime
 from domain.events._shared.utils import utc_now
 from domain.events.invitation.errors import (
     GuestHasNoEmail,
-    InvitationAlreadySent,
     InvalidRsvpToken,
+    InvitationAlreadySent,
     MaxRemindersReached,
 )
 from domain.events.invitation.value_objects import InvitationStatus, RsvpResponse
@@ -52,9 +52,7 @@ class GuestInvitation:
     def prepare_to_send(self) -> None:
         """Validate preconditions before sending an invitation."""
         if not self.guest_email:
-            raise GuestHasNoEmail(
-                f"Guest '{self.guest_name}' has no email address."
-            )
+            raise GuestHasNoEmail(f"Guest '{self.guest_name}' has no email address.")
 
     def mark_sent(self) -> None:
         """Record that the invitation email was dispatched."""
@@ -79,13 +77,9 @@ class GuestInvitation:
     def prepare_reminder(self) -> None:
         """Validate preconditions before sending a reminder."""
         if not self.guest_email:
-            raise GuestHasNoEmail(
-                f"Guest '{self.guest_name}' has no email address."
-            )
+            raise GuestHasNoEmail(f"Guest '{self.guest_name}' has no email address.")
         if self.status == InvitationStatus.NOT_SENT:
-            raise InvitationAlreadySent(
-                "Send an invitation before sending reminders."
-            )
+            raise InvitationAlreadySent("Send an invitation before sending reminders.")
         if self.reminder_count >= self.max_reminders:
             raise MaxRemindersReached(
                 f"Maximum reminders ({self.max_reminders}) already sent."

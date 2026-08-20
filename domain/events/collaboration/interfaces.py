@@ -14,11 +14,15 @@ class CollaboratorRepository(ABC):
         """Return a collaborator by ID, or None."""
 
     @abstractmethod
-    def get_by_event_and_user(self, event_id: UUID, user_id: UUID) -> Collaborator | None:
+    def get_by_event_and_user(
+        self, event_id: UUID, user_id: UUID
+    ) -> Collaborator | None:
         """Return an active collaborator for a specific event and user, or None."""
 
     @abstractmethod
-    def list_by_event(self, event_id: UUID, include_inactive: bool = False) -> list[Collaborator]:
+    def list_by_event(
+        self, event_id: UUID, include_inactive: bool = False
+    ) -> list[Collaborator]:
         """Return all collaborators for an event."""
 
     @abstractmethod

@@ -12,8 +12,6 @@ from datetime import date, datetime
 from domain.events._shared.utils import utc_now
 from domain.events.workspace.errors import (
     ConcurrencyConflict,
-    StageNotFoundError,
-    TaskNotFoundError,
 )
 from domain.events.workspace.value_objects import (
     BudgetItemStatus,
@@ -213,6 +211,7 @@ class EventQuestionAnswer:
 
 
 # ── Optimistic locking helper ──────────────────────────────────────
+
 
 def check_version(entity, expected_version: int) -> None:
     """Raise ConcurrencyConflict if the entity version doesn't match."""
