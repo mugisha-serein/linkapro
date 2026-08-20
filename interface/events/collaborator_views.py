@@ -143,17 +143,22 @@ class EventCollaboratorListView(APIView):
             )
 
         # Send invitation email notification (best-effort, non-blocking).
-        _send_collaborator_invite_email(
+        email_sent = _send_collaborator_invite_email(
             event=event,
             invitee=invitee,
             inviter=request.user,
             role=data["role"],
         )
 
-        return Response(
-            EventCollaboratorSerializer(collaborator).data,
-            status=status.HTTP_201_CREATED,
-        )
+        response_data = EventCollaboratorSerializer(collaborator).data
+        response_data["email_sent"] = email_sent
+        if not email_sent:
+            response_data["email_notice"] = (
+                "Collaborator added but the invitation email could not be sent. "
+                "They can still access the event by logging in."
+            )
+
+        return Response(response_data, status=status.HTTP_201_CREATED)
 
 
 class EventCollaboratorDetailView(APIView):
@@ -216,27 +221,35 @@ class EventCollaboratorDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
-def _send_collaborator_invite_email(*, event, invitee, inviter, role: str) -> None:
-    """Send a best-effort email notification when a collaborator is invited.
+def _send_collaborator_invite_email(*, event, invitee, inviter, role: str) -> bool:
+    """Send an email notification when a collaborator is invited.
 
-    Respects the invitee's notification preferences.  Failures are logged
-    but do not block the response.
+    Returns True if the email task was dispatched successfully, False otherwise.
+    Respects the invitee's notification preferences.
     """
-    try:
-        from interface.events.models import NotificationPreference
-        from tasks.notifications import send_email_task
+    from interface.events.models import NotificationPreference
+    from tasks.notifications import send_email_task
 
-        # Check if the invitee has opted out.
+    # Check if the invitee has opted out.
+    try:
         prefs = NotificationPreference.objects.filter(user=invitee).first()
         if prefs and not prefs.collaborator_invite:
-            return
+            logger.info(
+                "collaborator_invite_email_skipped_opt_out",
+                extra={"event_id": str(event.id), "invitee_email": invitee.email},
+            )
+            return False
+    except Exception:
+        # If we can't check preferences, proceed with sending.
+        pass
 
-        role_display = dict(EventCollaborator.Role.choices).get(role, role)
-        inviter_display = inviter.get_full_name() or inviter.email
-        invitee_display = invitee.get_full_name() or invitee.email
+    role_display = dict(EventCollaborator.Role.choices).get(role, role)
+    inviter_display = inviter.get_full_name() or inviter.email
+    invitee_display = invitee.get_full_name() or invitee.email
 
-        login_url = getattr(django_settings, "FRONTEND_URL", "") + "/login"
+    login_url = getattr(django_settings, "FRONTEND_URL", "") + "/login"
 
+    try:
         send_email_task.delay(
             to=invitee.email,
             template="collaborator_invited",
@@ -249,8 +262,13 @@ def _send_collaborator_invite_email(*, event, invitee, inviter, role: str) -> No
                 "login_url": login_url,
             },
         )
+        logger.info(
+            "collaborator_invite_email_dispatched",
+            extra={"event_id": str(event.id), "invitee_email": invitee.email},
+        )
+        return True
     except Exception:
-        logger.warning(
+        logger.error(
             "collaborator_invite_email_failed",
             extra={
                 "event_id": str(event.id),
@@ -258,3 +276,4 @@ def _send_collaborator_invite_email(*, event, invitee, inviter, role: str) -> No
             },
             exc_info=True,
         )
+        return False
