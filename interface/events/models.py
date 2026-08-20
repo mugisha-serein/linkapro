@@ -170,22 +170,30 @@ class EventCollaborator(models.Model):
     invited_by = models.ForeignKey(
         User, on_delete=models.SET_NULL, null=True, related_name="event_invitations"
     )
+    is_active = models.BooleanField(
+        default=True, db_index=True,
+        help_text="Soft-delete flag. Inactive collaborators are excluded from normal queries.",
+    )
+    removed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["event", "user"], name="unique_event_collaborator"
+                fields=["event", "user"],
+                name="unique_event_collaborator",
+                condition=models.Q(is_active=True),
             ),
         ]
         indexes = [
-            models.Index(fields=["event", "role"]),
+            models.Index(fields=["event", "role", "is_active"]),
             models.Index(fields=["user"]),
         ]
 
     def __str__(self):
-        return f"{self.user.email} → {self.event.name} ({self.role})"
+        status = "active" if self.is_active else "removed"
+        return f"{self.user.email} → {self.event.name} ({self.role}, {status})"
 
 
 class EventVendorAssignment(models.Model):
@@ -784,6 +792,10 @@ class EventActivityLog(models.Model):
     entity_type = models.CharField(max_length=100, blank=True)
     entity_id = models.UUIDField(blank=True, null=True)
     details = models.JSONField(default=dict, blank=True)
+    is_archived = models.BooleanField(
+        default=False, db_index=True,
+        help_text="Soft-delete flag. Archived logs are excluded from normal queries.",
+    )
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
@@ -791,6 +803,7 @@ class EventActivityLog(models.Model):
         indexes = [
             models.Index(fields=["event", "-created_at"]),
             models.Index(fields=["event", "action"]),
+            models.Index(fields=["is_archived", "created_at"]),
         ]
 
 
