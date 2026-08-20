@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body style="margin: 0; padding: 0; background-color: #f8f9fa; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;">
+  <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8f9fa; padding: 40px 0;">
+    <tr>
+      <td align="center">
+        <table width="600" cellpadding="0" cellspacing="0" style="background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.06);">
+          <tr>
+            <td style="background: linear-gradient(135deg, #f59e0b, #f97316); padding: 40px; text-align: center;">
+              <h1 style="color: #ffffff; font-size: 24px; margin: 0; font-weight: 700;">RSVP Reminder</h1>
+              <p style="color: rgba(255,255,255,0.85); font-size: 14px; margin: 8px 0 0;">{{ event_name }}</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="padding: 32px 40px;">
+              <p style="color: #1f2937; font-size: 16px; line-height: 1.6; margin: 0 0 20px;">Hi {{ guest_name }},</p>
+              <p style="color: #4b5563; font-size: 15px; line-height: 1.6; margin: 0 0 24px;">
+                We haven't heard from you yet! <strong>{{ planner_name }}</strong> is waiting for your RSVP for <strong>{{ event_name }}</strong>.
+              </p>
+              <table width="100%" cellpadding="0" cellspacing="0" style="background-color: #fffbeb; border: 1px solid #fef3c7; border-radius: 12px; padding: 16px; margin-bottom: 24px;">
+                <tr>
+                  <td style="padding: 4px 16px;">
+                    <p style="color: #92400e; font-size: 14px; margin: 0;">📅 <strong>Event Date:</strong> {{ event_date }}</p>
+                  </td>
+                </tr>
+              </table>
+              <table width="100%" cellpadding="0" cellspacing="0">
+                <tr>
+                  <td align="center">
+                    <a href="{{ rsvp_link }}" style="display: inline-block; background-color: #f59e0b; color: #ffffff; font-size: 16px; font-weight: 700; text-decoration: none; padding: 14px 40px; border-radius: 12px;">RSVP Now</a>
+                  </td>
+                </tr>
+              </table>
+              <p style="color: #9ca3af; font-size: 13px; text-align: center; margin: 20px 0 0;">This is a friendly reminder. Please respond when you can.</p>
+            </td>
+          </tr>
+          <tr>
+            <td style="background-color: #f9fafb; padding: 20px 40px; text-align: center; border-top: 1px solid #f3f4f6;">
+              <p style="color: #9ca3af; font-size: 12px; margin: 0;">Sent via LinkaPro</p>
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  </table>
+</body>
+</html>
