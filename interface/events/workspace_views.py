@@ -595,3 +595,36 @@ def serialize_vendor(vendor):
         "starting_price": str(package.price) if package else None,
         "currency": package.currency if package else getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
     }
+
+
+# ------------------------------------------------------------------
+# Workspace upgrade / migration
+# ------------------------------------------------------------------
+
+
+class WorkspaceUpgradeStatusView(PlannerWorkspaceView):
+    """Check whether a template upgrade is available for this workspace."""
+
+    def get(self, request, event_id):
+        from .workspace_service import check_workspace_upgrade
+
+        event = self.get_event(request, event_id)
+        if not event:
+            return self.not_found()
+
+        result = check_workspace_upgrade(event)
+        return Response(result)
+
+
+class WorkspaceUpgradeView(PlannerWorkspaceView):
+    """Migrate the workspace to the latest template version."""
+
+    def post(self, request, event_id):
+        from .workspace_service import migrate_event_workspace
+
+        event = self.get_event(request, event_id)
+        if not event:
+            return self.not_found()
+
+        result = migrate_event_workspace(event)
+        return Response(result)

@@ -16,6 +16,10 @@ from .vendor_portal_views import (
     VendorPortalEventDetailView,
     VendorPortalEventListView,
 )
+from .workspace_views import (
+    WorkspaceUpgradeStatusView,
+    WorkspaceUpgradeView,
+)
 from .views import (
     BudgetLineDetailView,
     BudgetLineListCreateView,
@@ -164,6 +168,16 @@ urlpatterns = [
         "<uuid:event_id>/workspace/activity/",
         EventActivityView.as_view(),
         name="event-workspace-activity",
+    ),
+    path(
+        "<uuid:event_id>/workspace/upgrade-status/",
+        WorkspaceUpgradeStatusView.as_view(),
+        name="event-workspace-upgrade-status",
+    ),
+    path(
+        "<uuid:event_id>/workspace/upgrade/",
+        WorkspaceUpgradeView.as_view(),
+        name="event-workspace-upgrade",
     ),
     path(
         "<uuid:event_id>/checklists/",
