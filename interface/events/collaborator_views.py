@@ -89,35 +89,44 @@ class EventCollaboratorListView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Validate vendor_profile for vendor_read role.
+        # Resolve vendor_profile for vendor_read role.
+        # If an explicit vendor_profile_id is provided, validate it;
+        # otherwise auto-resolve from the invitee's approved profile.
         vendor_profile = None
         if data["role"] == EventCollaborator.Role.VENDOR_READ:
-            vendor_profile_id = data.get("vendor_profile_id")
-            if not vendor_profile_id:
-                return Response(
-                    {
-                        "vendor_profile_id": [
-                            "A vendor_profile_id is required for the vendor_read role."
-                        ]
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
             from interface.vendors.models import VendorProfile
 
-            vendor_profile = VendorProfile.objects.filter(
-                id=vendor_profile_id,
-                user=invitee,
-                status=VendorProfile.Status.APPROVED,
-            ).first()
-            if not vendor_profile:
-                return Response(
-                    {
-                        "vendor_profile_id": [
-                            "Invalid vendor profile. Must be an approved profile belonging to this user."
-                        ]
-                    },
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+            vendor_profile_id = data.get("vendor_profile_id")
+            if vendor_profile_id:
+                vendor_profile = VendorProfile.objects.filter(
+                    id=vendor_profile_id,
+                    user=invitee,
+                    status=VendorProfile.Status.APPROVED,
+                ).first()
+                if not vendor_profile:
+                    return Response(
+                        {
+                            "vendor_profile_id": [
+                                "Invalid vendor profile. Must be an approved profile belonging to this user."
+                            ]
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+            else:
+                # Auto-resolve: find the invitee's approved vendor profile.
+                vendor_profile = VendorProfile.objects.filter(
+                    user=invitee,
+                    status=VendorProfile.Status.APPROVED,
+                ).first()
+                if not vendor_profile:
+                    return Response(
+                        {
+                            "email": [
+                                "This user does not have an approved vendor profile."
+                            ]
+                        },
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
 
         try:
             collaborator = EventCollaborator.objects.create(
