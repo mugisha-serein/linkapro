@@ -11,6 +11,7 @@ import logging
 
 from django.conf import settings as django_settings
 from django.db import IntegrityError
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -41,7 +42,7 @@ class EventCollaboratorListView(APIView):
             )
 
         collaborators = EventCollaborator.objects.filter(
-            event=event
+            event=event, is_active=True
         ).select_related("user", "invited_by", "vendor_profile")
 
         return Response(
@@ -128,19 +129,34 @@ class EventCollaboratorListView(APIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-        try:
-            collaborator = EventCollaborator.objects.create(
-                event=event,
-                user=invitee,
-                role=data["role"],
-                vendor_profile=vendor_profile,
-                invited_by=request.user,
+        # Check for existing soft-deleted collaborator — reactivate if found.
+        existing = EventCollaborator.objects.filter(
+            event=event, user=invitee, is_active=False
+        ).first()
+        if existing:
+            existing.is_active = True
+            existing.role = data["role"]
+            existing.vendor_profile = vendor_profile
+            existing.invited_by = request.user
+            existing.removed_at = None
+            existing.save(
+                update_fields=["is_active", "role", "vendor_profile", "invited_by", "removed_at", "updated_at"]
             )
-        except IntegrityError:
-            return Response(
-                {"email": ["This user is already a collaborator on this event."]},
-                status=status.HTTP_409_CONFLICT,
-            )
+            collaborator = existing
+        else:
+            try:
+                collaborator = EventCollaborator.objects.create(
+                    event=event,
+                    user=invitee,
+                    role=data["role"],
+                    vendor_profile=vendor_profile,
+                    invited_by=request.user,
+                )
+            except IntegrityError:
+                return Response(
+                    {"email": ["This user is already a collaborator on this event."]},
+                    status=status.HTTP_409_CONFLICT,
+                )
 
         # Send invitation email notification (best-effort, non-blocking).
         email_sent = _send_collaborator_invite_email(
@@ -217,7 +233,9 @@ class EventCollaboratorDetailView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        collaborator.delete()
+        collaborator.is_active = False
+        collaborator.removed_at = timezone.now()
+        collaborator.save(update_fields=["is_active", "removed_at", "updated_at"])
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

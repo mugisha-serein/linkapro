@@ -489,6 +489,14 @@ CELERY_BEAT_SCHEDULE = {
             minute=f"*/{CELERY_BEAT_VERIFICATION_REMINDER_INTERVAL_MINUTES}"
         ),
     },
+    "archive-old-activity-logs": {
+        "task": "tasks.activity_log_cleanup.archive_old_activity_logs",
+        "schedule": crontab(hour=3, minute=0),  # Daily at 3 AM
+    },
+    "delete-old-archived-logs": {
+        "task": "tasks.activity_log_cleanup.delete_old_archived_logs",
+        "schedule": crontab(hour=4, minute=0, day_of_week=0),  # Weekly Sunday 4 AM
+    },
 }
 
 
