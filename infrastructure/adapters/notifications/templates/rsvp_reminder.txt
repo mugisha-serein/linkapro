@@ -1,0 +1,15 @@
+Subject: Reminder: Please RSVP for {{ event_name }}
+Hi {{ guest_name }},
+
+This is a friendly reminder that we haven't received your RSVP for {{ event_name }}.
+
+Event Date: {{ event_date }}
+
+Please take a moment to confirm your attendance:
+
+{{ rsvp_link }}
+
+Thank you!
+
+Best regards,
+The LinkaPro Team
