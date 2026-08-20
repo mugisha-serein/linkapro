@@ -206,7 +206,7 @@ def check_workspace_upgrade(event: Event) -> dict:
         }
 
     current = event.template_version
-n    latest = template.version
+    latest = template.version
 
     changes = []
     if latest > current:
