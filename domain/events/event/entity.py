@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from domain.events.event.errors import InvalidEventDetails
-from domain.events.event.status import ARCHIVED, CANCELLED, EventStatus
+from domain.events.event.status import EventStatus
 from domain.events.event.value_objects import EventType
 from domain.events.shared.aggregate_root import AggregateRoot
 from domain.events.shared.money import Money
@@ -16,7 +16,9 @@ MAX_NAME_LENGTH = 200
 MAX_VENUE_LENGTH = 300
 MAX_EXPECTED_GUESTS = 100_000
 
-_TERMINAL_STATUSES: frozenset[EventStatus] = frozenset({ARCHIVED, CANCELLED})
+_TERMINAL_STATUSES: frozenset[EventStatus] = frozenset(
+    {EventStatus.ARCHIVED, EventStatus.CANCELLED}
+)
 
 
 @dataclass(frozen=True)
