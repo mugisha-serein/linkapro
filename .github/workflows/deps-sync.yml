@@ -25,5 +25,8 @@ jobs:
         with:
           enable-cache: true
 
+      - name: Install dependencies
+        run: uv sync
+
       - name: Check dependency sync (requirements vs pyproject.toml)
         run: uv run python scripts/check_deps_sync.py
