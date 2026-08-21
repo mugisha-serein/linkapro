@@ -39,3 +39,7 @@ class InvalidStatusTransition(WorkspaceError):
 
 class ConcurrencyConflict(WorkspaceError):
     """Raised when an optimistic locking version conflict is detected."""
+
+
+class InvalidDocumentURL(WorkspaceError):
+    """Raised when a document URL uses a disallowed scheme or host."""

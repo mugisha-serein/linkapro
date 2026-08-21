@@ -8,7 +8,7 @@ from domain.events.budget.entity import BudgetLine
 from domain.events.budget.errors import BudgetLineNotFound
 from domain.events.budget.interfaces import IBudgetLineRepository
 from domain.events.budget.value_objects import BudgetCategory
-from domain.events.domain_events import BudgetLineAdded
+from domain.events.budget.events import BudgetLineAdded
 from domain.shared.utils import utc_now
 
 

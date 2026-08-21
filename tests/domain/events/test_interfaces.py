@@ -7,24 +7,22 @@ from unittest.mock import call, create_autospec
 
 import pytest
 
-from domain.events.entities import (
-    BudgetCategory,
-    BudgetLine,
-    Checklist,
-    ChecklistItem,
-    Event,
-    EventType,
-    GuestEntry,
-    TimelineBlock,
-)
-from domain.events.interfaces import (
-    IBudgetLineRepository,
+from domain.events.budget.entity import BudgetLine
+from domain.events.budget.interfaces import IBudgetLineRepository
+from domain.events.budget.value_objects import BudgetCategory
+from domain.events.checklists.entity import Checklist
+from domain.events.checklists.interfaces import (
     IChecklistItemRepository,
     IChecklistRepository,
-    IEventRepository,
-    IGuestEntryRepository,
-    ITimelineBlockRepository,
 )
+from domain.events.checklists.item import ChecklistItem
+from domain.events.event.entity import Event
+from domain.events.event.interfaces import IEventRepository
+from domain.events.event.value_objects import EventType
+from domain.events.guests.entity import GuestEntry
+from domain.events.guests.interfaces import IGuestEntryRepository
+from domain.events.timeline.entity import TimelineBlock
+from domain.events.timeline.interfaces import ITimelineBlockRepository
 
 
 @dataclass(frozen=True)
