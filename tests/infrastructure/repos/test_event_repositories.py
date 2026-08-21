@@ -12,8 +12,8 @@ from domain.events.event.entity import Event
 from domain.events.event.value_objects import EventType
 from domain.events.guests.entity import GuestEntry
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
-from domain.events.timeline.entity import TimelineBlock
 from domain.events.shared.money import Money
+from domain.events.timeline.entity import TimelineBlock
 from infrastructure.repos.django_budget_line_repository import (
     DjangoBudgetLineRepository,
 )

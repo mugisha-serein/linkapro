@@ -8,7 +8,6 @@ through these entities to ensure invariants are enforced.
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from decimal import Decimal
 from urllib.parse import urlparse
 
 from domain.events.shared.money import Money
@@ -41,7 +40,9 @@ _ALLOWED_URL_SCHEMES: frozenset[str] = frozenset({"https"})
 
 # If documents are self-hosted, restrict to your own bucket / CDN domain.
 # Set to None to allow any hostname (only use during development).
-_ALLOWED_URL_HOSTS: frozenset[str] | None = None  # e.g. frozenset({"storage.example.com"})
+_ALLOWED_URL_HOSTS: frozenset[str] | None = (
+    None  # e.g. frozenset({"storage.example.com"})
+)
 
 
 def _coerce_to_enum(enum_cls, value):
@@ -81,7 +82,9 @@ class EventStage:
     @staticmethod
     def _validate_name(name: str) -> None:
         if len(name) > MAX_NAME_LENGTH:
-            raise WorkspaceError(f"Stage name must not exceed {MAX_NAME_LENGTH} characters")
+            raise WorkspaceError(
+                f"Stage name must not exceed {MAX_NAME_LENGTH} characters"
+            )
 
 
 @dataclass
@@ -129,7 +132,9 @@ class EventTask:
     @staticmethod
     def _validate_title(title: str) -> None:
         if len(title) > MAX_TITLE_LENGTH:
-            raise WorkspaceError(f"Task title must not exceed {MAX_TITLE_LENGTH} characters")
+            raise WorkspaceError(
+                f"Task title must not exceed {MAX_TITLE_LENGTH} characters"
+            )
 
 
 @dataclass
@@ -194,7 +199,9 @@ class EventBudgetItem:
     @staticmethod
     def _validate_item(item: str) -> None:
         if len(item) > MAX_TITLE_LENGTH:
-            raise WorkspaceError(f"Budget item name must not exceed {MAX_TITLE_LENGTH} characters")
+            raise WorkspaceError(
+                f"Budget item name must not exceed {MAX_TITLE_LENGTH} characters"
+            )
 
 
 @dataclass

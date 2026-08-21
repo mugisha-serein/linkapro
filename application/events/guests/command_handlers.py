@@ -4,9 +4,9 @@ import uuid
 
 from application.events.commands import AddGuestCommand, UpdateGuestCommand
 from application.events.dtos import GuestEntryDTO
-from domain.events.guests.events import GuestAdded
 from domain.events.guests.entity import GuestEntry
 from domain.events.guests.errors import GuestNotFound
+from domain.events.guests.events import GuestAdded
 from domain.events.guests.interfaces import IGuestEntryRepository
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
 from domain.shared.utils import utc_now

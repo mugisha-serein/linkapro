@@ -15,9 +15,7 @@ MAX_TABLE_ASSIGNMENT_LENGTH = 50
 MAX_NOTES_LENGTH = 5000
 
 # RFC-lite email pattern — validates structure without being overly strict.
-_EMAIL_RE = re.compile(
-    r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$"
-)
+_EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
 # Characters that must never appear in email fields (CRLF injection vector).
 _CONTROL_CHARS = frozenset({"\r", "\n", "\0"})

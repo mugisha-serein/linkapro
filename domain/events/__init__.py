@@ -27,6 +27,7 @@ from domain.events.collaboration import (
     CollaboratorRoleChanged,
     InvalidCollaborator,
 )
+from domain.events.event.errors import EventLocked
 
 # ── Event aggregate ──
 from domain.events.event.status import (
@@ -105,7 +106,6 @@ __all__ = [
     "CannotInviteOwner",
     "CannotInviteSelf",
     "CannotModifyOwner",
-    # Collaboration
     "Collaborator",
     "CollaboratorAlreadyExists",
     "CollaboratorError",
@@ -123,14 +123,12 @@ __all__ = [
     "EventDocument",
     "EventQuestionAnswer",
     "EventStage",
-    # Event status
     "EventStatus",
     "EventStatusTransitionError",
     "EventTask",
     "EventTimelineItem",
     "EventVendorRequirement",
     "GuestHasNoEmail",
-    # Invitation
     "GuestInvitation",
     "InvalidCollaborator",
     "InvalidRsvpToken",
