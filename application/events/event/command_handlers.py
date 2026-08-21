@@ -9,7 +9,7 @@ from application.events.commands import (
     UpdateEventCommand,
 )
 from application.events.dtos import EventDTO
-from domain.events.domain_events import EventCreated
+from domain.events.event.entity import EventCreated
 from domain.events.event.entity import Event
 from domain.events.event.errors import EventNotFound
 from domain.events.event.interfaces import IEventRepository

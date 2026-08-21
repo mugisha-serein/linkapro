@@ -2,8 +2,8 @@ import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import TimelineBlock as DomainBlock
-from domain.events.interfaces import ITimelineBlockRepository
+from domain.events.timeline.entity import TimelineBlock as DomainBlock
+from domain.events.timeline.interfaces import ITimelineBlockRepository
 from interface.events.models import Event as DjangoEvent
 from interface.events.models import TimelineBlock as DjangoBlock
 

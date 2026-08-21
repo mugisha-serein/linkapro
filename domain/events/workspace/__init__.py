@@ -19,6 +19,7 @@ from domain.events.workspace.errors import (
     BudgetItemNotFoundError,
     ConcurrencyConflict,
     DocumentNotFoundError,
+    InvalidDocumentURL,
     InvalidStatusTransition,
     QuestionNotFoundError,
     StageNotFoundError,
@@ -47,6 +48,7 @@ from domain.events.workspace.interfaces import (
 )
 from domain.events.workspace.value_objects import (
     BudgetItemStatus,
+    DocumentType,
     StageStatus,
     TaskStatus,
     TimelineItemStatus,
@@ -66,6 +68,7 @@ __all__ = [
     "ConcurrencyConflict",
     "DocumentNotFoundError",
     "DocumentRepository",
+    "DocumentType",
     # Entities
     "EventBudgetItem",
     "EventDocument",
@@ -74,6 +77,7 @@ __all__ = [
     "EventTask",
     "EventTimelineItem",
     "EventVendorRequirement",
+    "InvalidDocumentURL",
     "InvalidStatusTransition",
     "QuestionAnswerRepository",
     "QuestionNotFoundError",

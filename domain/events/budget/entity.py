@@ -3,12 +3,18 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
-from domain.events.budget.errors import NegativeBudgetAmount
+from domain.events.budget.errors import BudgetAmountExceedsLimit, NegativeBudgetAmount
 from domain.events.budget.value_objects import BudgetCategory
 from domain.events.shared.money import Money
 from domain.shared.utils import utc_now
 
 BudgetAmountInput = Money | Decimal | int | str | float
+
+# ── Constants ──────────────────────────────────────────────────────
+
+MAX_DESCRIPTION_LENGTH = 5000
+MAX_NOTES_LENGTH = 5000
+MAX_PER_LINE_MULTIPLIER = 10  # reject lines > 10x event total_budget
 
 
 @dataclass
@@ -32,6 +38,9 @@ class BudgetLine:
         self._validate_amount(self.estimated_cost, "Estimated cost")
         if self.actual_cost is not None:
             self._validate_amount(self.actual_cost, "Actual cost")
+        self._validate_description(self.description)
+        if self.notes is not None:
+            self._validate_notes(self.notes)
 
     def update_estimate(self, estimated_cost: BudgetAmountInput) -> None:
         amount = self._coerce_money(estimated_cost)
@@ -55,3 +64,17 @@ class BudgetLine:
     def _validate_amount(amount: Money, label: str) -> None:
         if amount < Money(0):
             raise NegativeBudgetAmount(f"{label} must be greater than or equal to 0")
+
+    @staticmethod
+    def _validate_description(description: str) -> None:
+        if len(description) > MAX_DESCRIPTION_LENGTH:
+            raise NegativeBudgetAmount(
+                f"Description must not exceed {MAX_DESCRIPTION_LENGTH} characters"
+            )
+
+    @staticmethod
+    def _validate_notes(notes: str) -> None:
+        if len(notes) > MAX_NOTES_LENGTH:
+            raise NegativeBudgetAmount(
+                f"Notes must not exceed {MAX_NOTES_LENGTH} characters"
+            )

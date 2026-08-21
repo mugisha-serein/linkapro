@@ -2,9 +2,9 @@ import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import BudgetCategory
-from domain.events.entities import BudgetLine as DomainLine
-from domain.events.interfaces import IBudgetLineRepository
+from domain.events.budget.entity import BudgetLine as DomainLine
+from domain.events.budget.interfaces import IBudgetLineRepository
+from domain.events.budget.value_objects import BudgetCategory
 from interface.events.models import BudgetLine as DjangoLine
 from interface.events.models import Event as DjangoEvent
 
