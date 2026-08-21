@@ -171,7 +171,8 @@ class EventCollaborator(models.Model):
         User, on_delete=models.SET_NULL, null=True, related_name="event_invitations"
     )
     is_active = models.BooleanField(
-        default=True, db_index=True,
+        default=True,
+        db_index=True,
         help_text="Soft-delete flag. Inactive collaborators are excluded from normal queries.",
     )
     removed_at = models.DateTimeField(null=True, blank=True)
@@ -376,7 +377,9 @@ class GuestInvitation(models.Model):
         max_length=20, choices=Status.choices, default=Status.NOT_SENT
     )
     rsvp_token = models.CharField(
-        max_length=64, unique=True, db_index=True,
+        max_length=64,
+        unique=True,
+        db_index=True,
         help_text="Public token the guest uses to view and submit their RSVP.",
     )
     sent_at = models.DateTimeField(null=True, blank=True)
@@ -388,7 +391,8 @@ class GuestInvitation(models.Model):
         help_text="Maximum number of reminders to send before stopping.",
     )
     opened_at = models.DateTimeField(
-        null=True, blank=True,
+        null=True,
+        blank=True,
         help_text="When the guest first opened the RSVP link.",
     )
     created_at = models.DateTimeField(default=timezone.now)
@@ -793,7 +797,8 @@ class EventActivityLog(models.Model):
     entity_id = models.UUIDField(blank=True, null=True)
     details = models.JSONField(default=dict, blank=True)
     is_archived = models.BooleanField(
-        default=False, db_index=True,
+        default=False,
+        db_index=True,
         help_text="Soft-delete flag. Archived logs are excluded from normal queries.",
     )
     created_at = models.DateTimeField(default=timezone.now)

@@ -19,9 +19,9 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 # Configuration — override via Django settings if needed.
-ARCHIVE_DAYS = 90   # Soft-delete logs older than this.
-DELETE_DAYS = 365   # Hard-delete archived logs older than this.
-BATCH_SIZE = 5000   # Rows per batch to avoid long locks.
+ARCHIVE_DAYS = 90  # Soft-delete logs older than this.
+DELETE_DAYS = 365  # Hard-delete archived logs older than this.
+BATCH_SIZE = 5000  # Rows per batch to avoid long locks.
 
 
 @shared_task(
@@ -67,8 +67,7 @@ def delete_old_archived_logs_task() -> dict:
             EventActivityLog.objects.filter(
                 is_archived=True,
                 created_at__lt=cutoff,
-            )
-            .values_list("id", flat=True)[:BATCH_SIZE]
+            ).values_list("id", flat=True)[:BATCH_SIZE]
         )
 
         if ids_to_delete:
@@ -80,6 +79,9 @@ def delete_old_archived_logs_task() -> dict:
 
     logger.info(
         "activity_log_delete_completed",
-        extra={"deleted_count": deleted_count, "cutoff_days": DELETE_DAYS + ARCHIVE_DAYS},
+        extra={
+            "deleted_count": deleted_count,
+            "cutoff_days": DELETE_DAYS + ARCHIVE_DAYS,
+        },
     )
     return {"deleted": deleted_count}

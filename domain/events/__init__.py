@@ -121,6 +121,7 @@ __all__ = [
     # Workspace
     "EventBudgetItem",
     "EventDocument",
+    "EventLocked",
     "EventQuestionAnswer",
     "EventStage",
     "EventStatus",

@@ -18,7 +18,6 @@ from __future__ import annotations
 
 import logging
 
-from django.conf import settings as django_settings
 from django.db import transaction
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -42,7 +41,7 @@ logger = logging.getLogger(__name__)
 class EventCloneView(APIView):
     """Clone an existing event into a new draft event."""
 
-    permission_classes = [IsAuthenticated, IsPlanner]
+    permission_classes = [IsAuthenticated, IsPlanner]  # noqa: RUF012
 
     def post(self, request, event_id):
         try:
@@ -96,71 +95,78 @@ class EventCloneView(APIView):
                     name=cl.name,
                 )
                 items = ChecklistItem.objects.filter(checklist=cl).order_by("order")
-                ChecklistItem.objects.bulk_create([
-                    ChecklistItem(
-                        checklist=new_list,
-                        description=item.description,
-                        status=ChecklistItem.Status.PENDING,
-                        due_date=None,
-                        assigned_to=item.assigned_to,
-                        order=item.order,
-                    )
-                    for item in items
-                ])
+                ChecklistItem.objects.bulk_create(
+                    [
+                        ChecklistItem(
+                            checklist=new_list,
+                            description=item.description,
+                            status=ChecklistItem.Status.PENDING,
+                            due_date=None,
+                            assigned_to=item.assigned_to,
+                            order=item.order,
+                        )
+                        for item in items
+                    ]
+                )
 
             # 3. Clone budget lines (clear actual costs).
             budget_lines = BudgetLine.objects.filter(event=source)
-            BudgetLine.objects.bulk_create([
-                BudgetLine(
-                    event=new_event,
-                    category=bl.category,
-                    description=bl.description,
-                    estimated_cost=bl.estimated_cost,
-                    actual_cost=None,
-                    currency=bl.currency,
-                    notes=bl.notes,
-                )
-                for bl in budget_lines
-            ])
+            BudgetLine.objects.bulk_create(
+                [
+                    BudgetLine(
+                        event=new_event,
+                        category=bl.category,
+                        description=bl.description,
+                        estimated_cost=bl.estimated_cost,
+                        actual_cost=None,
+                        currency=bl.currency,
+                        notes=bl.notes,
+                    )
+                    for bl in budget_lines
+                ]
+            )
 
             # 4. Clone guests (reset RSVP status).
             guests = GuestEntry.objects.filter(event=source)
-            GuestEntry.objects.bulk_create([
-                GuestEntry(
-                    event=new_event,
-                    full_name=g.full_name,
-                    email=g.email,
-                    phone=g.phone,
-                    rsvp_status=GuestEntry.RSVPStatus.PENDING,
-                    dietary_restrictions=g.dietary_restrictions,
-                    plus_one=g.plus_one,
-                    table_assignment=None,
-                    notes=g.notes,
-                )
-                for g in guests
-            ])
+            GuestEntry.objects.bulk_create(
+                [
+                    GuestEntry(
+                        event=new_event,
+                        full_name=g.full_name,
+                        email=g.email,
+                        phone=g.phone,
+                        rsvp_status=GuestEntry.RSVPStatus.PENDING,
+                        dietary_restrictions=g.dietary_restrictions,
+                        plus_one=g.plus_one,
+                        table_assignment=None,
+                        notes=g.notes,
+                    )
+                    for g in guests
+                ]
+            )
 
             # 5. Clone timeline blocks (shift to new event date).
-            from datetime import timedelta
 
             date_delta = new_date - source.event_date
             blocks = TimelineBlock.objects.filter(event=source).order_by("order")
-            TimelineBlock.objects.bulk_create([
-                TimelineBlock(
-                    event=new_event,
-                    title=blk.title,
-                    start_time=blk.start_time + date_delta,
-                    end_time=blk.end_time + date_delta,
-                    description=blk.description,
-                    location=blk.location,
-                    order=blk.order,
-                )
-                for blk in blocks
-            ])
+            TimelineBlock.objects.bulk_create(
+                [
+                    TimelineBlock(
+                        event=new_event,
+                        title=blk.title,
+                        start_time=blk.start_time + date_delta,
+                        end_time=blk.end_time + date_delta,
+                        description=blk.description,
+                        location=blk.location,
+                        order=blk.order,
+                    )
+                    for blk in blocks
+                ]
+            )
 
             # 6. Generate workspace from template (if applicable).
-            from interface.events.workspace_template_registry import registry
             from interface.events.workspace_service import generate_event_workspace
+            from interface.events.workspace_template_registry import registry
 
             if registry.has_generator(new_event.event_type, new_event.country):
                 try:
@@ -186,7 +192,10 @@ class EventCloneView(APIView):
                 },
             )
 
-        from interface.events.views import serialize_event_dto, _vendors_counts_for_events
+        from interface.events.views import (
+            _vendors_counts_for_events,
+            serialize_event_dto,
+        )
 
         vendors_counts = _vendors_counts_for_events([new_event.id])
         return Response(
