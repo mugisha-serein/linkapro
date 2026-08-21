@@ -17,10 +17,6 @@ from .vendor_portal_views import (
     VendorPortalEventDetailView,
     VendorPortalEventListView,
 )
-from .workspace_views import (
-    WorkspaceUpgradeStatusView,
-    WorkspaceUpgradeView,
-)
 from .views import (
     BudgetLineDetailView,
     BudgetLineListCreateView,
@@ -57,6 +53,8 @@ from .workspace_views import (
     EventVendorRequirementDetailView,
     EventVendorRequirementListView,
     EventWorkspaceView,
+    WorkspaceUpgradeStatusView,
+    WorkspaceUpgradeView,
 )
 
 urlpatterns = [

@@ -77,17 +77,15 @@ class EventListCreateView(APIView):
             invalid = set(requested) - allowed
             if invalid:
                 return Response(
-                    {"status": f"Invalid status filter: {', '.join(invalid)}. "
-                     f"Allowed: {', '.join(sorted(allowed))}"},
+                    {
+                        "status": f"Invalid status filter: {', '.join(invalid)}. "
+                        f"Allowed: {', '.join(sorted(allowed))}"
+                    },
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             events = [e for e in events if e.status in requested]
-        vendors_counts = _vendors_counts_for_events(
-            [e.id for e in events]
-        )
-        return Response(
-            [serialize_event_dto(e, vendors_counts) for e in events]
-        )
+        vendors_counts = _vendors_counts_for_events([e.id for e in events])
+        return Response([serialize_event_dto(e, vendors_counts) for e in events])
 
     def post(self, request):
         serializer = CreateEventSerializer(data=request.data)
@@ -158,7 +156,11 @@ class EventDetailView(APIView):
         if update_fields:
             update_fields.append("updated_at")
             Event.objects.filter(id=event_id).update(
-                **{f: serializer.validated_data[f] for f in update_fields if f != "updated_at"},
+                **{
+                    f: serializer.validated_data[f]
+                    for f in update_fields
+                    if f != "updated_at"
+                },
                 updated_at=timezone.now(),
             )
         vendors_counts = _vendors_counts_for_events([updated.id])
@@ -193,9 +195,7 @@ class EventStatusTransitionView(APIView):
         try:
             updated = command_handlers.transition_status(cmd)
         except (InvalidEventDetails, EventNotFound) as exc:
-            return Response(
-                {"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST
-            )
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         vendors_counts = _vendors_counts_for_events([updated.id])
         return Response(serialize_event_dto(updated, vendors_counts))
 
@@ -228,7 +228,9 @@ class EventBulkStatusTransitionView(APIView):
         valid_statuses = {s[0] for s in Event.Status.choices}
         if target_status not in valid_statuses:
             return Response(
-                {"status": f"Invalid status. Allowed: {', '.join(sorted(valid_statuses))}"},
+                {
+                    "status": f"Invalid status. Allowed: {', '.join(sorted(valid_statuses))}"
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
@@ -584,9 +586,7 @@ def serialize_event_dto(dto, vendors_counts=None):
         "status": getattr(dto, "status", Event.Status.ACTIVE),
         "created_at": dto.created_at.isoformat(),
         "updated_at": dto.updated_at.isoformat(),
-        "vendors_count": vendors_counts.get(
-            dto.id, getattr(dto, "vendors_count", 0)
-        ),
+        "vendors_count": vendors_counts.get(dto.id, getattr(dto, "vendors_count", 0)),
         "progress_percent": getattr(dto, "progress_percent", 0.0),
     }
 
@@ -717,9 +717,7 @@ class DashboardSummaryView(APIView):
 
 
 def serialize_dashboard_summary_dto(dto: DashboardSummaryDTO):
-    vendors_counts = _vendors_counts_for_events(
-        [e.id for e in dto.upcoming_events]
-    )
+    vendors_counts = _vendors_counts_for_events([e.id for e in dto.upcoming_events])
     return {
         "active_events_count": dto.active_events_count,
         "open_tasks_count": dto.open_tasks_count,
