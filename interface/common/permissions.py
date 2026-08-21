@@ -106,9 +106,7 @@ class IsEventOwner(BasePermission):
         if event.status in terminal:
             from rest_framework.exceptions import PermissionDenied
 
-            raise PermissionDenied(
-                f"Event is '{event.status}' and cannot be modified."
-            )
+            raise PermissionDenied(f"Event is '{event.status}' and cannot be modified.")
 
     @staticmethod
     def _fetch_event(event_id):

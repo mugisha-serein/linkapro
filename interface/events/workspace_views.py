@@ -46,7 +46,9 @@ def paginated_response(request, queryset, serializer_class):
     max_size = getattr(django_settings, "WORKSPACE_PAGE_SIZE_MAX", 100)
     try:
         page = max(int(request.query_params.get("page", 1)), 1)
-        page_size = min(max(int(request.query_params.get("page_size", default)), min_size), max_size)
+        page_size = min(
+            max(int(request.query_params.get("page_size", default)), min_size), max_size
+        )
     except ValueError:
         page, page_size = 1, default
     count = queryset.count()
@@ -333,9 +335,7 @@ class WorkspaceDetailView(PlannerWorkspaceView):
             serializer.save()
 
             # Bump version atomically using F() to avoid TOCTOU races.
-            self.model.objects.filter(id=instance.id).update(
-                version=F("version") + 1
-            )
+            self.model.objects.filter(id=instance.id).update(version=F("version") + 1)
 
         log_workspace_activity(
             event, request.user, f"{self.model._meta.model_name}_updated", instance
@@ -593,7 +593,9 @@ def serialize_vendor(vendor):
         "category": vendor.category,
         "service_area": vendor.service_area,
         "starting_price": str(package.price) if package else None,
-        "currency": package.currency if package else getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
+        "currency": package.currency
+        if package
+        else getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
     }
 
 

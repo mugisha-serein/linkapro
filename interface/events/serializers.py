@@ -68,7 +68,9 @@ class CreateEventSerializer(serializers.Serializer):
 
 class UpdateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
-    event_type = serializers.ChoiceField(choices=Event.EventType.choices, required=False)
+    event_type = serializers.ChoiceField(
+        choices=Event.EventType.choices, required=False
+    )
     event_date = serializers.DateField(required=False)
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
     expected_guests = serializers.IntegerField(min_value=0, required=False)
@@ -127,7 +129,9 @@ class AddChecklistItemSerializer(serializers.Serializer):
 
 class UpdateChecklistItemSerializer(serializers.Serializer):
     description = serializers.CharField(required=False)
-    status = serializers.ChoiceField(choices=ChecklistItem.Status.choices, required=False)
+    status = serializers.ChoiceField(
+        choices=ChecklistItem.Status.choices, required=False
+    )
     due_date = serializers.DateField(required=False, allow_null=True)
     assigned_to = serializers.CharField(
         required=False, allow_blank=True, allow_null=True
@@ -142,7 +146,9 @@ class AddBudgetLineSerializer(serializers.Serializer):
         max_digits=12, decimal_places=2, required=False, allow_null=True
     )
     currency = serializers.CharField(
-        max_length=3, required=False, allow_blank=True,
+        max_length=3,
+        required=False,
+        allow_blank=True,
         help_text="ISO 4217 code. Empty inherits from event.",
     )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
@@ -193,7 +199,9 @@ class UpdateGuestSerializer(serializers.Serializer):
     phone = serializers.CharField(
         max_length=30, required=False, allow_blank=True, allow_null=True
     )
-    rsvp_status = serializers.ChoiceField(choices=GuestEntry.RSVPStatus.choices, required=False)
+    rsvp_status = serializers.ChoiceField(
+        choices=GuestEntry.RSVPStatus.choices, required=False
+    )
     dietary_restrictions = serializers.ListField(
         child=serializers.CharField(),
         required=False,
@@ -247,5 +255,7 @@ class AddEventVendorAssignmentSerializer(serializers.Serializer):
 
 
 class UpdateEventVendorAssignmentSerializer(serializers.Serializer):
-    status = serializers.ChoiceField(choices=EventVendorAssignment.Status.choices, required=False)
+    status = serializers.ChoiceField(
+        choices=EventVendorAssignment.Status.choices, required=False
+    )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)

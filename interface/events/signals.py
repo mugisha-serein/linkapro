@@ -8,12 +8,12 @@ from interface.events.workspace_template_registry import registry
 
 
 @receiver(post_save, sender=Event)
-def create_workspace_on_event_create(
-    sender, instance: Event, created: bool, **kwargs
-):
+def create_workspace_on_event_create(sender, instance: Event, created: bool, **kwargs):
     if not created:
         return
     default_country = getattr(django_settings, "DEFAULT_EVENT_COUNTRY", "Rwanda")
-    if not registry.has_generator(instance.event_type, instance.country or default_country):
+    if not registry.has_generator(
+        instance.event_type, instance.country or default_country
+    ):
         return
     generate_event_workspace(instance)

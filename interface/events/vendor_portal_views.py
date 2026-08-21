@@ -27,7 +27,10 @@ def _paginate(request, queryset):
         page = 1
     try:
         page_size = min(
-            max(int(request.query_params.get("page_size", page_size_default)), page_size_min),
+            max(
+                int(request.query_params.get("page_size", page_size_default)),
+                page_size_min,
+            ),
             page_size_max,
         )
     except (TypeError, ValueError):
@@ -51,13 +54,10 @@ class VendorPortalEventListView(APIView):
     permission_classes = [IsAuthenticated, IsVendor]
 
     def get(self, request):
-        collaborator_event_ids = (
-            EventCollaborator.objects.filter(
-                user=request.user,
-                role=EventCollaborator.Role.VENDOR_READ,
-            )
-            .values_list("event_id", flat=True)
-        )
+        collaborator_event_ids = EventCollaborator.objects.filter(
+            user=request.user,
+            role=EventCollaborator.Role.VENDOR_READ,
+        ).values_list("event_id", flat=True)
 
         events = (
             Event.objects.filter(
@@ -86,13 +86,15 @@ class VendorPortalEventListView(APIView):
                 }
             )
 
-        return Response({
-            "count": paginated["count"],
-            "page": paginated["page"],
-            "page_size": paginated["page_size"],
-            "total_pages": paginated["total_pages"],
-            "results": data,
-        })
+        return Response(
+            {
+                "count": paginated["count"],
+                "page": paginated["page"],
+                "page_size": paginated["page_size"],
+                "total_pages": paginated["total_pages"],
+                "results": data,
+            }
+        )
 
 
 class VendorPortalEventDetailView(APIView):
@@ -138,7 +140,6 @@ class VendorPortalEventDetailView(APIView):
                 "country": event.country,
                 "created_at": event.created_at.isoformat(),
                 "updated_at": event.updated_at.isoformat(),
-                "planner_name": event.planner.first_name
-                or event.planner.email,
+                "planner_name": event.planner.first_name or event.planner.email,
             }
         )

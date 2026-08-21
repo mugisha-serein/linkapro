@@ -40,7 +40,9 @@ W_RATING = 15
 W_COMPLETENESS = 5
 
 
-def _score_category(vendor: VendorProfile, requirement: EventVendorRequirement | None) -> float:
+def _score_category(
+    vendor: VendorProfile, requirement: EventVendorRequirement | None
+) -> float:
     """Exact category match = full points; partial = 0."""
     if requirement is None:
         return W_CATEGORY  # no requirement → no penalty
