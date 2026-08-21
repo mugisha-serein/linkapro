@@ -33,7 +33,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-PIN_RE = re.compile(r"^([A-Za-z0-9._-]+)(\[[^\]]*\])?==(\S+)$")
+PIN_RE = re.compile(r"^([A-Za-z0-9._-]+)(\[[^\]]*\])?([><=!~]=?\S+)$")
 
 RUNTIME_FILES = ("base.txt", "fastapi.txt", "production.txt")
 DEV_FILE = "test.txt"
@@ -49,19 +49,18 @@ def normalize_name(name: str) -> str:
 
 
 def parse_pin(pin: str) -> tuple[str, str]:
-    """Parse a single 'name[extras]==version' pin.
+    """Parse a single 'name[extras]<op>version' pin.
 
+    Supports ==, >=, <=, ~=, !=, >, < operators.
     Returns (normalized_name, raw_pin) where raw_pin uses the normalized name
-    but preserves extras and version exactly (e.g. "uvicorn[standard]==0.29.0").
-    Normalizing the name means casing/separator differences between the two
-    files do not false-positive; extras and version still compare exactly.
+    but preserves extras and version spec exactly.
     """
     match = PIN_RE.match(pin.strip())
     if not match:
-        raise ValueError(f"cannot parse pin {pin!r} (expected name[extras]==version)")
-    name, extras, version = match.groups()
+        raise ValueError(f"cannot parse pin {pin!r} (expected name[extras]<op>version)")
+    name, extras, version_spec = match.groups()
     key = normalize_name(name)
-    return key, f"{key}{extras or ''}=={version}"
+    return key, f"{key}{extras or ''}{version_spec}"
 
 
 def parse_requirements(path: Path, _seen: set[Path] | None = None) -> dict[str, str]:

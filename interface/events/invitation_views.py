@@ -20,7 +20,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from interface.common.permissions import IsEventOwner, IsPlanner
-from interface.events.models import Event, GuestEntry, GuestInvitation
+from interface.events.models import GuestEntry, GuestInvitation
 
 
 def _generate_rsvp_token() -> str:
@@ -57,7 +57,9 @@ class GuestSendInvitationView(_GuestInvitationBase):
 
         guest = self._get_guest(event, guest_id)
         if not guest:
-            return Response({"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND
+            )
 
         if not guest.email:
             return Response(
@@ -86,9 +88,7 @@ class GuestSendInvitationView(_GuestInvitationBase):
                 "event_date": event.event_date.isoformat(),
                 "event_venue": event.venue or "TBD",
                 "rsvp_link": rsvp_link,
-                "planner_name": (
-                    event.planner.get_full_name() or event.planner.email
-                ),
+                "planner_name": (event.planner.get_full_name() or event.planner.email),
             },
         )
 
@@ -116,10 +116,15 @@ class GuestSendBulkInvitationsView(_GuestInvitationBase):
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        guests = GuestEntry.objects.filter(event=event).exclude(email__isnull=True).exclude(email="")
+        guests = (
+            GuestEntry.objects.filter(event=event)
+            .exclude(email__isnull=True)
+            .exclude(email="")
+        )
+
+        from django import conf
 
         from tasks.notifications import send_email_task
-        import django.conf as conf
 
         frontend_url = getattr(conf.settings, "FRONTEND_URL", "")
         results = {"sent": 0, "skipped": 0, "failed": 0}
@@ -153,7 +158,7 @@ class GuestSendBulkInvitationsView(_GuestInvitationBase):
                 invitation.sent_at = timezone.now()
                 invitation.save(update_fields=["status", "sent_at", "updated_at"])
                 results["sent"] += 1
-            except Exception:
+            except Exception:  # noqa: BLE001
                 results["failed"] += 1
 
         return Response(results, status=status.HTTP_200_OK)
@@ -169,7 +174,9 @@ class GuestSendReminderView(_GuestInvitationBase):
 
         guest = self._get_guest(event, guest_id)
         if not guest:
-            return Response({"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND
+            )
 
         if not guest.email:
             return Response(
@@ -181,12 +188,15 @@ class GuestSendReminderView(_GuestInvitationBase):
 
         if invitation.reminder_count >= invitation.max_reminders:
             return Response(
-                {"error": f"Maximum reminders ({invitation.max_reminders}) already sent."},
+                {
+                    "error": f"Maximum reminders ({invitation.max_reminders}) already sent."
+                },
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
+        from django import conf
+
         from tasks.notifications import send_email_task
-        import django.conf as conf
 
         frontend_url = getattr(conf.settings, "FRONTEND_URL", "")
         rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
@@ -199,9 +209,7 @@ class GuestSendReminderView(_GuestInvitationBase):
                 "event_name": event.name,
                 "event_date": event.event_date.isoformat(),
                 "rsvp_link": rsvp_link,
-                "planner_name": (
-                    event.planner.get_full_name() or event.planner.email
-                ),
+                "planner_name": (event.planner.get_full_name() or event.planner.email),
             },
         )
 
@@ -231,12 +239,17 @@ class GuestSendBulkRemindersView(_GuestInvitationBase):
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        guests = GuestEntry.objects.filter(
-            event=event, rsvp_status=GuestEntry.RSVPStatus.PENDING
-        ).exclude(email__isnull=True).exclude(email="")
+        guests = (
+            GuestEntry.objects.filter(
+                event=event, rsvp_status=GuestEntry.RSVPStatus.PENDING
+            )
+            .exclude(email__isnull=True)
+            .exclude(email="")
+        )
+
+        from django import conf
 
         from tasks.notifications import send_email_task
-        import django.conf as conf
 
         frontend_url = getattr(conf.settings, "FRONTEND_URL", "")
         results = {"sent": 0, "skipped": 0, "failed": 0}
@@ -277,7 +290,7 @@ class GuestSendBulkRemindersView(_GuestInvitationBase):
                     ]
                 )
                 results["sent"] += 1
-            except Exception:
+            except Exception:  # noqa: BLE001
                 results["failed"] += 1
 
         return Response(results, status=status.HTTP_200_OK)
@@ -300,9 +313,7 @@ class GuestRsvpSummaryView(_GuestInvitationBase):
         pending = total - responded
 
         invitations = GuestInvitation.objects.filter(guest__event=event)
-        invited = invitations.exclude(
-            status=GuestInvitation.Status.NOT_SENT
-        ).count()
+        invited = invitations.exclude(status=GuestInvitation.Status.NOT_SENT).count()
         reminders_sent = sum(i.reminder_count for i in invitations)
 
         return Response(
@@ -330,7 +341,9 @@ class GuestInvitationStatusView(_GuestInvitationBase):
 
         guest = self._get_guest(event, guest_id)
         if not guest:
-            return Response({"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND)
+            return Response(
+                {"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND
+            )
 
         invitation = GuestInvitation.objects.filter(guest=guest).first()
         if not invitation:
@@ -346,7 +359,9 @@ class GuestInvitationStatusView(_GuestInvitationBase):
             {
                 "id": str(invitation.id),
                 "status": invitation.status,
-                "sent_at": invitation.sent_at.isoformat() if invitation.sent_at else None,
+                "sent_at": invitation.sent_at.isoformat()
+                if invitation.sent_at
+                else None,
                 "last_reminder_at": (
                     invitation.last_reminder_at.isoformat()
                     if invitation.last_reminder_at
@@ -354,7 +369,9 @@ class GuestInvitationStatusView(_GuestInvitationBase):
                 ),
                 "reminder_count": invitation.reminder_count,
                 "max_reminders": invitation.max_reminders,
-                "opened_at": invitation.opened_at.isoformat() if invitation.opened_at else None,
+                "opened_at": invitation.opened_at.isoformat()
+                if invitation.opened_at
+                else None,
             },
             status=status.HTTP_200_OK,
         )

@@ -37,24 +37,18 @@ class EventCollaboratorListView(APIView):
     def get(self, request, event_id):
         event = getattr(request, "event", None)
         if not event:
-            return Response(
-                {"error": "Not found"}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
         collaborators = EventCollaborator.objects.filter(
             event=event, is_active=True
         ).select_related("user", "invited_by", "vendor_profile")
 
-        return Response(
-            EventCollaboratorSerializer(collaborators, many=True).data
-        )
+        return Response(EventCollaboratorSerializer(collaborators, many=True).data)
 
     def post(self, request, event_id):
         event = getattr(request, "event", None)
         if not event:
-            return Response(
-                {"error": "Not found"}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
         # Only the owner can invite collaborators.
         if getattr(request, "event_role", None) != "owner":
@@ -140,7 +134,14 @@ class EventCollaboratorListView(APIView):
             existing.invited_by = request.user
             existing.removed_at = None
             existing.save(
-                update_fields=["is_active", "role", "vendor_profile", "invited_by", "removed_at", "updated_at"]
+                update_fields=[
+                    "is_active",
+                    "role",
+                    "vendor_profile",
+                    "invited_by",
+                    "removed_at",
+                    "updated_at",
+                ]
             )
             collaborator = existing
         else:
@@ -185,9 +186,7 @@ class EventCollaboratorDetailView(APIView):
     def patch(self, request, event_id, collaborator_id):
         event = getattr(request, "event", None)
         if not event:
-            return Response(
-                {"error": "Not found"}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
         if getattr(request, "event_role", None) != "owner":
             return Response(
@@ -214,9 +213,7 @@ class EventCollaboratorDetailView(APIView):
     def delete(self, request, event_id, collaborator_id):
         event = getattr(request, "event", None)
         if not event:
-            return Response(
-                {"error": "Not found"}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
         if getattr(request, "event_role", None) != "owner":
             return Response(
@@ -257,9 +254,12 @@ def _send_collaborator_invite_email(*, event, invitee, inviter, role: str) -> bo
                 extra={"event_id": str(event.id), "invitee_email": invitee.email},
             )
             return False
-    except Exception:
+    except Exception:  # noqa: BLE001
         # If we can't check preferences, proceed with sending.
-        pass
+        logger.debug(
+            "collaborator_invite_prefs_check_failed",
+            extra={"invitee_id": str(invitee.id)},
+        )
 
     role_display = dict(EventCollaborator.Role.choices).get(role, role)
     inviter_display = inviter.get_full_name() or inviter.email
@@ -286,12 +286,11 @@ def _send_collaborator_invite_email(*, event, invitee, inviter, role: str) -> bo
         )
         return True
     except Exception:
-        logger.error(
+        logger.exception(
             "collaborator_invite_email_failed",
             extra={
                 "event_id": str(event.id),
                 "invitee_email": invitee.email,
             },
-            exc_info=True,
         )
         return False

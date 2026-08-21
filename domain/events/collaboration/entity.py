@@ -4,7 +4,6 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from domain.events._shared.utils import utc_now
 from domain.events.collaboration.errors import (
     CannotInviteOwner,
     CannotInviteSelf,
