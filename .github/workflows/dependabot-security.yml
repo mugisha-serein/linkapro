@@ -42,7 +42,7 @@ jobs:
         if: >
           steps.metadata.outputs.alert-severity == 'critical' ||
           steps.metadata.outputs.alert-severity == 'high'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             await github.rest.issues.addLabels({
@@ -54,7 +54,7 @@ jobs:
 
       - name: Add review comment for major bumps
         if: steps.metadata.outputs.update-type == 'version-update:semver-major'
-        uses: actions/github-script@v7
+        uses: actions/github-script@v9
         with:
           script: |
             const dep = '${{ steps.metadata.outputs.dependency-name }}';
