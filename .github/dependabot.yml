@@ -1,8 +1,8 @@
 version: 2
 updates:
-  # Python dependencies (pip / requirements/*.txt)
+  # Python dependencies (pyproject.toml + requirements/*.txt)
   - package-ecosystem: "pip"
-    directory: "/"
+    directory: "/linkapro"
     schedule:
       interval: "weekly"
       day: "monday"
