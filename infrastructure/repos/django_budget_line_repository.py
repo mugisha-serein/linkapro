@@ -59,7 +59,5 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
             updated_at=model.updated_at,
         )
         # Carry the interface-layer currency across the mapping.
-        entity.currency = model.currency or getattr(
-            model.event, "currency", "RWF"
-        )
+        entity.currency = model.currency or getattr(model.event, "currency", "RWF")
         return entity

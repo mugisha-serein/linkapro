@@ -5,7 +5,6 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from domain.events.shared.utils import utc_now
 from domain.events.invitation.errors import (
     ExpiredRsvpToken,
     GuestHasNoEmail,
@@ -16,6 +15,7 @@ from domain.events.invitation.errors import (
     ReminderCooldownNotMet,
 )
 from domain.events.invitation.value_objects import InvitationStatus, RsvpResponse
+from domain.events.shared.utils import utc_now
 
 # ── Constants ──────────────────────────────────────────────────────
 

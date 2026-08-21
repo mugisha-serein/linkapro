@@ -4,13 +4,13 @@ import uuid
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from domain.events.shared.utils import utc_now
 from domain.events.collaboration.errors import (
     CannotInviteOwner,
     CannotInviteSelf,
     InvalidCollaborator,
 )
 from domain.events.collaboration.value_objects import CollaboratorRole
+from domain.events.shared.utils import utc_now
 
 # ── Constants ──────────────────────────────────────────────────────
 
@@ -126,9 +126,7 @@ class Collaborator:
     ) -> None:
         """Ensure role ↔ vendor_profile_id consistency."""
         if role == CollaboratorRole.VENDOR_READ and vendor_profile_id is None:
-            raise InvalidCollaborator(
-                "vendor_read role requires a vendor_profile_id"
-            )
+            raise InvalidCollaborator("vendor_read role requires a vendor_profile_id")
         if role == CollaboratorRole.CO_PLANNER and vendor_profile_id is not None:
             raise InvalidCollaborator(
                 "co_planner role must not have a vendor_profile_id"

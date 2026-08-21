@@ -1,7 +1,5 @@
 """Domain events raised by the workspace aggregate."""
 
-import uuid
-
 
 class StageStatusChanged:
     """Raised when a workspace stage status transitions."""
@@ -48,7 +46,9 @@ class BudgetItemStatusChanged:
 class VendorRequirementStatusChanged:
     """Raised when a vendor requirement status transitions."""
 
-    def __init__(self, event_id, requirement_id, old_status, new_status, changed_by=None):
+    def __init__(
+        self, event_id, requirement_id, old_status, new_status, changed_by=None
+    ):
         self.event_id = event_id
         self.requirement_id = requirement_id
         self.old_status = old_status

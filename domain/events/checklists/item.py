@@ -5,6 +5,8 @@ from datetime import date, datetime
 from domain.events.checklists.errors import InvalidChecklistItem
 from domain.events.checklists.value_objects import (
     ChecklistItemStatus,
+)
+from domain.events.checklists.value_objects import (
     validate_transition as _validate_transition,
 )
 from domain.shared.utils import utc_now

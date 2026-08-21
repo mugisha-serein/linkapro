@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from decimal import Decimal
 
-from domain.events.budget.errors import BudgetAmountExceedsLimit, NegativeBudgetAmount
+from domain.events.budget.errors import NegativeBudgetAmount
 from domain.events.budget.value_objects import BudgetCategory
 from domain.events.shared.money import Money
 from domain.shared.utils import utc_now

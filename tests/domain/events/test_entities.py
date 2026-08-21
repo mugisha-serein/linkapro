@@ -4,26 +4,25 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from freezegun import freeze_time
 
-from domain.events.budget.errors import NegativeBudgetAmount
-from domain.events.checklists.errors import InvalidChecklistItem
-from domain.events.checklists.value_objects import (
-    InvalidChecklistStatusTransition,
-)
 from domain.events.budget.entity import BudgetLine
+from domain.events.budget.errors import NegativeBudgetAmount
 from domain.events.budget.value_objects import BudgetCategory
 from domain.events.checklists.entity import Checklist
+from domain.events.checklists.errors import InvalidChecklistItem
 from domain.events.checklists.item import ChecklistItem
-from domain.events.checklists.value_objects import ChecklistItemStatus
-from domain.events.event.entity import Event
-from domain.events.event.value_objects import EventType
-from domain.events.guests.entity import GuestEntry
-from domain.events.guests.value_objects import RSVPStatus
-from domain.events.timeline.entity import TimelineBlock
-from domain.events.event.entity import EventCreated
+from domain.events.checklists.value_objects import (
+    ChecklistItemStatus,
+    InvalidChecklistStatusTransition,
+)
+from domain.events.event.entity import Event, EventCreated
 from domain.events.event.errors import InvalidEventDetails
 from domain.events.event.status import EventStatus
+from domain.events.event.value_objects import EventType
+from domain.events.guests.entity import GuestEntry
 from domain.events.guests.errors import InvalidGuestEntry
+from domain.events.guests.value_objects import RSVPStatus
 from domain.events.shared.money import Money
+from domain.events.timeline.entity import TimelineBlock
 from domain.events.timeline.errors import InvalidTimelineRange
 
 

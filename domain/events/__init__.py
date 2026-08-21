@@ -27,6 +27,7 @@ from domain.events.collaboration import (
     CollaboratorRoleChanged,
     InvalidCollaborator,
 )
+from domain.events.event.errors import EventLocked
 
 # ── Event aggregate ──
 from domain.events.event.status import (
@@ -39,7 +40,6 @@ from domain.events.event.status import (
 from domain.events.event.status import (
     InvalidStatusTransition as EventStatusTransitionError,
 )
-from domain.events.event.errors import EventLocked
 
 # ── Invitation aggregate ──
 from domain.events.invitation import (
@@ -107,15 +107,14 @@ from domain.events.workspace import (
 
 __all__ = [
     "ARCHIVED",
+    "CANCELLED",
     "BudgetItemNotFoundError",
     "BudgetItemRepository",
     "BudgetItemStatus",
     "BudgetItemStatusChanged",
-    "CANCELLED",
     "CannotInviteOwner",
     "CannotInviteSelf",
     "CannotModifyOwner",
-    # Collaboration
     "Collaborator",
     "CollaboratorAlreadyExists",
     "CollaboratorError",
@@ -129,13 +128,11 @@ __all__ = [
     "DocumentNotFoundError",
     "DocumentRepository",
     "DocumentType",
-    # Workspace
     "EventBudgetItem",
     "EventDocument",
     "EventLocked",
     "EventQuestionAnswer",
     "EventStage",
-    # Event status
     "EventStatus",
     "EventStatusTransitionError",
     "EventTask",
@@ -143,7 +140,6 @@ __all__ = [
     "EventVendorRequirement",
     "ExpiredRsvpToken",
     "GuestHasNoEmail",
-    # Invitation
     "GuestInvitation",
     "InvalidCollaborator",
     "InvalidDocumentURL",
