@@ -19,10 +19,9 @@ class DjangoEventRepository(IEventRepository):
             return None
 
     def list_by_planner(self, planner_id: uuid.UUID) -> list[DomainEvent]:
-        events = (
-            DjangoEvent.objects.filter(planner_id=planner_id, is_deleted=False)
-            .select_related("planner")
-        )
+        events = DjangoEvent.objects.filter(
+            planner_id=planner_id, is_deleted=False
+        ).select_related("planner")
         return [self._to_domain(e) for e in events]
 
     def save(self, domain_event: DomainEvent) -> DomainEvent:

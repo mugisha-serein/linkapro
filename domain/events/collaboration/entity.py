@@ -11,6 +11,7 @@ from domain.events.collaboration.errors import (
     InvalidCollaborator,
 )
 from domain.events.collaboration.value_objects import CollaboratorRole
+from domain.events.shared.utils import utc_now
 
 
 @dataclass
