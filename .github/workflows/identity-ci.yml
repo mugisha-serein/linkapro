@@ -32,7 +32,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync
 
       - name: Run identity tests
         run: uv run pytest tests/domain/identity tests/application/identity tests/interface/identity tests/infrastructure/identity tests/architecture -q --tb=short
