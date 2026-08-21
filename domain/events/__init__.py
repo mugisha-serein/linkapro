@@ -30,8 +30,6 @@ from domain.events.collaboration import (
 
 # ── Event aggregate ──
 from domain.events.event.status import (
-    ARCHIVED,
-    CANCELLED,
     EventStatus,
     can_transition,
     validate_transition,
@@ -39,23 +37,19 @@ from domain.events.event.status import (
 from domain.events.event.status import (
     InvalidStatusTransition as EventStatusTransitionError,
 )
-from domain.events.event.errors import EventLocked
 
 # ── Invitation aggregate ──
 from domain.events.invitation import (
-    ExpiredRsvpToken,
     GuestHasNoEmail,
     GuestInvitation,
     InvalidRsvpToken,
     InvitationAlreadySent,
     InvitationBounced,
     InvitationError,
-    InvitationNotSent,
     InvitationRepository,
     InvitationSent,
     InvitationStatus,
     MaxRemindersReached,
-    ReminderCooldownNotMet,
     ReminderSent,
     RsvpReceived,
     RsvpResponse,
@@ -70,7 +64,6 @@ from domain.events.workspace import (
     ConcurrencyConflict,
     DocumentNotFoundError,
     DocumentRepository,
-    DocumentType,
     EventBudgetItem,
     EventDocument,
     EventQuestionAnswer,
@@ -78,7 +71,6 @@ from domain.events.workspace import (
     EventTask,
     EventTimelineItem,
     EventVendorRequirement,
-    InvalidDocumentURL,
     InvalidStatusTransition,
     QuestionAnswerRepository,
     QuestionNotFoundError,
@@ -106,12 +98,10 @@ from domain.events.workspace import (
 )
 
 __all__ = [
-    "ARCHIVED",
     "BudgetItemNotFoundError",
     "BudgetItemRepository",
     "BudgetItemStatus",
     "BudgetItemStatusChanged",
-    "CANCELLED",
     "CannotInviteOwner",
     "CannotInviteSelf",
     "CannotModifyOwner",
@@ -128,11 +118,9 @@ __all__ = [
     "ConcurrencyConflict",
     "DocumentNotFoundError",
     "DocumentRepository",
-    "DocumentType",
     # Workspace
     "EventBudgetItem",
     "EventDocument",
-    "EventLocked",
     "EventQuestionAnswer",
     "EventStage",
     # Event status
@@ -141,25 +129,21 @@ __all__ = [
     "EventTask",
     "EventTimelineItem",
     "EventVendorRequirement",
-    "ExpiredRsvpToken",
     "GuestHasNoEmail",
     # Invitation
     "GuestInvitation",
     "InvalidCollaborator",
-    "InvalidDocumentURL",
     "InvalidRsvpToken",
     "InvalidStatusTransition",
     "InvitationAlreadySent",
     "InvitationBounced",
     "InvitationError",
-    "InvitationNotSent",
     "InvitationRepository",
     "InvitationSent",
     "InvitationStatus",
     "MaxRemindersReached",
     "QuestionAnswerRepository",
     "QuestionNotFoundError",
-    "ReminderCooldownNotMet",
     "ReminderSent",
     "RsvpReceived",
     "RsvpResponse",
