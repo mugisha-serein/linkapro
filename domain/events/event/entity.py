@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from domain.events.event.errors import InvalidEventDetails
-from domain.events.event.status import EventStatus, ARCHIVED, CANCELLED
+from domain.events.event.status import ARCHIVED, CANCELLED, EventStatus
 from domain.events.event.value_objects import EventType
 from domain.events.shared.aggregate_root import AggregateRoot
 from domain.events.shared.money import Money
@@ -145,7 +145,7 @@ class Event(AggregateRoot):
         than enforcing a hard block, because legitimate over-budget entries
         may exist.
         """
-        total = Decimal("0")
+        total = Decimal(0)
         for line in lines:
             if hasattr(line, "estimated_cost"):
                 total += line.estimated_cost.amount
@@ -192,6 +192,4 @@ class Event(AggregateRoot):
     @staticmethod
     def _validate_datetime_tz(value: datetime, field_name: str) -> None:
         if value.tzinfo is None:
-            raise InvalidEventDetails(
-                f"{field_name} must be a timezone-aware datetime"
-            )
+            raise InvalidEventDetails(f"{field_name} must be a timezone-aware datetime")
