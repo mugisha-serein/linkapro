@@ -4,7 +4,7 @@ import uuid
 
 from application.events.commands import AddTimelineBlockCommand
 from application.events.dtos import TimelineBlockDTO
-from domain.events.domain_events import TimelineBlockAdded
+from domain.events.timeline.events import TimelineBlockAdded
 from domain.events.timeline.entity import TimelineBlock
 from domain.events.timeline.interfaces import ITimelineBlockRepository
 from domain.shared.utils import utc_now

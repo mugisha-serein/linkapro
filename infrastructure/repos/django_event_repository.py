@@ -3,9 +3,9 @@ import uuid
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 
-from domain.events.entities import Event as DomainEvent
-from domain.events.entities import EventType
-from domain.events.interfaces import IEventRepository
+from domain.events.event.entity import Event as DomainEvent
+from domain.events.event.interfaces import IEventRepository
+from domain.events.event.value_objects import EventType
 from interface.events.models import Event as DjangoEvent
 from interface.identity.models import User as DjangoUser
 

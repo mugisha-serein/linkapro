@@ -19,3 +19,15 @@ class InvitationAlreadySent(InvitationError):
 
 class InvalidRsvpToken(InvitationError):
     """Raised when an RSVP token is invalid or expired."""
+
+
+class ExpiredRsvpToken(InvalidRsvpToken):
+    """Raised when an RSVP token has passed its expiration time."""
+
+
+class InvitationNotSent(InvitationError):
+    """Raised when an RSVP response is submitted on an unsent invitation."""
+
+
+class ReminderCooldownNotMet(InvitationError):
+    """Raised when a reminder is attempted before the minimum cooldown period."""

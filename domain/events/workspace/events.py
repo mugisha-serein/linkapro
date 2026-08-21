@@ -1,24 +1,28 @@
 """Domain events raised by the workspace aggregate."""
 
+import uuid
+
 
 class StageStatusChanged:
     """Raised when a workspace stage status transitions."""
 
-    def __init__(self, event_id, stage_id, old_status, new_status):
+    def __init__(self, event_id, stage_id, old_status, new_status, changed_by=None):
         self.event_id = event_id
         self.stage_id = stage_id
         self.old_status = old_status
         self.new_status = new_status
+        self.changed_by = changed_by
 
 
 class TaskStatusChanged:
     """Raised when a workspace task status transitions."""
 
-    def __init__(self, event_id, task_id, old_status, new_status):
+    def __init__(self, event_id, task_id, old_status, new_status, changed_by=None):
         self.event_id = event_id
         self.task_id = task_id
         self.old_status = old_status
         self.new_status = new_status
+        self.changed_by = changed_by
 
 
 class TaskAssigned:
@@ -33,21 +37,23 @@ class TaskAssigned:
 class BudgetItemStatusChanged:
     """Raised when a budget item status transitions."""
 
-    def __init__(self, event_id, item_id, old_status, new_status):
+    def __init__(self, event_id, item_id, old_status, new_status, changed_by=None):
         self.event_id = event_id
         self.item_id = item_id
         self.old_status = old_status
         self.new_status = new_status
+        self.changed_by = changed_by
 
 
 class VendorRequirementStatusChanged:
     """Raised when a vendor requirement status transitions."""
 
-    def __init__(self, event_id, requirement_id, old_status, new_status):
+    def __init__(self, event_id, requirement_id, old_status, new_status, changed_by=None):
         self.event_id = event_id
         self.requirement_id = requirement_id
         self.old_status = old_status
         self.new_status = new_status
+        self.changed_by = changed_by
 
 
 class TimelineItemCompleted:

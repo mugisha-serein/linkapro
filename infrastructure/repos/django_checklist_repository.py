@@ -2,8 +2,8 @@ import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import Checklist as DomainChecklist
-from domain.events.interfaces import IChecklistRepository
+from domain.events.checklists.entity import Checklist as DomainChecklist
+from domain.events.checklists.interfaces import IChecklistRepository
 from interface.events.models import Checklist as DjangoChecklist
 from interface.events.models import Event as DjangoEvent
 

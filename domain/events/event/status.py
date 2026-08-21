@@ -19,6 +19,10 @@ class EventStatus(str, Enum):
     CANCELLED = "cancelled"
 
 
+# Re-export individual members for convenient direct import.
+ARCHIVED = EventStatus.ARCHIVED
+CANCELLED = EventStatus.CANCELLED
+
 # Allowed transitions: source → set of valid targets.
 _TRANSITIONS: dict[EventStatus, set[EventStatus]] = {
     EventStatus.DRAFT: {EventStatus.ACTIVE, EventStatus.CANCELLED},

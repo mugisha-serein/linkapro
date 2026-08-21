@@ -6,21 +6,22 @@ from freezegun import freeze_time
 
 from domain.events.budget.errors import NegativeBudgetAmount
 from domain.events.checklists.errors import InvalidChecklistItem
-from domain.events.entities import (
-    BudgetCategory,
-    BudgetLine,
-    Checklist,
-    ChecklistItem,
-    ChecklistItemStatus,
-    Event,
-    EventType,
-    GuestEntry,
-    RSVPStatus,
-    TimelineBlock,
+from domain.events.checklists.value_objects import (
+    InvalidChecklistStatusTransition,
 )
+from domain.events.budget.entity import BudgetLine
+from domain.events.budget.value_objects import BudgetCategory
+from domain.events.checklists.entity import Checklist
+from domain.events.checklists.item import ChecklistItem
+from domain.events.checklists.value_objects import ChecklistItemStatus
+from domain.events.event.entity import Event
+from domain.events.event.value_objects import EventType
+from domain.events.guests.entity import GuestEntry
+from domain.events.guests.value_objects import RSVPStatus
+from domain.events.timeline.entity import TimelineBlock
 from domain.events.event.entity import EventCreated
 from domain.events.event.errors import InvalidEventDetails
-from domain.events.event.entity import EventCreated
+from domain.events.event.status import EventStatus
 from domain.events.guests.errors import InvalidGuestEntry
 from domain.events.shared.money import Money
 from domain.events.timeline.errors import InvalidTimelineRange
@@ -81,6 +82,61 @@ class TestEvent:
         assert event.name == "New Name"
         assert event.expected_guests == 100
         assert event.updated_at == frozen_time
+
+    def test_update_details_rejects_terminal_status(self):
+        """Archived/cancelled events cannot be mutated (§2 — terminal status guard)."""
+        event = Event(
+            id=uuid.uuid4(),
+            planner_id=uuid.uuid4(),
+            name="Old",
+            event_type=EventType.CORPORATE,
+            event_date=date(2025, 1, 1),
+            status=EventStatus.ARCHIVED,
+        )
+
+        with pytest.raises(InvalidEventDetails, match="archived event"):
+            event.update_details(name="New")
+
+        assert event.name == "Old"
+
+    def test_soft_delete_and_restore(self):
+        """Soft-delete flag is toggleable (§2 — is_deleted)."""
+        event = Event(
+            id=uuid.uuid4(),
+            planner_id=uuid.uuid4(),
+            name="Wedding",
+            event_type=EventType.WEDDING,
+            event_date=date(2025, 6, 15),
+        )
+        assert event.is_deleted is False
+        event.soft_delete()
+        assert event.is_deleted is True
+        event.restore()
+        assert event.is_deleted is False
+
+    def test_rejects_expected_guests_over_ceiling(self):
+        """Absurd guest counts are rejected (§2 — expected_guests cap)."""
+        with pytest.raises(InvalidEventDetails, match="must not exceed"):
+            Event(
+                id=uuid.uuid4(),
+                planner_id=uuid.uuid4(),
+                name="Mega Event",
+                event_type=EventType.OTHER,
+                event_date=date(2025, 1, 1),
+                expected_guests=200_000,
+            )
+
+    def test_rejects_negative_total_budget(self):
+        """Negative total budget is rejected (§2 — budget sign check)."""
+        with pytest.raises(InvalidEventDetails, match="must not be negative"):
+            Event(
+                id=uuid.uuid4(),
+                planner_id=uuid.uuid4(),
+                name="Wedding",
+                event_type=EventType.WEDDING,
+                event_date=date(2025, 1, 1),
+                total_budget=Money(-500),
+            )
 
     def test_update_details_updates_all_non_none_fields_and_preserves_omitted_fields(
         self,
@@ -234,7 +290,8 @@ class TestChecklistItem:
         assert item.status == ChecklistItemStatus.IN_PROGRESS
         assert item.updated_at == frozen_time
 
-    def test_mark_in_progress_currently_allows_completed_item_to_move_backwards(self):
+    def test_mark_in_progress_rejects_completed_item(self):
+        """Completed items cannot move backwards (§4 — state machine fix)."""
         item = ChecklistItem(
             id=uuid.uuid4(),
             checklist_id=uuid.uuid4(),
@@ -242,9 +299,10 @@ class TestChecklistItem:
             status=ChecklistItemStatus.COMPLETED,
         )
 
-        item.mark_in_progress()
+        with pytest.raises(InvalidChecklistStatusTransition):
+            item.mark_in_progress()
 
-        assert item.status == ChecklistItemStatus.IN_PROGRESS
+        assert item.status == ChecklistItemStatus.COMPLETED
 
     def test_constructor_rejects_blank_description(self):
         with pytest.raises(
@@ -523,7 +581,8 @@ class TestGuestEntry:
         assert guest.email == "old@example.com"
         assert guest.phone == "+250788000000"
 
-    def test_update_contact_currently_accepts_blank_email_and_phone(self):
+    def test_update_contact_rejects_invalid_email(self):
+        """Invalid email format is rejected (§5 — CRLF/format validation)."""
         guest = GuestEntry(
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
@@ -532,11 +591,25 @@ class TestGuestEntry:
             phone="+250788000000",
         )
 
-        guest.update_contact(email="", phone="")
+        with pytest.raises(InvalidGuestEntry):
+            guest.update_contact(email="not-an-email")
 
-        assert guest.full_name == "Guest One"
-        assert guest.email == ""
-        assert guest.phone == ""
+        assert guest.email == "old@example.com"
+
+    def test_update_contact_rejects_crlf_in_email(self):
+        """CRLF injection in email is rejected (§5 — injection prevention)."""
+        guest = GuestEntry(
+            id=uuid.uuid4(),
+            event_id=uuid.uuid4(),
+            full_name="Guest One",
+            email="old@example.com",
+            phone="+250788000000",
+        )
+
+        with pytest.raises(InvalidGuestEntry, match="control characters"):
+            guest.update_contact(email="evil@example.com\r\nBcc: hacker@evil.com")
+
+        assert guest.email == "old@example.com"
 
 
 class TestTimelineBlock:
