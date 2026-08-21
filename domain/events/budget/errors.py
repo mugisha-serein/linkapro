@@ -4,3 +4,7 @@ class NegativeBudgetAmount(ValueError):
 
 class BudgetLineNotFound(ValueError):
     """Raised when a budget line cannot be found."""
+
+
+class BudgetAmountExceedsLimit(ValueError):
+    """Raised when a budget line amount exceeds the allowed ceiling."""

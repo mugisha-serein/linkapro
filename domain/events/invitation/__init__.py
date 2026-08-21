@@ -32,6 +32,7 @@ __all__ = [
     "InvitationSent",
     "InvitationStatus",
     "MaxRemindersReached",
+    "ReminderCooldownNotMet",
     "ReminderSent",
     "RsvpReceived",
     "RsvpResponse",

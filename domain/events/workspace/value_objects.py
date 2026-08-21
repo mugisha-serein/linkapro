@@ -43,6 +43,16 @@ class TimelineItemStatus(str, Enum):
     COMPLETED = "completed"
 
 
+class DocumentType(str, Enum):
+    """Type of workspace document."""
+
+    CONTRACT = "contract"
+    INVOICE = "invoice"
+    RECEIPT = "receipt"
+    PHOTO = "photo"
+    OTHER = "other"
+
+
 # ── Allowed transitions ────────────────────────────────────────────
 
 _STAGE_TRANSITIONS: dict[StageStatus, set[StageStatus]] = {

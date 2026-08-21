@@ -16,7 +16,7 @@ from domain.events.checklists.interfaces import (
 )
 from domain.events.checklists.item import ChecklistItem
 from domain.events.checklists.value_objects import ChecklistItemStatus
-from domain.events.domain_events import ChecklistCreated
+from domain.events.checklists.events import ChecklistCreated
 from domain.shared.utils import utc_now
 
 

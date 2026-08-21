@@ -1,5 +1,15 @@
 from domain.events.budget.entity import BudgetLine
-from domain.events.budget.errors import BudgetLineNotFound, NegativeBudgetAmount
+from domain.events.budget.errors import (
+    BudgetAmountExceedsLimit,
+    BudgetLineNotFound,
+    NegativeBudgetAmount,
+)
 from domain.events.budget.value_objects import BudgetCategory
 
-__all__ = ["BudgetCategory", "BudgetLine", "BudgetLineNotFound", "NegativeBudgetAmount"]
+__all__ = [
+    "BudgetAmountExceedsLimit",
+    "BudgetCategory",
+    "BudgetLine",
+    "BudgetLineNotFound",
+    "NegativeBudgetAmount",
+]

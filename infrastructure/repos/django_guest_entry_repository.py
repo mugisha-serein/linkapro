@@ -7,9 +7,9 @@ import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 
-from domain.events.entities import DietaryRestriction, RSVPStatus
-from domain.events.entities import GuestEntry as DomainGuest
-from domain.events.interfaces import IGuestEntryRepository
+from domain.events.guests.entity import GuestEntry as DomainGuest
+from domain.events.guests.interfaces import IGuestEntryRepository
+from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
 from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
 from infrastructure.identity.encryption.helpers import (
     encrypted_field_from_json,
