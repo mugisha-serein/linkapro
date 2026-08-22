@@ -1,3 +1,5 @@
+"""Budget line repository — Django ORM implementation."""
+
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -6,10 +8,9 @@ from domain.events.budget.entity import BudgetLine as DomainLine
 from domain.events.budget.interfaces import IBudgetLineRepository
 from domain.events.budget.value_objects import BudgetCategory
 from interface.events.models import BudgetLine as DjangoLine
-from interface.events.models import Event as DjangoEvent
 
 
-class DjangoBudgetLineRepository(IBudgetLineRepository):
+class BudgetLineRepository(IBudgetLineRepository):
     def get_by_id(self, line_id: uuid.UUID) -> DomainLine | None:
         try:
             obj = DjangoLine.objects.select_related("event").get(id=line_id)
@@ -27,7 +28,7 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
         except DjangoLine.DoesNotExist:
             obj = DjangoLine(id=domain_line.id)
 
-        obj.event = DjangoEvent.objects.get(id=domain_line.event_id)
+        obj.event_id = domain_line.event_id
         obj.category = domain_line.category.value
         obj.description = domain_line.description
         obj.estimated_cost = domain_line.estimated_cost.amount
@@ -37,7 +38,6 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
             else None
         )
         obj.notes = domain_line.notes
-        # Preserve the interface-layer currency field.
         if hasattr(domain_line, "currency"):
             obj.currency = domain_line.currency
         obj.save()
@@ -71,6 +71,5 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
-        # Carry the interface-layer currency across the mapping.
         entity.currency = model.currency or getattr(model.event, "currency", "RWF")
         return entity

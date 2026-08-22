@@ -1,4 +1,4 @@
-"""Django outbox dispatcher for event-planning domain events."""
+"""Outbox dispatcher for event-planning domain events."""
 
 from __future__ import annotations
 
@@ -15,7 +15,7 @@ from interface.events.models import EventDomainEventOutbox
 logger = logging.getLogger(__name__)
 
 
-class DjangoEventOutboxDispatcher:
+class EventOutboxDispatcher:
     """Durably insert event-planning domain events and schedule publication.
 
     Each event is inserted into ``EventDomainEventOutbox`` inside the
@@ -68,9 +68,10 @@ def _schedule(event_id: uuid.UUID) -> None:
         )
 
         publish_event_domain_event_task.delay(str(event_id))
-    except Exception:  # noqa: BLE001 - deliberate boundary catch
+    except Exception:  # deliberate boundary catch
         # The durable row remains pending; the retry worker is the recovery path.
-        logger.debug(
-            "event_outbox_schedule_deferred",
+        logger.warning(
+            "event_outbox_schedule_failed",
             extra={"outbox_id": str(event_id)},
+            exc_info=True,
         )

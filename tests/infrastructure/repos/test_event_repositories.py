@@ -14,20 +14,14 @@ from domain.events.guests.entity import GuestEntry
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
 from domain.events.shared.money import Money
 from domain.events.timeline.entity import TimelineBlock
-from infrastructure.repos.django_budget_line_repository import (
-    DjangoBudgetLineRepository,
+from infrastructure.events.repos.budget_repository import BudgetLineRepository
+from infrastructure.events.repos.checklist_item_repository import (
+    ChecklistItemRepository,
 )
-from infrastructure.repos.django_checklist_item_repository import (
-    DjangoChecklistItemRepository,
-)
-from infrastructure.repos.django_checklist_repository import DjangoChecklistRepository
-from infrastructure.repos.django_event_repository import DjangoEventRepository
-from infrastructure.repos.django_guest_entry_repository import (
-    DjangoGuestEntryRepository,
-)
-from infrastructure.repos.django_timeline_block_repository import (
-    DjangoTimelineBlockRepository,
-)
+from infrastructure.events.repos.checklist_repository import ChecklistRepository
+from infrastructure.events.repos.event_repository import EventRepository
+from infrastructure.events.repos.guest_repository import GuestEntryRepository
+from infrastructure.events.repos.timeline_repository import TimelineBlockRepository
 from interface.events.models import Event as DjangoEvent
 from interface.identity.models import User
 
@@ -39,7 +33,7 @@ class TestDjangoEventRepository:
         user = User.objects.create_user(
             email="planner@test.com", password="p", role="planner"
         )
-        repo = DjangoEventRepository()
+        repo = EventRepository()
         event = Event(
             id=uuid.uuid4(),
             planner_id=user.id,
@@ -66,7 +60,7 @@ class TestDjangoEventRepository:
         other_user = User.objects.create_user(
             email="other@test.com", password="p", role="planner"
         )
-        repo = DjangoEventRepository()
+        repo = EventRepository()
         repo.save(
             Event(
                 id=uuid.uuid4(),
@@ -103,7 +97,7 @@ class TestDjangoEventRepository:
         user = User.objects.create_user(
             email="planner@test.com", password="p", role="planner"
         )
-        repo = DjangoEventRepository()
+        repo = EventRepository()
         event = Event(
             id=uuid.uuid4(),
             planner_id=user.id,
@@ -123,7 +117,7 @@ class TestDjangoEventRepository:
         user = User.objects.create_user(
             email="planner@test.com", password="p", role="planner"
         )
-        repo = DjangoEventRepository()
+        repo = EventRepository()
         event = Event(
             id=uuid.uuid4(),
             planner_id=user.id,
@@ -145,7 +139,7 @@ class TestDjangoChecklistRepository:
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
-        repo = DjangoChecklistRepository()
+        repo = ChecklistRepository()
         checklist = Checklist(
             id=uuid.uuid4(),
             event_id=event.id,
@@ -164,7 +158,7 @@ class TestDjangoChecklistRepository:
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
-        repo = DjangoChecklistRepository()
+        repo = ChecklistRepository()
         checklist = Checklist(id=uuid.uuid4(), event_id=event.id, name="To Do")
         repo.save(checklist)
         repo.delete(checklist.id)
@@ -182,7 +176,7 @@ class TestDjangoChecklistItemRepository:
         from interface.events.models import Checklist as DjangoChecklist
 
         checklist = DjangoChecklist.objects.create(event=event, name="Checklist")
-        repo = DjangoChecklistItemRepository()
+        repo = ChecklistItemRepository()
         item = ChecklistItem(
             id=uuid.uuid4(),
             checklist_id=checklist.id,
@@ -208,7 +202,7 @@ class TestDjangoChecklistItemRepository:
         from interface.events.models import Checklist as DjangoChecklist
 
         checklist = DjangoChecklist.objects.create(event=event, name="Checklist")
-        repo = DjangoChecklistItemRepository()
+        repo = ChecklistItemRepository()
         repo.save(
             ChecklistItem(
                 id=uuid.uuid4(), checklist_id=checklist.id, description="First", order=0
@@ -235,7 +229,7 @@ class TestDjangoBudgetLineRepository:
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
-        repo = DjangoBudgetLineRepository()
+        repo = BudgetLineRepository()
         line = BudgetLine(
             id=uuid.uuid4(),
             event_id=event.id,
@@ -262,7 +256,7 @@ class TestDjangoGuestEntryRepository:
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
-        repo = DjangoGuestEntryRepository()
+        repo = GuestEntryRepository()
         guest = GuestEntry(
             id=uuid.uuid4(),
             event_id=event.id,
@@ -290,7 +284,7 @@ class TestDjangoTimelineBlockRepository:
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
-        repo = DjangoTimelineBlockRepository()
+        repo = TimelineBlockRepository()
         start = datetime(2025, 6, 15, 14, 0, tzinfo=UTC)
         end = datetime(2025, 6, 15, 15, 0, tzinfo=UTC)
         block = TimelineBlock(
@@ -315,7 +309,7 @@ class TestDjangoTimelineBlockRepository:
         event = DjangoEvent.objects.create(
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
-        repo = DjangoTimelineBlockRepository()
+        repo = TimelineBlockRepository()
         start1 = datetime(2025, 1, 1, 10, 0, tzinfo=UTC)
         end1 = datetime(2025, 1, 1, 11, 0, tzinfo=UTC)
         start2 = datetime(2025, 1, 1, 11, 0, tzinfo=UTC)
