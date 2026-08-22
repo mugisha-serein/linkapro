@@ -576,4 +576,3 @@ class DashboardSummaryView(APIView):
             .count()
         )
         return Response(data)
-
