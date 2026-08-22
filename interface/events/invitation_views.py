@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import secrets
 
+from django.conf import settings as django_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
@@ -72,11 +73,7 @@ class GuestSendInvitationView(_GuestInvitationBase):
         # Dispatch the email via Celery.
         from tasks.notifications import send_email_task
 
-        frontend_url = getattr(
-            __import__("django.conf", fromlist=["settings"]).settings,
-            "FRONTEND_URL",
-            "",
-        )
+        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
         rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
 
         send_email_task.delay(
@@ -122,11 +119,9 @@ class GuestSendBulkInvitationsView(_GuestInvitationBase):
             .exclude(email="")
         )
 
-        from django import conf
-
         from tasks.notifications import send_email_task
 
-        frontend_url = getattr(conf.settings, "FRONTEND_URL", "")
+        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
         results = {"sent": 0, "skipped": 0, "failed": 0}
 
         for guest in guests:
@@ -194,11 +189,9 @@ class GuestSendReminderView(_GuestInvitationBase):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from django import conf
-
         from tasks.notifications import send_email_task
 
-        frontend_url = getattr(conf.settings, "FRONTEND_URL", "")
+        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
         rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
 
         send_email_task.delay(
@@ -247,11 +240,9 @@ class GuestSendBulkRemindersView(_GuestInvitationBase):
             .exclude(email="")
         )
 
-        from django import conf
-
         from tasks.notifications import send_email_task
 
-        frontend_url = getattr(conf.settings, "FRONTEND_URL", "")
+        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
         results = {"sent": 0, "skipped": 0, "failed": 0}
 
         for guest in guests:

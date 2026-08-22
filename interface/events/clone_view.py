@@ -192,7 +192,7 @@ class EventCloneView(APIView):
                 },
             )
 
-        from interface.events.views import (
+        from interface.events.dto_serializers import (
             _vendors_counts_for_events,
             serialize_event_dto,
         )
