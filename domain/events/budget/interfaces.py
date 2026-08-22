@@ -16,3 +16,11 @@ class IBudgetLineRepository(ABC):
 
     @abstractmethod
     def delete(self, line_id: uuid.UUID) -> None: ...
+
+    @abstractmethod
+    def sum_costs_by_event(self, event_id: uuid.UUID) -> tuple[float, float]:
+        """Return (total_estimated, total_actual) for an event.
+
+        Uses SQL aggregation to avoid N+1 queries in dashboard summaries.
+        """
+        ...

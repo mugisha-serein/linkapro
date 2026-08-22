@@ -2,8 +2,11 @@
 
 import uuid
 
-from application.events.commands import AddBudgetLineCommand, UpdateBudgetLineCommand
-from application.events.dtos import BudgetLineDTO
+from application.events.budget.commands import (
+    AddBudgetLineCommand,
+    UpdateBudgetLineCommand,
+)
+from application.events.budget.dtos import BudgetLineDTO
 from domain.events.budget.entity import BudgetLine
 from domain.events.budget.errors import BudgetLineNotFound
 from domain.events.budget.events import BudgetLineAdded
@@ -30,7 +33,10 @@ class BudgetCommandHandlers:
         saved = self.budget_repo.save(line)
         self.event_dispatcher.dispatch(
             BudgetLineAdded(
-                budget_line_id=saved.id, event_id=saved.event_id, occurred_at=utc_now()
+                budget_line_id=saved.id,
+                event_id=saved.event_id,
+                actor_id=cmd.actor_id,
+                occurred_at=utc_now(),
             )
         )
         return self._to_budget_dto(saved)
