@@ -1,3 +1,5 @@
+"""Vendor domain event outbox dispatcher."""
+
 from __future__ import annotations
 
 import json
@@ -11,7 +13,7 @@ from application.vendors.errors import VendorApplicationConfigurationError
 from interface.vendors.models import VendorDomainEventOutbox
 
 
-class DjangoVendorEventOutboxDispatcher:
+class VendorEventOutboxDispatcher:
     """Durably insert vendor domain events and schedule publication after commit."""
 
     def dispatch(self, event) -> None:
@@ -19,8 +21,6 @@ class DjangoVendorEventOutboxDispatcher:
         payload = self._event_payload(event)
 
         try:
-            # A nested atomic block gives this insert its own savepoint. A duplicate
-            # event_id can then be inspected safely without breaking an enclosing UoW.
             with transaction.atomic():
                 outbox = VendorDomainEventOutbox.objects.create(
                     event_id=event.event_id,
@@ -60,5 +60,4 @@ class DjangoVendorEventOutboxDispatcher:
 
             publish_vendor_domain_event_task.delay(str(event_id))
         except Exception:  # noqa: BLE001 - deliberate boundary catch
-            # The durable row remains pending; the retry worker is the recovery path.
             return

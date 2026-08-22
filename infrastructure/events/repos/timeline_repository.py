@@ -1,14 +1,15 @@
+"""Timeline block repository — Django ORM implementation."""
+
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
 
 from domain.events.timeline.entity import TimelineBlock as DomainBlock
 from domain.events.timeline.interfaces import ITimelineBlockRepository
-from interface.events.models import Event as DjangoEvent
 from interface.events.models import TimelineBlock as DjangoBlock
 
 
-class DjangoTimelineBlockRepository(ITimelineBlockRepository):
+class TimelineBlockRepository(ITimelineBlockRepository):
     def get_by_id(self, block_id: uuid.UUID) -> DomainBlock | None:
         try:
             obj = DjangoBlock.objects.select_related("event").get(id=block_id)
@@ -26,7 +27,7 @@ class DjangoTimelineBlockRepository(ITimelineBlockRepository):
         except DjangoBlock.DoesNotExist:
             obj = DjangoBlock(id=domain_block.id)
 
-        obj.event = DjangoEvent.objects.get(id=domain_block.event_id)
+        obj.event_id = domain_block.event_id
         obj.title = domain_block.title
         obj.start_time = domain_block.start_time
         obj.end_time = domain_block.end_time

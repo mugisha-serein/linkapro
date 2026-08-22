@@ -1,3 +1,5 @@
+"""Event repository — Django ORM implementation."""
+
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -7,10 +9,9 @@ from domain.events.event.entity import Event as DomainEvent
 from domain.events.event.interfaces import IEventRepository
 from domain.events.event.value_objects import EventType
 from interface.events.models import Event as DjangoEvent
-from interface.identity.models import User as DjangoUser
 
 
-class DjangoEventRepository(IEventRepository):
+class EventRepository(IEventRepository):
     def get_by_id(self, event_id: uuid.UUID) -> DomainEvent | None:
         try:
             event = DjangoEvent.objects.select_related("planner").get(id=event_id)
@@ -30,14 +31,13 @@ class DjangoEventRepository(IEventRepository):
         except DjangoEvent.DoesNotExist:
             django_event = DjangoEvent(id=domain_event.id)
 
-        django_event.planner = DjangoUser.objects.get(id=domain_event.planner_id)
+        django_event.planner_id = domain_event.planner_id
         django_event.name = domain_event.name
         django_event.event_type = domain_event.event_type.value
         django_event.event_date = domain_event.event_date
         django_event.venue = domain_event.venue
         django_event.expected_guests = domain_event.expected_guests
         django_event.total_budget = domain_event.total_budget.amount
-        # Preserve the interface-layer status field.
         if hasattr(domain_event, "status"):
             django_event.status = domain_event.status
         django_event.save()
@@ -61,6 +61,5 @@ class DjangoEventRepository(IEventRepository):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
-        # Carry the interface-layer status across the mapping.
         entity.status = model.status
         return entity

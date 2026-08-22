@@ -9,80 +9,74 @@ from application.events.guests.query_handlers import GuestQueryHandlers
 from application.events.shared.transaction import EventUnitOfWorkImpl
 from application.events.timeline.command_handlers import TimelineCommandHandlers
 from application.events.timeline.query_handlers import TimelineQueryHandlers
-from infrastructure.adapters.django_event_dispatcher import DjangoEventDispatcher
-from infrastructure.repos.django_budget_line_repository import (
-    DjangoBudgetLineRepository,
+from infrastructure.events.dispatcher import EventDispatcher
+from infrastructure.events.repos.budget_repository import BudgetLineRepository
+from infrastructure.events.repos.checklist_item_repository import (
+    ChecklistItemRepository,
 )
-from infrastructure.repos.django_checklist_item_repository import (
-    DjangoChecklistItemRepository,
-)
-from infrastructure.repos.django_checklist_repository import DjangoChecklistRepository
-from infrastructure.repos.django_event_repository import DjangoEventRepository
-from infrastructure.repos.django_guest_entry_repository import (
-    DjangoGuestEntryRepository,
-)
-from infrastructure.repos.django_timeline_block_repository import (
-    DjangoTimelineBlockRepository,
-)
+from infrastructure.events.repos.checklist_repository import ChecklistRepository
+from infrastructure.events.repos.event_repository import EventRepository
+from infrastructure.events.repos.guest_repository import GuestEntryRepository
+from infrastructure.events.repos.timeline_repository import TimelineBlockRepository
 
 
 def get_event_command_handlers():
     return EventCommandHandlers(
-        event_repo=DjangoEventRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        event_repo=EventRepository(),
+        event_dispatcher=EventDispatcher(),
     )
 
 
 def get_checklist_command_handlers():
     return ChecklistCommandHandlers(
-        checklist_repo=DjangoChecklistRepository(),
-        checklist_item_repo=DjangoChecklistItemRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        checklist_repo=ChecklistRepository(),
+        checklist_item_repo=ChecklistItemRepository(),
+        event_dispatcher=EventDispatcher(),
     )
 
 
 def get_budget_command_handlers():
     return BudgetCommandHandlers(
-        budget_repo=DjangoBudgetLineRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        budget_repo=BudgetLineRepository(),
+        event_dispatcher=EventDispatcher(),
     )
 
 
 def get_guest_command_handlers():
     return GuestCommandHandlers(
-        guest_repo=DjangoGuestEntryRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        guest_repo=GuestEntryRepository(),
+        event_dispatcher=EventDispatcher(),
     )
 
 
 def get_timeline_command_handlers():
     return TimelineCommandHandlers(
-        timeline_repo=DjangoTimelineBlockRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        timeline_repo=TimelineBlockRepository(),
+        event_dispatcher=EventDispatcher(),
     )
 
 
 def get_event_query_handlers():
-    return EventQueryHandlers(event_repo=DjangoEventRepository())
+    return EventQueryHandlers(event_repo=EventRepository())
 
 
 def get_checklist_query_handlers():
     return ChecklistQueryHandlers(
-        checklist_repo=DjangoChecklistRepository(),
-        checklist_item_repo=DjangoChecklistItemRepository(),
+        checklist_repo=ChecklistRepository(),
+        checklist_item_repo=ChecklistItemRepository(),
     )
 
 
 def get_budget_query_handlers():
-    return BudgetQueryHandlers(budget_repo=DjangoBudgetLineRepository())
+    return BudgetQueryHandlers(budget_repo=BudgetLineRepository())
 
 
 def get_guest_query_handlers():
-    return GuestQueryHandlers(guest_repo=DjangoGuestEntryRepository())
+    return GuestQueryHandlers(guest_repo=GuestEntryRepository())
 
 
 def get_timeline_query_handlers():
-    return TimelineQueryHandlers(timeline_repo=DjangoTimelineBlockRepository())
+    return TimelineQueryHandlers(timeline_repo=TimelineBlockRepository())
 
 
 def get_unit_of_work():
@@ -180,12 +174,12 @@ class _EventQueryFacade:
 
         event_qh = get_event_query_handlers()
         events = event_qh.list_events_by_planner(planner_id)
-        checklist_item_repo = DjangoChecklistItemRepository()
+        checklist_item_repo = ChecklistItemRepository()
         total_estimated = 0.0
         total_actual = 0.0
         total_open = 0
         for ev in events:
-            est, act = DjangoBudgetLineRepository().sum_costs_by_event(ev.id)
+            est, act = BudgetLineRepository().sum_costs_by_event(ev.id)
             total_estimated += est
             total_actual += act
             total_items, completed = checklist_item_repo.count_by_event(ev.id)

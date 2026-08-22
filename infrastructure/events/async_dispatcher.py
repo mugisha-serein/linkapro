@@ -1,11 +1,13 @@
+"""Async in-process event dispatcher for FastAPI."""
+
 import asyncio
 from collections import defaultdict
 from collections.abc import Callable
 from typing import Any, ClassVar
 
 
-class FastAPIEventDispatcher:
-    """Simple in‑process event dispatcher for FastAPI."""
+class AsyncEventDispatcher:
+    """Simple in-process event dispatcher for async contexts."""
 
     _handlers: ClassVar[dict[str, list[Callable]]] = defaultdict(list)
 
@@ -20,7 +22,6 @@ class FastAPIEventDispatcher:
         handlers = self._handlers.get(event_type, [])
         for handler in handlers:
             if asyncio.iscoroutinefunction(handler):
-                # Run async handlers in the background
                 asyncio.create_task(handler(event))
             else:
                 handler(event)

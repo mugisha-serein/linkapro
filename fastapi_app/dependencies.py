@@ -30,7 +30,7 @@ from fastapi_app.repositories import (
     AsyncVendorListingRepository,
 )
 from fastapi_app.schemas import MarketplaceSearchRequest
-from infrastructure.adapters.fastapi_event_dispatcher import FastAPIEventDispatcher
+from infrastructure.events.async_dispatcher import AsyncEventDispatcher
 
 logger = logging.getLogger(__name__)
 
@@ -157,7 +157,7 @@ async def get_command_handlers(
     return MarketplaceCommandHandlers(
         listing_repo=listing_repo,
         review_repo=review_repo,
-        event_dispatcher=FastAPIEventDispatcher(),
+        event_dispatcher=AsyncEventDispatcher(),
     )
 
 
