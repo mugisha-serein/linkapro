@@ -34,11 +34,20 @@ __all__ = [
 # Lazy module proxy so that Django-dependent dispatchers are only
 # imported when actually accessed (not at package import time).
 _LAZY_IMPORTS: dict[str, tuple[str, str]] = {
-    "AsyncEventDispatcher": ("infrastructure.events.async_dispatcher", "AsyncEventDispatcher"),
+    "AsyncEventDispatcher": (
+        "infrastructure.events.async_dispatcher",
+        "AsyncEventDispatcher",
+    ),
     "EventDispatcher": ("infrastructure.events.dispatcher", "EventDispatcher"),
     "EventOutboxDispatcher": ("infrastructure.events.outbox", "EventOutboxDispatcher"),
-    "VendorEventOutboxDispatcher": ("infrastructure.events.vendor_outbox", "VendorEventOutboxDispatcher"),
-    "DocumentEventOutboxDispatcher": ("infrastructure.events.document_outbox", "DocumentEventOutboxDispatcher"),
+    "VendorEventOutboxDispatcher": (
+        "infrastructure.events.vendor_outbox",
+        "VendorEventOutboxDispatcher",
+    ),
+    "DocumentEventOutboxDispatcher": (
+        "infrastructure.events.document_outbox",
+        "DocumentEventOutboxDispatcher",
+    ),
 }
 
 
