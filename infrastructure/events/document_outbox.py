@@ -1,3 +1,5 @@
+"""Document domain event outbox dispatcher."""
+
 from __future__ import annotations
 
 import json
@@ -10,7 +12,7 @@ from django.db import IntegrityError, transaction
 from interface.documents.models import DocumentDomainEventOutbox
 
 
-class DjangoDocumentEventOutboxDispatcher:
+class DocumentEventOutboxDispatcher:
     """Durably insert document domain events and schedule publication after commit."""
 
     def dispatch(self, event) -> None:
@@ -18,8 +20,6 @@ class DjangoDocumentEventOutboxDispatcher:
         payload = self._event_payload(event)
 
         try:
-            # A nested atomic block gives this insert its own savepoint. A duplicate
-            # event_id can then be inspected safely without breaking an enclosing UoW.
             with transaction.atomic():
                 outbox = DocumentDomainEventOutbox.objects.create(
                     event_id=self._event_id(event),
@@ -59,9 +59,10 @@ class DjangoDocumentEventOutboxDispatcher:
     @staticmethod
     def _schedule(event_id: uuid.UUID) -> None:
         try:
-            from tasks.document_domain_events import publish_document_domain_event_task
+            from tasks.document_domain_events import (
+                publish_document_domain_event_task,
+            )
 
             publish_document_domain_event_task.delay(str(event_id))
         except Exception:  # noqa: BLE001 - deliberate boundary catch
-            # The durable row remains pending; the retry worker is the recovery path.
             return

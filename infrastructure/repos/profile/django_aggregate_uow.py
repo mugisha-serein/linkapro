@@ -11,9 +11,7 @@ from domain.vendors.inquiries.entity import Inquiry
 from domain.vendors.packages.entity import ServicePackage
 from domain.vendors.portfolio.entity import PortfolioImage
 from domain.vendors.profile.entity import VendorProfile
-from infrastructure.adapters.django_vendor_event_outbox import (
-    DjangoVendorEventOutboxDispatcher,
-)
+from infrastructure.events.vendor_outbox import VendorEventOutboxDispatcher
 from infrastructure.repos.inquiries.django_repository import DjangoInquiryRepository
 from infrastructure.repos.packages.django_repository import (
     DjangoServicePackageRepository,
@@ -34,13 +32,13 @@ class DjangoVendorAggregateUnitOfWork(VendorAggregateUnitOfWork):
         image_repo: DjangoPortfolioImageRepository | None = None,
         package_repo: DjangoServicePackageRepository | None = None,
         inquiry_repo: DjangoInquiryRepository | None = None,
-        event_outbox: DjangoVendorEventOutboxDispatcher | None = None,
+        event_outbox: VendorEventOutboxDispatcher | None = None,
     ) -> None:
         self.vendor_repo = vendor_repo or DjangoVendorProfileRepository()
         self.image_repo = image_repo or DjangoPortfolioImageRepository()
         self.package_repo = package_repo or DjangoServicePackageRepository()
         self.inquiry_repo = inquiry_repo or DjangoInquiryRepository()
-        self.event_outbox = event_outbox or DjangoVendorEventOutboxDispatcher()
+        self.event_outbox = event_outbox or VendorEventOutboxDispatcher()
 
     def add_with_pending_events(self, aggregate):
         repository = self._repository_for(aggregate)
