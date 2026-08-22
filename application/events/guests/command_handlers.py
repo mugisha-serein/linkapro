@@ -2,7 +2,11 @@
 
 import uuid
 
-from application.events.guests.commands import AddGuestCommand, UpdateGuestCommand
+from application.events.guests.commands import (
+    AddGuestCommand,
+    DeleteGuestCommand,
+    UpdateGuestCommand,
+)
 from application.events.guests.dtos import GuestEntryDTO
 from domain.events.guests.entity import GuestEntry
 from domain.events.guests.errors import GuestNotFound
@@ -57,6 +61,12 @@ class GuestCommandHandlers:
         saved = self.guest_repo.save(guest)
         return self._to_guest_dto(saved)
 
+    def delete_guest(self, cmd: DeleteGuestCommand) -> None:
+        guest = self.guest_repo.get_by_id(cmd.guest_id)
+        if not guest:
+            raise GuestNotFound("Guest not found")
+        self.guest_repo.delete(cmd.guest_id)
+
     @staticmethod
     def _to_guest_dto(g: GuestEntry) -> GuestEntryDTO:
         return GuestEntryDTO(
@@ -70,4 +80,5 @@ class GuestCommandHandlers:
             plus_one=g.plus_one,
             table_assignment=g.table_assignment,
             notes=g.notes,
+            created_at=g.created_at,
         )

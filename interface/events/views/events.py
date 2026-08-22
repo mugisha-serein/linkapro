@@ -10,12 +10,15 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from application.events.budget.commands import UpdateBudgetLineCommand
-from application.events.checklists.commands import UpdateChecklistItemCommand
+from application.events.checklists.commands import (
+    UpdateChecklistCommand,
+    UpdateChecklistItemCommand,
+)
 from application.events.event.commands import (
     DeleteEventCommand,
     TransitionEventStatusCommand,
 )
-from application.events.guests.commands import UpdateGuestCommand
+from application.events.guests.commands import DeleteGuestCommand, UpdateGuestCommand
 from domain.events.event.errors import EventNotFound, InvalidEventDetails
 from interface.common.api_responses import api_error
 from interface.common.permissions import (
@@ -327,6 +330,28 @@ class ChecklistListCreateView(APIView):
         )
 
 
+class ChecklistDetailView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
+    def patch(self, request, checklist_id):
+        from interface.events.models import Checklist as DjangoChecklist
+
+        checklist = DjangoChecklist.objects.filter(id=checklist_id).first()
+        if not checklist:
+            return _NOT_FOUND_RESPONSE
+        cmd = UpdateChecklistCommand(
+            checklist_id=checklist.id,
+            name=request.data.get("name"),
+            due_date=request.data.get("due_date"),
+            priority=request.data.get("priority"),
+            assigned_to=request.data.get("assigned_to"),
+            category=request.data.get("category"),
+        )
+        command_handlers = get_command_handlers()
+        updated = command_handlers.update_checklist(cmd)
+        return Response(serialize_checklist_dto(updated))
+
+
 class ChecklistItemListCreateView(APIView):
     permission_classes = [IsAuthenticated, IsPlanner, IsChecklistItemOwner]
 
@@ -465,6 +490,14 @@ class GuestDetailView(APIView):
         )
         updated = get_command_handlers().update_guest(cmd)
         return Response(serialize_guest_dto(updated))
+
+    def delete(self, request, guest_id):
+        guest = GuestEntry.objects.filter(id=guest_id).first()
+        if not guest:
+            return _NOT_FOUND_RESPONSE
+        cmd = DeleteGuestCommand(guest_id=guest.id)
+        get_command_handlers().delete_guest(cmd)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------
