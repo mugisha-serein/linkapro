@@ -1,21 +1,9 @@
 """Clone / duplicate an event with all settings, checklists, budget, guests,
-timeline blocks, and workspace structure.
-
-POST /events/<event_id>/clone/
-Body (optional): { "name": "My New Event", "event_date": "2027-06-15" }
-
-The clone:
-- Copies event settings (type, venue, expected guests, budget, currency, country)
-- Copies checklists and their items (status reset to pending)
-- Copies budget lines (actual_cost cleared)
-- Copies guests (rsvp_status reset to pending)
-- Copies timeline blocks
-- Re-generates the workspace from the same template (if applicable)
-- Does NOT copy: collaborators, vendor assignments, activity logs
-"""
+timeline blocks, and workspace structure."""
 
 from __future__ import annotations
 
+import datetime
 import logging
 
 from django.db import transaction
@@ -34,14 +22,16 @@ from interface.events.models import (
     GuestEntry,
     TimelineBlock,
 )
+from interface.events.response_serializers import (
+    _vendors_counts_for_events,
+    serialize_event_dto,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class EventCloneView(APIView):
-    """Clone an existing event into a new draft event."""
-
-    permission_classes = [IsAuthenticated, IsPlanner]  # noqa: RUF012
+    permission_classes = [IsAuthenticated, IsPlanner]
 
     def post(self, request, event_id):
         try:
@@ -49,19 +39,14 @@ class EventCloneView(APIView):
         except Event.DoesNotExist:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-        # Only the owner or a co_planner can clone.
         if str(source.planner_id) != str(request.user.id):
             return Response(
                 {"error": "Only the event owner can clone this event."},
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        # Optional overrides from request body.
         new_name = request.data.get("name", f"{source.name} (Copy)")
         new_date_str = request.data.get("event_date")
-
-        import datetime
-
         new_date = source.event_date
         if new_date_str:
             try:
@@ -73,7 +58,6 @@ class EventCloneView(APIView):
                 )
 
         with transaction.atomic():
-            # 1. Clone the event itself.
             new_event = Event.objects.create(
                 planner=request.user,
                 name=new_name[:200],
@@ -87,14 +71,8 @@ class EventCloneView(APIView):
                 status=Event.Status.DRAFT,
             )
 
-            # 2. Clone checklists and items.
-            source_lists = Checklist.objects.filter(event=source)
-            for cl in source_lists:
-                new_list = Checklist.objects.create(
-                    event=new_event,
-                    name=cl.name,
-                )
-                items = ChecklistItem.objects.filter(checklist=cl).order_by("order")
+            for cl in Checklist.objects.filter(event=source):
+                new_list = Checklist.objects.create(event=new_event, name=cl.name)
                 ChecklistItem.objects.bulk_create(
                     [
                         ChecklistItem(
@@ -105,12 +83,12 @@ class EventCloneView(APIView):
                             assigned_to=item.assigned_to,
                             order=item.order,
                         )
-                        for item in items
+                        for item in ChecklistItem.objects.filter(checklist=cl).order_by(
+                            "order"
+                        )
                     ]
                 )
 
-            # 3. Clone budget lines (clear actual costs).
-            budget_lines = BudgetLine.objects.filter(event=source)
             BudgetLine.objects.bulk_create(
                 [
                     BudgetLine(
@@ -122,12 +100,10 @@ class EventCloneView(APIView):
                         currency=bl.currency,
                         notes=bl.notes,
                     )
-                    for bl in budget_lines
+                    for bl in BudgetLine.objects.filter(event=source)
                 ]
             )
 
-            # 4. Clone guests (reset RSVP status).
-            guests = GuestEntry.objects.filter(event=source)
             GuestEntry.objects.bulk_create(
                 [
                     GuestEntry(
@@ -141,14 +117,11 @@ class EventCloneView(APIView):
                         table_assignment=None,
                         notes=g.notes,
                     )
-                    for g in guests
+                    for g in GuestEntry.objects.filter(event=source)
                 ]
             )
 
-            # 5. Clone timeline blocks (shift to new event date).
-
             date_delta = new_date - source.event_date
-            blocks = TimelineBlock.objects.filter(event=source).order_by("order")
             TimelineBlock.objects.bulk_create(
                 [
                     TimelineBlock(
@@ -160,13 +133,14 @@ class EventCloneView(APIView):
                         location=blk.location,
                         order=blk.order,
                     )
-                    for blk in blocks
+                    for blk in TimelineBlock.objects.filter(event=source).order_by(
+                        "order"
+                    )
                 ]
             )
 
-            # 6. Generate workspace from template (if applicable).
-            from interface.events.workspace_service import generate_event_workspace
-            from interface.events.workspace_template_registry import registry
+            from ..workspace_service import generate_event_workspace
+            from ..workspace_template_registry import registry
 
             if registry.has_generator(new_event.event_type, new_event.country):
                 try:
@@ -178,7 +152,6 @@ class EventCloneView(APIView):
                         exc_info=True,
                     )
 
-            # 7. Log the activity.
             EventActivityLog.objects.create(
                 event=new_event,
                 actor=request.user,
@@ -191,11 +164,6 @@ class EventCloneView(APIView):
                     "source_event_name": source.name,
                 },
             )
-
-        from interface.events.dto_serializers import (
-            _vendors_counts_for_events,
-            serialize_event_dto,
-        )
 
         vendors_counts = _vendors_counts_for_events([new_event.id])
         return Response(

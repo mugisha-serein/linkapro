@@ -1,13 +1,17 @@
-"""DTO serializer functions for event-planning API responses.
+"""Output serializers for all event API responses.
 
-These functions convert application-layer DTOs and model instances into
-plain dicts suitable for DRF Response.  They are used by the DRF views
-in ``views.py`` and ``workspace_views.py``.
+Replaces the previous split across dto_serializers.py and inline functions
+in workspace_views.py.  All response formatting goes through this module.
 """
 
 from django.conf import settings as django_settings
+from django.db.models import Count
 
 from interface.events.models import Event, EventVendorAssignment
+
+# ---------------------------------------------------------------------------
+# DTO serializers — application-layer DTOs → dicts
+# ---------------------------------------------------------------------------
 
 
 def serialize_event_dto(dto, vendors_counts=None):
@@ -39,12 +43,8 @@ def serialize_checklist_dto(dto):
         "id": str(dto.id),
         "event_id": str(dto.event_id),
         "name": dto.name,
-        "created_at": getattr(dto, "created_at", None).isoformat()
-        if getattr(dto, "created_at", None)
-        else None,
-        "updated_at": getattr(dto, "updated_at", None).isoformat()
-        if getattr(dto, "updated_at", None)
-        else None,
+        "created_at": getattr(dto, "created_at", None) and dto.created_at.isoformat(),
+        "updated_at": getattr(dto, "updated_at", None) and dto.updated_at.isoformat(),
     }
 
 
@@ -72,12 +72,8 @@ def serialize_budget_line_dto(dto):
         "actual_cost": str(dto.actual_cost) if dto.actual_cost is not None else None,
         "currency": getattr(dto, "currency", "") or None,
         "notes": dto.notes,
-        "created_at": getattr(dto, "created_at", None).isoformat()
-        if getattr(dto, "created_at", None)
-        else None,
-        "updated_at": getattr(dto, "updated_at", None).isoformat()
-        if getattr(dto, "updated_at", None)
-        else None,
+        "created_at": getattr(dto, "created_at", None) and dto.created_at.isoformat(),
+        "updated_at": getattr(dto, "updated_at", None) and dto.updated_at.isoformat(),
     }
 
 
@@ -93,12 +89,8 @@ def serialize_guest_dto(dto):
         "plus_one": dto.plus_one,
         "table_assignment": dto.table_assignment,
         "notes": dto.notes,
-        "created_at": getattr(dto, "created_at", None).isoformat()
-        if getattr(dto, "created_at", None)
-        else None,
-        "updated_at": getattr(dto, "updated_at", None).isoformat()
-        if getattr(dto, "updated_at", None)
-        else None,
+        "created_at": getattr(dto, "created_at", None) and dto.created_at.isoformat(),
+        "updated_at": getattr(dto, "updated_at", None) and dto.updated_at.isoformat(),
     }
 
 
@@ -112,12 +104,8 @@ def serialize_timeline_block_dto(dto):
         "description": dto.description,
         "location": dto.location,
         "order": dto.order,
-        "created_at": getattr(dto, "created_at", None).isoformat()
-        if getattr(dto, "created_at", None)
-        else None,
-        "updated_at": getattr(dto, "updated_at", None).isoformat()
-        if getattr(dto, "updated_at", None)
-        else None,
+        "created_at": getattr(dto, "created_at", None) and dto.created_at.isoformat(),
+        "updated_at": getattr(dto, "updated_at", None) and dto.updated_at.isoformat(),
     }
 
 
@@ -155,12 +143,60 @@ def serialize_dashboard_summary_dto(dto):
     }
 
 
+# ---------------------------------------------------------------------------
+# Workspace serializers — model instances → dicts
+# ---------------------------------------------------------------------------
+
+
+def serialize_activity(item):
+    return {
+        "id": str(item.id),
+        "action": item.action,
+        "entity_type": item.entity_type,
+        "entity_id": str(item.entity_id) if item.entity_id else None,
+        "details": item.details,
+        "actor_name": " ".join(
+            filter(None, (item.actor.first_name, item.actor.last_name))
+        ).strip()
+        if item.actor
+        else None,
+        "created_at": item.created_at.isoformat(),
+    }
+
+
+def serialize_vendor(vendor):
+    from interface.vendors.models import ServicePackage
+
+    package = (
+        vendor.packages.filter(
+            is_deleted=False,
+            is_active=True,
+            approval_status=ServicePackage.ApprovalStatus.APPROVED,
+        )
+        .order_by("price")
+        .first()
+    )
+    return {
+        "id": str(vendor.id),
+        "business_name": vendor.business_name,
+        "category": vendor.category,
+        "service_area": vendor.service_area,
+        "starting_price": str(package.price) if package else None,
+        "currency": package.currency
+        if package
+        else getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
 def _vendors_counts_for_events(event_ids: list) -> dict:
     """Batch-compute vendor assignment counts for a list of event IDs."""
     if not event_ids:
         return {}
-    from django.db.models import Count
-
     rows = (
         EventVendorAssignment.objects.filter(event_id__in=event_ids)
         .values("event_id")
