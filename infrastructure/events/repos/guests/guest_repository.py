@@ -13,6 +13,11 @@ from domain.events.guests.entity import GuestEntry as DomainGuest
 from domain.events.guests.interfaces import IGuestEntryRepository
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
 from infrastructure.identity.encryption.crypto import decrypt_field, encrypt_field
+from infrastructure.identity.encryption.exceptions import (
+    EncryptionError,
+    InfrastructureUnavailableError,
+    KeyProviderError,
+)
 from infrastructure.identity.encryption.helpers import (
     encrypted_field_from_json,
     encrypted_field_to_json,
@@ -63,12 +68,27 @@ class GuestEntryRepository(IGuestEntryRepository):
         obj.notes = domain_guest.notes
 
         # Envelope-encrypt PII fields.
-        dek = secrets.token_bytes(32)
-        wrapped_dek = self.key_provider.wrap_dek(dek)
-        obj.dek_encrypted = wrapped_dek
-
-        obj.email, obj.encrypted_email = self._encrypt_pii(domain_guest.email, dek)
-        obj.phone, obj.encrypted_phone = self._encrypt_pii(domain_guest.phone, dek)
+        try:
+            dek = secrets.token_bytes(32)
+            wrapped_dek = self.key_provider.wrap_dek(dek)
+            obj.dek_encrypted = wrapped_dek
+            obj.email, obj.encrypted_email = self._encrypt_pii(domain_guest.email, dek)
+            obj.phone, obj.encrypted_phone = self._encrypt_pii(domain_guest.phone, dek)
+        except (InfrastructureUnavailableError, KeyProviderError, EncryptionError) as exc:
+            logger.warning(
+                "guest_pii_encrypt_fallback",
+                extra={
+                    "guest_id": str(domain_guest.id),
+                    "error_type": exc.__class__.__name__,
+                    "detail": str(exc),
+                },
+            )
+            # Fall back to plaintext — encrypted fields stay None.
+            obj.email = domain_guest.email
+            obj.phone = domain_guest.phone
+            obj.encrypted_email = None
+            obj.encrypted_phone = None
+            obj.dek_encrypted = None
 
         obj.save()
         return self._to_domain(obj)
@@ -111,13 +131,14 @@ class GuestEntryRepository(IGuestEntryRepository):
             encrypted = encrypted_field_from_json(payload)
             dek = self.key_provider.unwrap_dek(model.dek_encrypted)
             return decrypt_field(encrypted, dek).decode("utf-8")
-        except Exception as exc:
-            logger.exception(
-                "guest_pii_decrypt_failed",
+        except (InfrastructureUnavailableError, KeyProviderError, EncryptionError) as exc:
+            logger.warning(
+                "guest_pii_decrypt_fallback",
                 extra={
                     "guest_id": str(model.id),
                     "field": field_name,
                     "error_type": exc.__class__.__name__,
+                    "detail": str(exc),
                 },
             )
             return plaintext

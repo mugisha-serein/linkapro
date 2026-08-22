@@ -15,7 +15,7 @@ from application.events.event.commands import (
     DeleteEventCommand,
     TransitionEventStatusCommand,
 )
-from application.events.guests.commands import UpdateGuestCommand
+from application.events.guests.commands import DeleteGuestCommand, UpdateGuestCommand
 from domain.events.event.errors import EventNotFound, InvalidEventDetails
 from interface.common.api_responses import api_error
 from interface.common.permissions import (
@@ -465,6 +465,14 @@ class GuestDetailView(APIView):
         )
         updated = get_command_handlers().update_guest(cmd)
         return Response(serialize_guest_dto(updated))
+
+    def delete(self, request, guest_id):
+        guest = GuestEntry.objects.filter(id=guest_id).first()
+        if not guest:
+            return _NOT_FOUND_RESPONSE
+        cmd = DeleteGuestCommand(guest_id=guest.id)
+        get_command_handlers().delete_guest(cmd)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 # ---------------------------------------------------------------------------
