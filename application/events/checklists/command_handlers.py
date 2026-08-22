@@ -2,12 +2,12 @@
 
 import uuid
 
-from application.events.commands import (
+from application.events.checklists.commands import (
     AddChecklistItemCommand,
     CreateChecklistCommand,
     UpdateChecklistItemCommand,
 )
-from application.events.dtos import ChecklistDTO, ChecklistItemDTO
+from application.events.checklists.dtos import ChecklistDTO, ChecklistItemDTO
 from domain.events.checklists.entity import Checklist
 from domain.events.checklists.errors import ChecklistNotFound
 from domain.events.checklists.events import ChecklistCreated

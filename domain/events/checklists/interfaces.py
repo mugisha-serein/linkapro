@@ -31,3 +31,11 @@ class IChecklistItemRepository(ABC):
 
     @abstractmethod
     def delete(self, item_id: uuid.UUID) -> None: ...
+
+    @abstractmethod
+    def count_by_event(self, event_id: uuid.UUID) -> tuple[int, int]:
+        """Return (total_items, completed_items) for an event.
+
+        Uses SQL aggregation to avoid N+1 queries in dashboard summaries.
+        """
+        ...
