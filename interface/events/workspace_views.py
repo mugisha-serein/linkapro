@@ -18,11 +18,11 @@ from .models import (
     EventBudgetItem,
     EventDocument,
     EventQuestionAnswer,
-    EventStage,
     EventTask,
     EventTimelineItem,
     EventVendorRequirement,
 )
+from .services import get_stage_repo
 from .workspace_serializers import (
     EventBudgetItemSerializer,
     EventDocumentSerializer,
@@ -37,7 +37,7 @@ from .workspace_template_registry import registry
 
 
 def stage_for_event(event, stage_id):
-    return EventStage.objects.filter(id=stage_id, event_id=event.id).first()
+    return get_stage_repo().get_by_id(stage_id) if stage_id else None
 
 
 def paginated_response(request, queryset, serializer_class):
@@ -159,60 +159,43 @@ class EventStageDetailView(PlannerWorkspaceView):
         if not event:
             return self.not_found()
 
+        stage_repo = get_stage_repo()
+        stage = stage_repo.get_by_id(stage_id)
+        if not stage or stage.event_id != event.id:
+            return self.not_found()
+
         client_version = request.data.get("version")
-        if client_version is not None:
-            with transaction.atomic():
-                updated = (
-                    EventStage.objects.select_for_update()
-                    .filter(
-                        id=stage_id,
-                        event_id=event.id,
-                        version=client_version,
-                    )
-                    .first()
-                )
-                if updated is None:
-                    return Response(
-                        {
-                            "error": "Conflict",
-                            "detail": (
-                                "The record has been modified since you "
-                                "loaded it. Please refresh and try again."
-                            ),
-                        },
-                        status=status.HTTP_409_CONFLICT,
-                    )
-                data = {k: v for k, v in request.data.items() if k != "version"}
-                serializer = EventStageSerializer(updated, data=data, partial=True)
-                serializer.is_valid(raise_exception=True)
-                serializer.save()
-                EventStage.objects.filter(id=updated.id).update(
-                    version=F("version") + 1
-                )
-            updated.refresh_from_db()
-            log_workspace_activity(
-                event,
-                request.user,
-                "stage_updated",
-                updated,
-                {"status": updated.status},
+        if client_version is not None and stage.version != client_version:
+            return Response(
+                {
+                    "error": "Conflict",
+                    "detail": (
+                        "The record has been modified since you "
+                        "loaded it. Please refresh and try again."
+                    ),
+                },
+                status=status.HTTP_409_CONFLICT,
             )
-            return Response(EventStageSerializer(updated).data)
-        else:
-            stage = stage_for_event(event, stage_id)
-            if not stage:
-                return self.not_found()
-            serializer = EventStageSerializer(stage, data=request.data, partial=True)
-            serializer.is_valid(raise_exception=True)
-            serializer.save()
-            log_workspace_activity(
-                event,
-                request.user,
-                "stage_updated",
-                stage,
-                {"status": stage.status},
-            )
-            return Response(serializer.data)
+
+        data = {k: v for k, v in request.data.items() if k != "version"}
+        if "name" in data:
+            stage.name = data["name"]
+        if "description" in data:
+            stage.description = data["description"]
+        if "status" in data:
+            stage.transition_status(data["status"])
+        if "order" in data:
+            stage.order = data["order"]
+        saved = stage_repo.save(stage)
+
+        log_workspace_activity(
+            event,
+            request.user,
+            "stage_updated",
+            saved,
+            {"status": saved.status.value},
+        )
+        return Response(EventStageSerializer(saved).data)
 
 
 class WorkspaceCollectionView(PlannerWorkspaceView):
@@ -280,9 +263,6 @@ class WorkspaceDetailView(PlannerWorkspaceView):
         if not event:
             return self.not_found()
 
-        # Optimistic locking: if the client sends a ``version`` field, the
-        # update only succeeds when the stored version matches.  This
-        # prevents silent overwrites when two tabs edit the same record.
         client_version = request.data.get("version")
 
         if "stage" in request.data and not stage_for_event(
@@ -300,7 +280,6 @@ class WorkspaceDetailView(PlannerWorkspaceView):
                 {"assigned_vendor": ["Choose an approved vendor."]}, status=400
             )
 
-        # Remove version from data — it is bumped server-side, not client-set.
         data = {k: v for k, v in request.data.items() if k != "version"}
 
         with transaction.atomic():
@@ -334,13 +313,11 @@ class WorkspaceDetailView(PlannerWorkspaceView):
             serializer.is_valid(raise_exception=True)
             serializer.save()
 
-            # Bump version atomically using F() to avoid TOCTOU races.
             self.model.objects.filter(id=instance.id).update(version=F("version") + 1)
 
         log_workspace_activity(
             event, request.user, f"{self.model._meta.model_name}_updated", instance
         )
-        # Re-fetch to return the bumped version.
         instance.refresh_from_db()
         return Response(self.serializer_class(instance).data)
 

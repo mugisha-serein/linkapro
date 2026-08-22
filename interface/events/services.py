@@ -10,14 +10,39 @@ from application.events.shared.transaction import EventUnitOfWorkImpl
 from application.events.timeline.command_handlers import TimelineCommandHandlers
 from application.events.timeline.query_handlers import TimelineQueryHandlers
 from infrastructure.events.dispatcher import EventDispatcher
-from infrastructure.events.repos.budget_repository import BudgetLineRepository
-from infrastructure.events.repos.checklist_item_repository import (
+from infrastructure.events.repos.budget.budget_repository import BudgetLineRepository
+from infrastructure.events.repos.checklists.checklist_item_repository import (
     ChecklistItemRepository,
 )
-from infrastructure.events.repos.checklist_repository import ChecklistRepository
-from infrastructure.events.repos.event_repository import EventRepository
-from infrastructure.events.repos.guest_repository import GuestEntryRepository
-from infrastructure.events.repos.timeline_repository import TimelineBlockRepository
+from infrastructure.events.repos.checklists.checklist_repository import (
+    ChecklistRepository,
+)
+from infrastructure.events.repos.collaboration.collaborator_repository import (
+    CollaboratorRepository,
+)
+from infrastructure.events.repos.event.event_repository import EventRepository
+from infrastructure.events.repos.guests.guest_repository import GuestEntryRepository
+from infrastructure.events.repos.invitation.invitation_repository import (
+    InvitationRepository,
+)
+from infrastructure.events.repos.timeline.timeline_repository import (
+    TimelineBlockRepository,
+)
+from infrastructure.events.repos.workspace.budget_item_repository import (
+    BudgetItemRepository,
+)
+from infrastructure.events.repos.workspace.document_repository import DocumentRepository
+from infrastructure.events.repos.workspace.question_answer_repository import (
+    QuestionAnswerRepository,
+)
+from infrastructure.events.repos.workspace.stage_repository import StageRepository
+from infrastructure.events.repos.workspace.task_repository import TaskRepository
+from infrastructure.events.repos.workspace.timeline_item_repository import (
+    TimelineItemRepository,
+)
+from infrastructure.events.repos.workspace.vendor_requirement_repository import (
+    VendorRequirementRepository,
+)
 
 
 def get_event_command_handlers():
@@ -77,6 +102,42 @@ def get_guest_query_handlers():
 
 def get_timeline_query_handlers():
     return TimelineQueryHandlers(timeline_repo=TimelineBlockRepository())
+
+
+def get_collaborator_repo():
+    return CollaboratorRepository()
+
+
+def get_invitation_repo():
+    return InvitationRepository()
+
+
+def get_stage_repo():
+    return StageRepository()
+
+
+def get_task_repo():
+    return TaskRepository()
+
+
+def get_budget_item_repo():
+    return BudgetItemRepository()
+
+
+def get_vendor_requirement_repo():
+    return VendorRequirementRepository()
+
+
+def get_question_answer_repo():
+    return QuestionAnswerRepository()
+
+
+def get_timeline_item_repo():
+    return TimelineItemRepository()
+
+
+def get_document_repo():
+    return DocumentRepository()
 
 
 def get_unit_of_work():
