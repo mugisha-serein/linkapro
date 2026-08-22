@@ -14,4 +14,5 @@ def to_guest_dto(g: GuestEntry) -> GuestEntryDTO:
         plus_one=g.plus_one,
         table_assignment=g.table_assignment,
         notes=g.notes,
+        created_at=g.created_at,
     )

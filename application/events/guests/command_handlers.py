@@ -80,4 +80,5 @@ class GuestCommandHandlers:
             plus_one=g.plus_one,
             table_assignment=g.table_assignment,
             notes=g.notes,
+            created_at=g.created_at,
         )
