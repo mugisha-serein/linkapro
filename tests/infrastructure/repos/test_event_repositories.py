@@ -14,14 +14,18 @@ from domain.events.guests.entity import GuestEntry
 from domain.events.guests.value_objects import DietaryRestriction, RSVPStatus
 from domain.events.shared.money import Money
 from domain.events.timeline.entity import TimelineBlock
-from infrastructure.events.repos.budget_repository import BudgetLineRepository
-from infrastructure.events.repos.checklist_item_repository import (
+from infrastructure.events.repos.budget.budget_repository import BudgetLineRepository
+from infrastructure.events.repos.checklists.checklist_item_repository import (
     ChecklistItemRepository,
 )
-from infrastructure.events.repos.checklist_repository import ChecklistRepository
-from infrastructure.events.repos.event_repository import EventRepository
-from infrastructure.events.repos.guest_repository import GuestEntryRepository
-from infrastructure.events.repos.timeline_repository import TimelineBlockRepository
+from infrastructure.events.repos.checklists.checklist_repository import (
+    ChecklistRepository,
+)
+from infrastructure.events.repos.event.event_repository import EventRepository
+from infrastructure.events.repos.guests.guest_repository import GuestEntryRepository
+from infrastructure.events.repos.timeline.timeline_repository import (
+    TimelineBlockRepository,
+)
 from interface.events.models import Event as DjangoEvent
 from interface.identity.models import User
 
