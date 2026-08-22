@@ -1,3 +1,5 @@
+"""Core event CRUD views — list, create, detail, update, delete, transitions, dashboard, vendor assignments."""
+
 from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db.models import Count
@@ -24,10 +26,7 @@ from interface.common.permissions import (
     IsPlanner,
     IsTimelineBlockOwner,
 )
-from interface.events.throttles import EventCreateThrottle
-from interface.vendors.models import VendorProfile
-
-from .dto_serializers import (
+from interface.events.response_serializers import (
     serialize_budget_line_dto,
     serialize_checklist_dto,
     serialize_checklist_item_dto,
@@ -37,14 +36,17 @@ from .dto_serializers import (
     serialize_guest_dto,
     serialize_timeline_block_dto,
 )
-from .models import (
+from interface.events.throttles import EventCreateThrottle
+from interface.vendors.models import VendorProfile
+
+from ..models import (
     Event,
     EventActivityLog,
     EventVendorAssignment,
     GuestEntry,
     TimelineBlock,
 )
-from .serializers import (
+from ..serializers import (
     AddBudgetLineSerializer,
     AddChecklistItemSerializer,
     AddEventVendorAssignmentSerializer,
@@ -59,11 +61,33 @@ from .serializers import (
     UpdateGuestSerializer,
     UpdateTimelineBlockSerializer,
 )
-from .services import get_command_handlers, get_query_handlers, get_unit_of_work
-from .workspace_service import generate_event_workspace
-from .workspace_template_registry import registry
+from ..services import get_command_handlers, get_query_handlers, get_unit_of_work
+from ..workspace_service import generate_event_workspace
+from ..workspace_template_registry import registry
 
 _NOT_FOUND_RESPONSE = Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+
+def _vendors_counts_for_events(event_ids: list) -> dict:
+    """Batch-compute vendor assignment counts for a list of event IDs."""
+    if not event_ids:
+        return {}
+    rows = (
+        EventVendorAssignment.objects.filter(event_id__in=event_ids)
+        .values("event_id")
+        .annotate(vendor_count=Count("id"))
+    )
+    return {row["event_id"]: row["vendor_count"] for row in rows}
+
+
+# ---------------------------------------------------------------------------
+# Event CRUD
+# ---------------------------------------------------------------------------
 
 
 class EventListCreateView(APIView):
@@ -73,7 +97,6 @@ class EventListCreateView(APIView):
     def get(self, request):
         handlers = get_query_handlers()
         events = handlers.list_events_by_planner(request.user.id)
-        # Optional status filter: ?status=active or ?status=draft,active
         status_filter = request.query_params.get("status")
         if status_filter:
             allowed = {s[0] for s in Event.Status.choices}
@@ -183,11 +206,7 @@ class _EventOwnerOrTransition(IsEventOwner):
 
 
 class EventStatusTransitionView(APIView):
-    """Transition an event's lifecycle status (draft → active → completed → archived, etc.).
-
-    POST /events/<event_id>/status/
-    {"status": "active"}
-    """
+    """Transition an event's lifecycle status."""
 
     permission_classes = [IsAuthenticated, IsPlanner, _EventOwnerOrTransition]
 
@@ -205,11 +224,7 @@ class EventStatusTransitionView(APIView):
 
 
 class EventBulkStatusTransitionView(APIView):
-    """Bulk-transition multiple events to the same status.
-
-    POST /events/bulk-status/
-    {"event_ids": ["uuid1", "uuid2"], "status": "archived"}
-    """
+    """Bulk-transition multiple events to the same status."""
 
     permission_classes = [IsAuthenticated, IsPlanner]
 
@@ -228,7 +243,6 @@ class EventBulkStatusTransitionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Validate target status against allowed choices.
         valid_statuses = {s[0] for s in Event.Status.choices}
         if target_status not in valid_statuses:
             return Response(
@@ -238,7 +252,6 @@ class EventBulkStatusTransitionView(APIView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        # Fetch events owned by this planner.
         events = Event.objects.filter(
             id__in=event_ids,
             planner=request.user,
@@ -265,6 +278,32 @@ class EventBulkStatusTransitionView(APIView):
                 results["failed"].append({"id": eid, "error": "Event not found."})
 
         return Response(results)
+
+
+# ---------------------------------------------------------------------------
+# Dashboard
+# ---------------------------------------------------------------------------
+
+
+class DashboardSummaryView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner]
+
+    def get(self, request):
+        handlers = get_query_handlers()
+        summary = handlers.get_dashboard_summary(request.user.id)
+        data = serialize_dashboard_summary_dto(summary)
+        data["vendors_linked_count"] = (
+            EventVendorAssignment.objects.filter(event__planner=request.user)
+            .values("vendor_id")
+            .distinct()
+            .count()
+        )
+        return Response(data)
+
+
+# ---------------------------------------------------------------------------
+# Checklists
+# ---------------------------------------------------------------------------
 
 
 class ChecklistListCreateView(APIView):
@@ -296,7 +335,6 @@ class ChecklistItemListCreateView(APIView):
         checklist = handlers.get_checklist(checklist_id)
         if not checklist:
             return _NOT_FOUND_RESPONSE
-
         items = handlers.list_checklist_items(checklist_id)
         return Response([serialize_checklist_item_dto(item) for item in items])
 
@@ -305,7 +343,6 @@ class ChecklistItemListCreateView(APIView):
         checklist = handlers.get_checklist(checklist_id)
         if not checklist:
             return _NOT_FOUND_RESPONSE
-
         serializer = AddChecklistItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         cmd = serializer.to_command(checklist_id=checklist_id)
@@ -324,7 +361,6 @@ class ChecklistItemDetailView(APIView):
         item = handlers.checklist_item_repo.get_by_id(item_id)
         if not item:
             return _NOT_FOUND_RESPONSE
-
         serializer = UpdateChecklistItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         cmd = UpdateChecklistItemCommand(
@@ -334,10 +370,14 @@ class ChecklistItemDetailView(APIView):
             due_date=serializer.validated_data.get("due_date"),
             assigned_to=serializer.validated_data.get("assigned_to"),
         )
-
         command_handlers = get_command_handlers()
         saved = command_handlers.update_checklist_item(cmd)
         return Response(serialize_checklist_item_dto(saved))
+
+
+# ---------------------------------------------------------------------------
+# Budget lines
+# ---------------------------------------------------------------------------
 
 
 class BudgetLineListCreateView(APIView):
@@ -365,7 +405,6 @@ class BudgetLineDetailView(APIView):
         line = handlers.budget_repo.get_by_id(line_id)
         if not line:
             return _NOT_FOUND_RESPONSE
-
         serializer = AddBudgetLineSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         cmd = UpdateBudgetLineCommand(
@@ -379,6 +418,11 @@ class BudgetLineDetailView(APIView):
         command_handlers = get_command_handlers()
         updated = command_handlers.update_budget_line(cmd)
         return Response(serialize_budget_line_dto(updated))
+
+
+# ---------------------------------------------------------------------------
+# Guests
+# ---------------------------------------------------------------------------
 
 
 class GuestListCreateView(APIView):
@@ -405,7 +449,6 @@ class GuestDetailView(APIView):
         guest = GuestEntry.objects.filter(id=guest_id).first()
         if not guest:
             return _NOT_FOUND_RESPONSE
-
         serializer = UpdateGuestSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         data = serializer.validated_data
@@ -422,6 +465,11 @@ class GuestDetailView(APIView):
         )
         updated = get_command_handlers().update_guest(cmd)
         return Response(serialize_guest_dto(updated))
+
+
+# ---------------------------------------------------------------------------
+# Timeline blocks
+# ---------------------------------------------------------------------------
 
 
 class TimelineBlockListCreateView(APIView):
@@ -450,14 +498,17 @@ class TimelineBlockDetailView(APIView):
         block = TimelineBlock.objects.filter(id=block_id).first()
         if not block:
             return _NOT_FOUND_RESPONSE
-
         serializer = UpdateTimelineBlockSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         for field, value in serializer.validated_data.items():
             setattr(block, field, value)
         block.save()
-
         return Response(serialize_timeline_block_dto(block))
+
+
+# ---------------------------------------------------------------------------
+# Vendor assignments
+# ---------------------------------------------------------------------------
 
 
 class EventVendorAssignmentListCreateView(APIView):
@@ -469,15 +520,10 @@ class EventVendorAssignmentListCreateView(APIView):
             .select_related("vendor")
             .order_by("-created_at")
         )
-        return Response(
-            [
-                serialize_event_vendor_assignment(assignment)
-                for assignment in assignments
-            ]
-        )
+        return Response([serialize_event_vendor_assignment(a) for a in assignments])
 
     def post(self, request, event_id):
-        event = request.event  # set by IsEventOwner
+        event = request.event
         serializer = AddEventVendorAssignmentSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         vendor = VendorProfile.objects.filter(
@@ -487,7 +533,6 @@ class EventVendorAssignmentListCreateView(APIView):
             return Response(
                 {"vendor_id": ["Vendor not found."]}, status=status.HTTP_400_BAD_REQUEST
             )
-
         assignment = (
             EventVendorAssignment.objects.filter(event=event, vendor=vendor)
             .select_related("vendor")
@@ -495,7 +540,6 @@ class EventVendorAssignmentListCreateView(APIView):
         )
         if assignment:
             return Response(serialize_event_vendor_assignment(assignment))
-
         assignment = EventVendorAssignment.objects.create(
             event=event,
             vendor=vendor,
@@ -522,7 +566,6 @@ class EventVendorAssignmentDetailView(APIView):
         assignment = self._get_assignment(event_id, assignment_id)
         if not assignment:
             return _NOT_FOUND_RESPONSE
-
         serializer = UpdateEventVendorAssignmentSerializer(
             data=request.data, partial=True
         )
@@ -537,42 +580,5 @@ class EventVendorAssignmentDetailView(APIView):
         assignment = self._get_assignment(event_id, assignment_id)
         if not assignment:
             return _NOT_FOUND_RESPONSE
-
         assignment.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
-
-
-def _vendors_counts_for_events(
-    event_ids: list,
-) -> dict:
-    """Batch-compute vendor assignment counts for a list of event IDs.
-
-    Returns a dict ``{event_id: count}`` using a single aggregate query
-    instead of one ``COUNT`` per event (N+1).
-    """
-    if not event_ids:
-        return {}
-    rows = (
-        EventVendorAssignment.objects.filter(event_id__in=event_ids)
-        .values("event_id")
-        .annotate(vendor_count=Count("id"))
-    )
-    return {row["event_id"]: row["vendor_count"] for row in rows}
-
-
-class DashboardSummaryView(APIView):
-    """Planner dashboard summary — no event ownership check needed."""
-
-    permission_classes = [IsAuthenticated, IsPlanner]
-
-    def get(self, request):
-        handlers = get_query_handlers()
-        summary = handlers.get_dashboard_summary(request.user.id)
-        data = serialize_dashboard_summary_dto(summary)
-        data["vendors_linked_count"] = (
-            EventVendorAssignment.objects.filter(event__planner=request.user)
-            .values("vendor_id")
-            .distinct()
-            .count()
-        )
-        return Response(data)

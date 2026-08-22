@@ -1,19 +1,18 @@
+"""Workspace views — stages, tasks, budget items, vendor requirements, questions, timeline, documents, activity, recommendations, export, upgrade."""
+
 from decimal import Decimal
 
-from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
 from django.db import transaction
 from django.db.models import Count, F, Q, Sum
 from rest_framework import status
-from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework.views import APIView
 
 from interface.common.api_responses import api_error
-from interface.common.permissions import IsEventOwner, IsPlanner
+from interface.events.response_serializers import serialize_activity, serialize_vendor
 from interface.vendors.models import ServicePackage, VendorProfile
 
-from .models import (
+from ..models import (
     EventActivityLog,
     EventBudgetItem,
     EventDocument,
@@ -22,8 +21,8 @@ from .models import (
     EventTimelineItem,
     EventVendorRequirement,
 )
-from .services import get_stage_repo
-from .workspace_serializers import (
+from ..services import get_stage_repo
+from ..workspace_serializers import (
     EventBudgetItemSerializer,
     EventDocumentSerializer,
     EventQuestionAnswerSerializer,
@@ -32,48 +31,18 @@ from .workspace_serializers import (
     EventTimelineItemSerializer,
     EventVendorRequirementSerializer,
 )
-from .workspace_service import generate_event_workspace, log_workspace_activity
-from .workspace_template_registry import registry
+from ..workspace_service import generate_event_workspace, log_workspace_activity
+from ..workspace_template_registry import registry
+from .base import PlannerWorkspaceView, paginated_response
 
 
-def stage_for_event(event, stage_id):
+def _stage_for_event(event, stage_id):
     return get_stage_repo().get_by_id(stage_id) if stage_id else None
 
 
-def paginated_response(request, queryset, serializer_class):
-    default = getattr(django_settings, "WORKSPACE_PAGE_SIZE_DEFAULT", 50)
-    min_size = getattr(django_settings, "WORKSPACE_PAGE_SIZE_MIN", 1)
-    max_size = getattr(django_settings, "WORKSPACE_PAGE_SIZE_MAX", 100)
-    try:
-        page = max(int(request.query_params.get("page", 1)), 1)
-        page_size = min(
-            max(int(request.query_params.get("page_size", default)), min_size), max_size
-        )
-    except ValueError:
-        page, page_size = 1, default
-    count = queryset.count()
-    start = (page - 1) * page_size
-    return Response(
-        {
-            "count": count,
-            "page": page,
-            "page_size": page_size,
-            "results": serializer_class(
-                queryset[start : start + page_size], many=True
-            ).data,
-        }
-    )
-
-
-class PlannerWorkspaceView(APIView):
-    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
-
-    def get_event(self, request, event_id):
-        """Return the event set by IsEventOwner permission on request.event."""
-        return getattr(request, "event", None)
-
-    def not_found(self):
-        return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
+# ---------------------------------------------------------------------------
+# Workspace summary
+# ---------------------------------------------------------------------------
 
 
 class EventWorkspaceView(PlannerWorkspaceView):
@@ -153,6 +122,11 @@ class EventWorkspaceView(PlannerWorkspaceView):
         )
 
 
+# ---------------------------------------------------------------------------
+# Stage detail
+# ---------------------------------------------------------------------------
+
+
 class EventStageDetailView(PlannerWorkspaceView):
     def patch(self, request, event_id, stage_id):
         event = self.get_event(request, event_id)
@@ -169,10 +143,7 @@ class EventStageDetailView(PlannerWorkspaceView):
             return Response(
                 {
                     "error": "Conflict",
-                    "detail": (
-                        "The record has been modified since you "
-                        "loaded it. Please refresh and try again."
-                    ),
+                    "detail": "The record has been modified since you loaded it. Please refresh and try again.",
                 },
                 status=status.HTTP_409_CONFLICT,
             )
@@ -189,19 +160,19 @@ class EventStageDetailView(PlannerWorkspaceView):
         saved = stage_repo.save(stage)
 
         log_workspace_activity(
-            event,
-            request.user,
-            "stage_updated",
-            saved,
-            {"status": saved.status.value},
+            event, request.user, "stage_updated", saved, {"status": saved.status.value}
         )
         return Response(EventStageSerializer(saved).data)
+
+
+# ---------------------------------------------------------------------------
+# Generic collection / detail views for workspace items
+# ---------------------------------------------------------------------------
 
 
 class WorkspaceCollectionView(PlannerWorkspaceView):
     model = None
     serializer_class = None
-    related_name = None
 
     def queryset(self, event):
         return self.model.objects.filter(
@@ -228,7 +199,7 @@ class WorkspaceCollectionView(PlannerWorkspaceView):
         if not event:
             return self.not_found()
         stage = (
-            stage_for_event(event, request.data.get("stage"))
+            _stage_for_event(event, request.data.get("stage"))
             if request.data.get("stage")
             else None
         )
@@ -265,7 +236,7 @@ class WorkspaceDetailView(PlannerWorkspaceView):
 
         client_version = request.data.get("version")
 
-        if "stage" in request.data and not stage_for_event(
+        if "stage" in request.data and not _stage_for_event(
             event, request.data["stage"]
         ):
             return Response({"stage": ["Stage not found for this event."]}, status=400)
@@ -297,10 +268,7 @@ class WorkspaceDetailView(PlannerWorkspaceView):
                     return Response(
                         {
                             "error": "Conflict",
-                            "detail": (
-                                "The record has been modified since you "
-                                "loaded it. Please refresh and try again."
-                            ),
+                            "detail": "The record has been modified since you loaded it. Please refresh and try again.",
                         },
                         status=status.HTTP_409_CONFLICT,
                     )
@@ -338,6 +306,11 @@ class WorkspaceDetailView(PlannerWorkspaceView):
             entity_id=entity_id,
         )
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Concrete workspace views
+# ---------------------------------------------------------------------------
 
 
 class EventTaskListView(WorkspaceCollectionView):
@@ -411,14 +384,13 @@ class EventDocumentDetailView(WorkspaceDetailView):
     serializer_class = EventDocumentSerializer
 
 
+# ---------------------------------------------------------------------------
+# Document export
+# ---------------------------------------------------------------------------
+
+
 class EventDocumentExportView(PlannerWorkspaceView):
-    """Trigger an async export (PDF / Excel) for an event.
-
-    POST {"export_type": "event_brief"|"timeline"|"budget"|"guest_list"}
-
-    Returns 202 Accepted with the export job details.  The actual file
-    is generated asynchronously by a Celery worker.
-    """
+    """Trigger an async export (PDF / Excel) for an event."""
 
     def post(self, request, event_id):
         from interface.documents.models import ExportJob
@@ -438,7 +410,7 @@ class EventDocumentExportView(PlannerWorkspaceView):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-        from .workspace_export_service import request_workspace_export
+        from ..workspace_export_service import request_workspace_export
 
         job = request_workspace_export(
             event=event,
@@ -457,6 +429,11 @@ class EventDocumentExportView(PlannerWorkspaceView):
         )
 
 
+# ---------------------------------------------------------------------------
+# Activity log
+# ---------------------------------------------------------------------------
+
+
 class EventActivityView(PlannerWorkspaceView):
     def get(self, request, event_id):
         event = self.get_event(request, event_id)
@@ -473,9 +450,14 @@ class EventActivityView(PlannerWorkspaceView):
         )
 
 
+# ---------------------------------------------------------------------------
+# Vendor recommendations
+# ---------------------------------------------------------------------------
+
+
 class EventVendorRecommendationView(PlannerWorkspaceView):
     def get(self, request, event_id):
-        from .vendor_recommendation_scoring import score_vendors
+        from ..vendor_recommendation_scoring import score_vendors
 
         event = self.get_event(request, event_id)
         if not event:
@@ -495,7 +477,6 @@ class EventVendorRecommendationView(PlannerWorkspaceView):
         vendors = VendorProfile.objects.filter(status=VendorProfile.Status.APPROVED)
         if category:
             vendors = vendors.filter(category=category)
-        # Broaden location filter for scoring — prefer but don't hard-filter.
         location_filtered = vendors
         if event.venue:
             location = event.venue.split(",")[0].strip()
@@ -507,7 +488,6 @@ class EventVendorRecommendationView(PlannerWorkspaceView):
                 packages__approval_status=ServicePackage.ApprovalStatus.APPROVED,
                 packages__price__lte=requirement.maximum_budget,
             )
-            # Include vendors slightly over budget for scoring (soft filter).
             candidates = (budget_filtered | location_filtered).distinct()
         else:
             candidates = location_filtered if event.venue else vendors
@@ -530,80 +510,31 @@ class EventVendorRecommendationView(PlannerWorkspaceView):
                 "completeness": s.completeness,
             }
             results.append(entry)
-        return Response(
-            {
-                "count": len(results),
-                "results": results,
-            }
-        )
+        return Response({"count": len(results), "results": results})
 
 
-def serialize_activity(item):
-    return {
-        "id": str(item.id),
-        "action": item.action,
-        "entity_type": item.entity_type,
-        "entity_id": str(item.entity_id) if item.entity_id else None,
-        "details": item.details,
-        "actor_name": " ".join(
-            filter(None, (item.actor.first_name, item.actor.last_name))
-        ).strip()
-        if item.actor
-        else None,
-        "created_at": item.created_at.isoformat(),
-    }
-
-
-def serialize_vendor(vendor):
-    package = (
-        vendor.packages.filter(
-            is_deleted=False,
-            is_active=True,
-            approval_status=ServicePackage.ApprovalStatus.APPROVED,
-        )
-        .order_by("price")
-        .first()
-    )
-    return {
-        "id": str(vendor.id),
-        "business_name": vendor.business_name,
-        "category": vendor.category,
-        "service_area": vendor.service_area,
-        "starting_price": str(package.price) if package else None,
-        "currency": package.currency
-        if package
-        else getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
-    }
-
-
-# ------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 # Workspace upgrade / migration
-# ------------------------------------------------------------------
+# ---------------------------------------------------------------------------
 
 
 class WorkspaceUpgradeStatusView(PlannerWorkspaceView):
-    """Check whether a template upgrade is available for this workspace."""
-
     def get(self, request, event_id):
-        from .workspace_service import check_workspace_upgrade
+        from ..workspace_service import check_workspace_upgrade
 
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-
         result = check_workspace_upgrade(event)
         return Response(result)
 
 
 class WorkspaceUpgradeView(PlannerWorkspaceView):
-    """Migrate the workspace to the latest template version."""
-
     def post(self, request, event_id):
-        from .workspace_service import migrate_event_workspace
+        from ..workspace_service import migrate_event_workspace
 
         event = self.get_event(request, event_id)
         if not event:
             return self.not_found()
-
         result = migrate_event_workspace(event)
         return Response(result)

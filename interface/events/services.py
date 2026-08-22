@@ -145,13 +145,12 @@ def get_unit_of_work():
 
 
 # ── Backward-compatible facades ──────────────────────────────────
-# These exist so views.py can migrate incrementally.  Delete once
-# all call-sites use the granular factories above.
+# Keep these for now — views import get_command_handlers() and
+# get_query_handlers() which delegate to sub-handlers.
+# TODO: migrate views to use granular factories directly.
 
 
 class _EventCommandFacade:
-    """Delegates to the correct sub-handler for each method."""
-
     def __init__(self):
         self._event = get_event_command_handlers()
         self._checklist = get_checklist_command_handlers()
@@ -197,8 +196,6 @@ class _EventCommandFacade:
 
 
 class _EventQueryFacade:
-    """Delegates to the correct sub-handler for each method."""
-
     def __init__(self):
         self._event = get_event_query_handlers()
         self._checklist = get_checklist_query_handlers()
@@ -231,8 +228,6 @@ class _EventQueryFacade:
         return self._timeline.list_timeline_blocks(event_id)
 
     def get_dashboard_summary(self, planner_id):
-        # Dashboard uses the budget aggregation methods
-
         event_qh = get_event_query_handlers()
         events = event_qh.list_events_by_planner(planner_id)
         checklist_item_repo = ChecklistItemRepository()
