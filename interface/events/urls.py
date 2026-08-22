@@ -3,7 +3,7 @@ from django.urls import path
 from .views import (
     BudgetLineDetailView,
     BudgetLineListCreateView,
-    ChecklistDetailView,
+    ChecklistItemDetailView,
     ChecklistItemDetailView,
     ChecklistItemListCreateView,
     ChecklistListCreateView,
@@ -183,7 +183,7 @@ urlpatterns = [
     ),
     path(
         "checklists/<uuid:checklist_id>/",
-        ChecklistDetailView.as_view(),
+        ChecklistItemDetailView.as_view(),
         name="checklist-detail",
     ),
     path(
