@@ -2,8 +2,8 @@
 
 import uuid
 
-from application.events.commands import AddGuestCommand, UpdateGuestCommand
-from application.events.dtos import GuestEntryDTO
+from application.events.guests.commands import AddGuestCommand, UpdateGuestCommand
+from application.events.guests.dtos import GuestEntryDTO
 from domain.events.guests.entity import GuestEntry
 from domain.events.guests.errors import GuestNotFound
 from domain.events.guests.events import GuestAdded

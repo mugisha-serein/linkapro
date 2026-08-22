@@ -46,6 +46,19 @@ class DjangoBudgetLineRepository(IBudgetLineRepository):
     def delete(self, line_id: uuid.UUID) -> None:
         DjangoLine.objects.filter(id=line_id).delete()
 
+    def sum_costs_by_event(self, event_id: uuid.UUID) -> tuple[float, float]:
+        """Return (total_estimated, total_actual) using SQL aggregation."""
+        from django.db.models import Sum
+
+        result = DjangoLine.objects.filter(event_id=event_id).aggregate(
+            total_estimated=Sum("estimated_cost"),
+            total_actual=Sum("actual_cost"),
+        )
+        return (
+            float(result["total_estimated"] or 0),
+            float(result["total_actual"] or 0),
+        )
+
     def _to_domain(self, model: DjangoLine) -> DomainLine:
         entity = DomainLine(
             id=model.id,

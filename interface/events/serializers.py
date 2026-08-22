@@ -3,15 +3,14 @@ from decimal import Decimal
 from django.conf import settings as django_settings
 from rest_framework import serializers
 
-from application.events.commands import (
-    AddBudgetLineCommand,
+from application.events.budget.commands import AddBudgetLineCommand
+from application.events.checklists.commands import (
     AddChecklistItemCommand,
-    AddGuestCommand,
-    AddTimelineBlockCommand,
     CreateChecklistCommand,
-    CreateEventCommand,
-    UpdateEventCommand,
 )
+from application.events.event.commands import CreateEventCommand, UpdateEventCommand
+from application.events.guests.commands import AddGuestCommand
+from application.events.timeline.commands import AddTimelineBlockCommand
 from interface.events.models import (
     BudgetLine,
     ChecklistItem,
@@ -96,7 +95,7 @@ class TransitionEventStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Event.Status.choices)
 
     def to_command(self, event_id):
-        from application.events.commands import TransitionEventStatusCommand
+        from application.events.event.commands import TransitionEventStatusCommand
 
         return TransitionEventStatusCommand(
             event_id=event_id,

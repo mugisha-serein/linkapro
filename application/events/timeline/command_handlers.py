@@ -2,8 +2,8 @@
 
 import uuid
 
-from application.events.commands import AddTimelineBlockCommand
-from application.events.dtos import TimelineBlockDTO
+from application.events.timeline.commands import AddTimelineBlockCommand
+from application.events.timeline.dtos import TimelineBlockDTO
 from domain.events.timeline.entity import TimelineBlock
 from domain.events.timeline.events import TimelineBlockAdded
 from domain.events.timeline.interfaces import ITimelineBlockRepository

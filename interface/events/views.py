@@ -7,19 +7,16 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from application.events.commands import (
+from application.events.budget.commands import UpdateBudgetLineCommand
+from application.events.checklists.commands import UpdateChecklistItemCommand
+from application.events.checklists.dtos import ChecklistDTO, ChecklistItemDTO
+from application.events.event.commands import (
     DeleteEventCommand,
     TransitionEventStatusCommand,
-    UpdateBudgetLineCommand,
-    UpdateChecklistItemCommand,
-    UpdateGuestCommand,
 )
-from application.events.dtos import (
-    ChecklistDTO,
-    ChecklistItemDTO,
-    DashboardSummaryDTO,
-    GuestEntryDTO,
-)
+from application.events.event.dtos import DashboardSummaryDTO
+from application.events.guests.commands import UpdateGuestCommand
+from application.events.guests.dtos import GuestEntryDTO
 from domain.events.event.errors import EventNotFound, InvalidEventDetails
 from interface.common.api_responses import api_error
 from interface.common.permissions import (
