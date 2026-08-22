@@ -43,6 +43,12 @@ def serialize_checklist_dto(dto):
         "id": str(dto.id),
         "event_id": str(dto.event_id),
         "name": dto.name,
+        "due_date": dto.due_date.isoformat()
+        if getattr(dto, "due_date", None)
+        else None,
+        "priority": getattr(dto, "priority", "medium"),
+        "assigned_to": getattr(dto, "assigned_to", None),
+        "category": getattr(dto, "category", "other"),
         "created_at": getattr(dto, "created_at", None) and dto.created_at.isoformat(),
         "updated_at": getattr(dto, "updated_at", None) and dto.updated_at.isoformat(),
     }

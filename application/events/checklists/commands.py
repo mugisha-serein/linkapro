@@ -9,6 +9,20 @@ from datetime import date
 class CreateChecklistCommand:
     event_id: uuid.UUID
     name: str
+    due_date: date | None = None
+    priority: str = "medium"
+    assigned_to: str | None = None
+    category: str = "other"
+
+
+@dataclass(frozen=True)
+class UpdateChecklistCommand:
+    checklist_id: uuid.UUID
+    name: str | None = None
+    due_date: date | None = None
+    priority: str | None = None
+    assigned_to: str | None = None
+    category: str | None = None
 
 
 @dataclass(frozen=True)
