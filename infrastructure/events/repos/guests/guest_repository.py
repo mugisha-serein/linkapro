@@ -74,7 +74,11 @@ class GuestEntryRepository(IGuestEntryRepository):
             obj.dek_encrypted = wrapped_dek
             obj.email, obj.encrypted_email = self._encrypt_pii(domain_guest.email, dek)
             obj.phone, obj.encrypted_phone = self._encrypt_pii(domain_guest.phone, dek)
-        except (InfrastructureUnavailableError, KeyProviderError, EncryptionError) as exc:
+        except (
+            InfrastructureUnavailableError,
+            KeyProviderError,
+            EncryptionError,
+        ) as exc:
             logger.warning(
                 "guest_pii_encrypt_fallback",
                 extra={
@@ -131,7 +135,11 @@ class GuestEntryRepository(IGuestEntryRepository):
             encrypted = encrypted_field_from_json(payload)
             dek = self.key_provider.unwrap_dek(model.dek_encrypted)
             return decrypt_field(encrypted, dek).decode("utf-8")
-        except (InfrastructureUnavailableError, KeyProviderError, EncryptionError) as exc:
+        except (
+            InfrastructureUnavailableError,
+            KeyProviderError,
+            EncryptionError,
+        ) as exc:
             logger.warning(
                 "guest_pii_decrypt_fallback",
                 extra={

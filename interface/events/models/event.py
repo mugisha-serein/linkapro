@@ -166,13 +166,45 @@ class EventVendorAssignment(models.Model):
 
 
 class Checklist(models.Model):
+    class Priority(models.TextChoices):
+        LOW = "low"
+        MEDIUM = "medium"
+        HIGH = "high"
+        CRITICAL = "critical"
+
+    class Category(models.TextChoices):
+        VENUE = "venue"
+        CATERING = "catering"
+        PHOTOGRAPHY = "photography"
+        DECOR = "decor"
+        ENTERTAINMENT = "entertainment"
+        TRANSPORTATION = "transportation"
+        GUEST_MANAGEMENT = "guest_management"
+        FINANCE = "finance"
+        LOGISTICS = "logistics"
+        OTHER = "other"
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event = models.ForeignKey(
         Event, on_delete=models.CASCADE, related_name="checklists"
     )
     name = models.CharField(max_length=200)
+    due_date = models.DateField(blank=True, null=True)
+    priority = models.CharField(
+        max_length=20, choices=Priority.choices, default=Priority.MEDIUM
+    )
+    assigned_to = models.CharField(max_length=200, blank=True, null=True)
+    category = models.CharField(
+        max_length=30, choices=Category.choices, default=Category.OTHER
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["event", "priority"]),
+            models.Index(fields=["due_date"]),
+        ]
 
     def __str__(self):
         return f"{self.name} - {self.event.name}"

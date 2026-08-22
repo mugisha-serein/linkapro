@@ -8,6 +8,10 @@ class ChecklistDTO:
     id: uuid.UUID
     event_id: uuid.UUID
     name: str
+    due_date: date | None = None
+    priority: str = "medium"
+    assigned_to: str | None = None
+    category: str = "other"
 
 
 @dataclass(frozen=True)

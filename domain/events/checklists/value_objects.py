@@ -1,6 +1,26 @@
 from enum import Enum
 
 
+class ChecklistPriority(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+    CRITICAL = "critical"
+
+
+class ChecklistCategory(str, Enum):
+    VENUE = "venue"
+    CATERING = "catering"
+    PHOTOGRAPHY = "photography"
+    DECOR = "decor"
+    ENTERTAINMENT = "entertainment"
+    TRANSPORTATION = "transportation"
+    GUEST_MANAGEMENT = "guest_management"
+    FINANCE = "finance"
+    LOGISTICS = "logistics"
+    OTHER = "other"
+
+
 class ChecklistItemStatus(str, Enum):
     PENDING = "pending"
     IN_PROGRESS = "in_progress"
