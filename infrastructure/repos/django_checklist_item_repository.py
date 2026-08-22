@@ -39,6 +39,16 @@ class DjangoChecklistItemRepository(IChecklistItemRepository):
     def delete(self, item_id: uuid.UUID) -> None:
         DjangoItem.objects.filter(id=item_id).delete()
 
+    def count_by_event(self, event_id: uuid.UUID) -> tuple[int, int]:
+        """Return (total_items, completed_items) using SQL aggregation."""
+        from django.db.models import Count, Q
+
+        result = DjangoItem.objects.filter(checklist__event_id=event_id).aggregate(
+            total=Count("id"),
+            completed=Count("id", filter=Q(status="completed")),
+        )
+        return result["total"], result["completed"]
+
     def _to_domain(self, model: DjangoItem) -> DomainItem:
         return DomainItem(
             id=model.id,

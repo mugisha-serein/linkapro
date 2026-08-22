@@ -7,12 +7,12 @@ from typing import Self
 from django.db import transaction
 
 
-class DjangoEventUnitOfWork:
+class EventUnitOfWorkImpl:
     """Wraps ``transaction.atomic`` as a Unit of Work.
 
     Usage::
 
-        with DjangoEventUnitOfWork() as uow:
+        with EventUnitOfWorkImpl() as uow:
             # ... multiple repository writes ...
             uow.commit()
 
