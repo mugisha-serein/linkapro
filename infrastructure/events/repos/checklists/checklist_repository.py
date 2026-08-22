@@ -6,6 +6,10 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from domain.events.checklists.entity import Checklist as DomainChecklist
 from domain.events.checklists.interfaces import IChecklistRepository
+from domain.events.checklists.value_objects import (
+    ChecklistCategory,
+    ChecklistPriority,
+)
 from interface.events.models import Checklist as DjangoChecklist
 
 
@@ -28,6 +32,10 @@ class ChecklistRepository(IChecklistRepository):
             obj = DjangoChecklist(id=domain.id)
         obj.event_id = domain.event_id
         obj.name = domain.name
+        obj.due_date = domain.due_date
+        obj.priority = domain.priority.value
+        obj.assigned_to = domain.assigned_to
+        obj.category = domain.category.value
         obj.save()
         return self._to_domain(obj)
 
@@ -39,6 +47,10 @@ class ChecklistRepository(IChecklistRepository):
             id=model.id,
             event_id=model.event_id,
             name=model.name,
+            due_date=model.due_date,
+            priority=ChecklistPriority(model.priority),
+            assigned_to=model.assigned_to,
+            category=ChecklistCategory(model.category),
             created_at=model.created_at,
             updated_at=model.updated_at,
         )

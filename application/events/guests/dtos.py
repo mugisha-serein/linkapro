@@ -1,5 +1,8 @@
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
+
+from domain.shared.utils import utc_now
 
 
 @dataclass(frozen=True)
@@ -14,3 +17,4 @@ class GuestEntryDTO:
     plus_one: bool
     table_assignment: str | None
     notes: str | None
+    created_at: datetime = field(default_factory=utc_now)
