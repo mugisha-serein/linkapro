@@ -6,9 +6,7 @@ import pytest
 
 from application.vendors.errors import VendorApplicationConfigurationError
 from domain.vendors.profile.entity import ServiceCategory, VendorProfile
-from infrastructure.adapters.django_vendor_event_outbox import (
-    DjangoVendorEventOutboxDispatcher,
-)
+from infrastructure.events.vendor_outbox import VendorEventOutboxDispatcher
 from infrastructure.repos.profile.django_aggregate_uow import (
     DjangoVendorAggregateUnitOfWork,
 )
@@ -127,7 +125,7 @@ def test_event_id_retry_is_idempotent(monkeypatch):
     )
     profile = _profile_with_events(user.id)
     event = profile._events[0]
-    dispatcher = DjangoVendorEventOutboxDispatcher()
+    dispatcher = VendorEventOutboxDispatcher()
     scheduled: list[uuid.UUID] = []
     monkeypatch.setattr(
         dispatcher, "_schedule", lambda event_id: scheduled.append(event_id)

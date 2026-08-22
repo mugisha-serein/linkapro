@@ -1,6 +1,6 @@
 from django.dispatch import receiver
 
-from infrastructure.adapters.django_event_dispatcher import export_requested
+from infrastructure.events.dispatcher import export_requested
 from tasks.document_tasks import generate_excel_task, generate_pdf_task
 
 

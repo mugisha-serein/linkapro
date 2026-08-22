@@ -13,10 +13,8 @@ from weasyprint import HTML
 from domain.documents.events import ExportCompleted
 from domain.shared.utils import utc_now
 from infrastructure.adapters.cloudinary_adapter import CloudinaryAdapter
-from infrastructure.adapters.django_document_event_outbox import (
-    DjangoDocumentEventOutboxDispatcher,
-)
 from infrastructure.adapters.document_verification import DocumentVerificationAdapter
+from infrastructure.events.document_outbox import DocumentEventOutboxDispatcher
 from infrastructure.repos.django_export_job_repository import DjangoExportJobRepository
 from interface.events.models import Event
 from interface.vendors.models import VerificationDocument
@@ -347,7 +345,7 @@ def _mark_document_upload_failed(document: VerificationDocument, message: str) -
 
 
 def _dispatch_export_completed(job) -> None:
-    DjangoDocumentEventOutboxDispatcher().dispatch(
+    DocumentEventOutboxDispatcher().dispatch(
         ExportCompleted(
             job_id=job.id,
             event_id=job.event_id,

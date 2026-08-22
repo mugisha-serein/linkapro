@@ -1,3 +1,5 @@
+"""Checklist repository — Django ORM implementation."""
+
 import uuid
 
 from django.core.exceptions import ObjectDoesNotExist
@@ -5,10 +7,9 @@ from django.core.exceptions import ObjectDoesNotExist
 from domain.events.checklists.entity import Checklist as DomainChecklist
 from domain.events.checklists.interfaces import IChecklistRepository
 from interface.events.models import Checklist as DjangoChecklist
-from interface.events.models import Event as DjangoEvent
 
 
-class DjangoChecklistRepository(IChecklistRepository):
+class ChecklistRepository(IChecklistRepository):
     def get_by_id(self, checklist_id: uuid.UUID) -> DomainChecklist | None:
         try:
             obj = DjangoChecklist.objects.get(id=checklist_id)
@@ -25,7 +26,7 @@ class DjangoChecklistRepository(IChecklistRepository):
             obj = DjangoChecklist.objects.get(id=domain.id)
         except DjangoChecklist.DoesNotExist:
             obj = DjangoChecklist(id=domain.id)
-        obj.event = DjangoEvent.objects.get(id=domain.event_id)
+        obj.event_id = domain.event_id
         obj.name = domain.name
         obj.save()
         return self._to_domain(obj)

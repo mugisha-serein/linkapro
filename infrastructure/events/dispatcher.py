@@ -32,17 +32,15 @@ _OUTBOX_EVENT_TYPES = frozenset(
 )
 
 
-class DjangoEventDispatcher:
+class EventDispatcher:
     """Dispatch domain events via both signals and the durable outbox."""
 
     def __init__(self, outbox=None):
         # Lazy import to avoid circular dependency at module level.
         if outbox is None:
-            from infrastructure.adapters.django_event_outbox import (
-                DjangoEventOutboxDispatcher,
-            )
+            from infrastructure.events.outbox import EventOutboxDispatcher
 
-            outbox = DjangoEventOutboxDispatcher()
+            outbox = EventOutboxDispatcher()
         self._outbox = outbox
 
     def dispatch(self, event) -> None:

@@ -2,7 +2,7 @@ from application.documents.handlers import (
     DocumentCommandHandlers,
     DocumentQueryHandlers,
 )
-from infrastructure.adapters.django_event_dispatcher import DjangoEventDispatcher
+from infrastructure.events.dispatcher import EventDispatcher
 from infrastructure.repos.django_export_job_repository import (
     DjangoExportJobRepository,
 )
@@ -11,7 +11,7 @@ from infrastructure.repos.django_export_job_repository import (
 def get_command_handlers():
     return DocumentCommandHandlers(
         job_repo=DjangoExportJobRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        event_dispatcher=EventDispatcher(),
     )
 
 

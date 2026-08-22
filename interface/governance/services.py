@@ -1,5 +1,5 @@
 from application.governance.handlers import GovernanceQueryHandlers
-from infrastructure.adapters.django_event_dispatcher import DjangoEventDispatcher
+from infrastructure.events.dispatcher import EventDispatcher
 from infrastructure.identity.django_user_repository import DjangoUserRepository
 from infrastructure.repos.django_audit_log_repository import DjangoAuditLogRepository
 from infrastructure.repos.django_content_flag_repository import (
@@ -19,7 +19,7 @@ def get_command_handlers():
         metric_repo=DjangoPlatformMetricRepository(),
         vendor_repo=DjangoVendorProfileRepository(),
         user_repo=DjangoUserRepository(),
-        event_dispatcher=DjangoEventDispatcher(),
+        event_dispatcher=EventDispatcher(),
     )
 
 

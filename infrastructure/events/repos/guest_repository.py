@@ -1,3 +1,5 @@
+"""Guest entry repository — Django ORM implementation with PII encryption."""
+
 from __future__ import annotations
 
 import json
@@ -18,27 +20,16 @@ from infrastructure.identity.encryption.helpers import (
 )
 from infrastructure.identity.encryption.ports import IKeyProvider
 from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider
-from interface.events.models import Event as DjangoEvent
 from interface.events.models import GuestEntry as DjangoGuest
 
 logger = logging.getLogger(__name__)
 
 
-class DjangoGuestEntryRepository(IGuestEntryRepository):
+class GuestEntryRepository(IGuestEntryRepository):
     """Django ORM repository for GuestEntry with Vault-backed PII encryption.
 
-    ``email`` and ``phone`` are encrypted at rest using envelope encryption:
-
-    * A random 256-bit DEK is generated per guest record.
-    * The DEK is wrapped (encrypted) by Vault Transit.
-    * Each PII field is encrypted with AES-256-GCM using the DEK.
-    * The wrapped DEK and encrypted payloads are stored in
-      ``dek_encrypted``, ``encrypted_email``, and ``encrypted_phone``.
-
-    On read, the wrapped DEK is unwrapped via Vault and each field is
-    decrypted.  Legacy plaintext rows (pre-migration) are transparently
-    supported: when no encrypted payload exists the plaintext column is
-    returned.
+    ``email`` and ``phone`` are encrypted at rest using envelope encryption.
+    Legacy plaintext rows (pre-migration) are transparently supported.
     """
 
     def __init__(self, key_provider: IKeyProvider | None = None) -> None:
@@ -63,7 +54,7 @@ class DjangoGuestEntryRepository(IGuestEntryRepository):
         except DjangoGuest.DoesNotExist:
             obj = DjangoGuest(id=domain_guest.id)
 
-        obj.event = DjangoEvent.objects.get(id=domain_guest.event_id)
+        obj.event_id = domain_guest.event_id
         obj.full_name = domain_guest.full_name
         obj.rsvp_status = domain_guest.rsvp_status.value
         obj.dietary_restrictions = [r.value for r in domain_guest.dietary_restrictions]
@@ -129,9 +120,6 @@ class DjangoGuestEntryRepository(IGuestEntryRepository):
                     "error_type": exc.__class__.__name__,
                 },
             )
-            # Fall back to plaintext on decryption failure so the
-            # application remains usable.  The failure is logged for
-            # investigation.
             return plaintext
 
     # --------------------------------------------------------- mapping
