@@ -1,6 +1,8 @@
 from django.core.management.base import BaseCommand
 
-from interface.events.template_seeders_init import seed_rwanda_wedding_template
+from interface.events.template_seeders.rwanda_wedding import (
+    seed_rwanda_wedding_template,
+)
 
 
 class Command(BaseCommand):
