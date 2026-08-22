@@ -26,3 +26,8 @@ class UpdateGuestCommand:
     plus_one: bool | None = None
     table_assignment: str | None = None
     notes: str | None = None
+
+
+@dataclass(frozen=True)
+class DeleteGuestCommand:
+    guest_id: uuid.UUID
