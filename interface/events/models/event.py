@@ -9,13 +9,45 @@ from django.utils import timezone
 from interface.identity.models import User
 
 
-class Event(models.Model):
-    class EventType(models.TextChoices):
-        WEDDING = "wedding"
-        TRAVEL = "travel"
-        CORPORATE = "corporate"
-        OTHER = "other"
+class EventTypeConfig(models.Model):
+    """Admin-managed event types. Only admins can create, update, or deactivate these."""
 
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    code = models.SlugField(
+        max_length=50,
+        unique=True,
+        help_text="Unique identifier for the event type (e.g. 'wedding', 'corporate').",
+    )
+    label = models.CharField(
+        max_length=100,
+        help_text="Human-readable display name.",
+    )
+    description = models.TextField(blank=True, default="")
+    is_active = models.BooleanField(
+        default=True,
+        db_index=True,
+        help_text="Inactive types cannot be selected when creating events.",
+    )
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["code"]
+        verbose_name = "Event Type"
+        verbose_name_plural = "Event Types"
+
+    def __str__(self):
+        return self.label
+
+    @classmethod
+    def active_codes(cls):
+        """Return a set of all active event-type codes."""
+        return set(
+            cls.objects.filter(is_active=True).values_list("code", flat=True)
+        )
+
+
+class Event(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         ACTIVE = "active", "Active"
@@ -26,7 +58,7 @@ class Event(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     planner = models.ForeignKey(User, on_delete=models.CASCADE, related_name="events")
     name = models.CharField(max_length=200)
-    event_type = models.CharField(max_length=20, choices=EventType.choices)
+    event_type = models.CharField(max_length=50)
     event_date = models.DateField()
     venue = models.CharField(max_length=300, blank=True, null=True)
     expected_guests = models.PositiveIntegerField(default=0)
