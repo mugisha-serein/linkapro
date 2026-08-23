@@ -9,10 +9,10 @@ from application.events.event.commands import (
 )
 from application.events.event.dtos import EventDTO
 from domain.events.event.entity import Event
-from domain.events.event.errors import EventNotFound
+from domain.events.event.errors import EventNotFound, InvalidEventDetails
 from domain.events.event.interfaces import IEventRepository
+from domain.events.event.status import EventStatus
 from domain.events.event.value_objects import EventType
-from domain.shared.utils import utc_now
 
 
 class EventCommandHandlers:
@@ -25,7 +25,7 @@ class EventCommandHandlers:
             id=uuid.uuid4(),
             planner_id=cmd.planner_id,
             name=cmd.name,
-            event_type=EventType(cmd.event_type),
+            event_type=EventType.from_value(cmd.event_type),
             event_date=cmd.event_date,
             venue=cmd.venue,
             expected_guests=cmd.expected_guests,
@@ -43,7 +43,7 @@ class EventCommandHandlers:
             raise EventNotFound("Event not found")
         event.update_details(
             name=cmd.name,
-            event_type=EventType(cmd.event_type)
+            event_type=EventType.from_value(cmd.event_type)
             if cmd.event_type is not None
             else None,
             event_date=cmd.event_date,
@@ -58,8 +58,6 @@ class EventCommandHandlers:
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise EventNotFound("Event not found")
-        from domain.events.event.errors import InvalidEventDetails
-        from domain.events.event.status import EventStatus, validate_transition
 
         try:
             target = EventStatus(cmd.target_status)
@@ -68,9 +66,9 @@ class EventCommandHandlers:
                 f"Invalid status: {cmd.target_status!r}. "
                 f"Valid statuses: {[s.value for s in EventStatus]}"
             )
-        validate_transition(event.status, target)
-        event.status = target
-        event.updated_at = utc_now()
+
+        # Use the domain method instead of direct attribute mutation.
+        event.transition_status(target)
         saved = self.event_repo.save(event)
         return self._to_event_dto(saved)
 
