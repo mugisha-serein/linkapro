@@ -38,7 +38,7 @@ def _resolve_wedding_rwanda(event: Event) -> EventTemplate | None:
 
 
 registry.register(
-    Event.EventType.WEDDING,
+    "wedding",
     "Rwanda",
     _resolve_wedding_rwanda,
 )

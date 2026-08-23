@@ -126,7 +126,7 @@ class TestDjangoEventRepository:
             id=uuid.uuid4(),
             planner_id=user.id,
             name="Delete Me",
-            event_type=EventType.OTHER,
+            event_type=EventType.CORPORATE,
             event_date=date(2025, 1, 1),
         )
         repo.save(event)

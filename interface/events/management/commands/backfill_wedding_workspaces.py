@@ -21,7 +21,7 @@ class Command(BaseCommand):
         skipped = 0
         failed = 0
         events = Event.objects.filter(
-            event_type=Event.EventType.WEDDING, country__iexact="Rwanda"
+            event_type="wedding", country__iexact="Rwanda"
         ).order_by("created_at")
 
         for event in events:
