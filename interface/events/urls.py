@@ -4,7 +4,6 @@ from .views import (
     BudgetLineDetailView,
     BudgetLineListCreateView,
     ChecklistItemDetailView,
-    ChecklistItemDetailView,
     ChecklistItemListCreateView,
     ChecklistListCreateView,
     DashboardSummaryView,
@@ -28,6 +27,9 @@ from .views import (
     EventTaskListView,
     EventTimelineItemDetailView,
     EventTimelineItemListView,
+    EventTypeConfigAdminListView,
+    EventTypeConfigDetailView,
+    EventTypeConfigListView,
     EventVendorAssignmentDetailView,
     EventVendorAssignmentListCreateView,
     EventVendorRecommendationView,
@@ -51,6 +53,22 @@ from .views import (
 )
 
 urlpatterns = [
+    # Event types
+    path(
+        "event-types/",
+        EventTypeConfigListView.as_view(),
+        name="event-type-list",
+    ),
+    path(
+        "event-types/<uuid:type_id>/",
+        EventTypeConfigDetailView.as_view(),
+        name="event-type-detail",
+    ),
+    path(
+        "admin/event-types/",
+        EventTypeConfigAdminListView.as_view(),
+        name="event-type-admin-list",
+    ),
     path("", EventListCreateView.as_view(), name="event-list"),
     path(
         "<uuid:event_id>/clone/",

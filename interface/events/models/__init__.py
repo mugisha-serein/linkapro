@@ -27,6 +27,7 @@ from interface.events.models.event import (
     ChecklistItem,
     Event,
     EventCollaborator,
+    EventTypeConfig,
     EventVendorAssignment,
     TimelineBlock,
 )
@@ -73,6 +74,7 @@ __all__ = [
     "EventTaskTemplate",
     "EventTemplate",
     "EventTimelineItem",
+    "EventTypeConfig",
     "EventVendorAssignment",
     "EventVendorRequirement",
     "EventVendorRequirementTemplate",

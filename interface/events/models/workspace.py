@@ -23,7 +23,7 @@ class EventTemplate(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     slug = models.SlugField(max_length=120, unique=True)
     name = models.CharField(max_length=200)
-    event_type = models.CharField(max_length=20, choices=Event.EventType.choices)
+    event_type = models.CharField(max_length=50)
     country = models.CharField(max_length=100)
     description = models.TextField(blank=True)
     version = models.PositiveIntegerField(default=1)
