@@ -4,6 +4,11 @@ All view classes are re-exported here so existing
 ``from interface.events.views import ...`` statements continue to work.
 """
 
+from interface.events.views.admin import (
+    EventTypeConfigAdminListView,
+    EventTypeConfigDetailView,
+    EventTypeConfigListView,
+)
 from interface.events.views.base import (
     PlannerWorkspaceView,
     paginate,
@@ -98,6 +103,10 @@ __all__ = [
     "EventTaskListView",
     "EventTimelineItemDetailView",
     "EventTimelineItemListView",
+    # admin
+    "EventTypeConfigAdminListView",
+    "EventTypeConfigDetailView",
+    "EventTypeConfigListView",
     "EventVendorAssignmentDetailView",
     "EventVendorAssignmentListCreateView",
     "EventVendorRecommendationView",

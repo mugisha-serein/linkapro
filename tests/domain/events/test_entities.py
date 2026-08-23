@@ -120,7 +120,7 @@ class TestEvent:
                 id=uuid.uuid4(),
                 planner_id=uuid.uuid4(),
                 name="Mega Event",
-                event_type=EventType.OTHER,
+                event_type=EventType.CORPORATE,
                 event_date=date(2025, 1, 1),
                 expected_guests=200_000,
             )
@@ -175,7 +175,7 @@ class TestEvent:
                 id=uuid.uuid4(),
                 planner_id=uuid.uuid4(),
                 name=" ",
-                event_type=EventType.OTHER,
+                event_type=EventType.CORPORATE,
                 event_date=date(2025, 3, 1),
             )
 
@@ -188,7 +188,7 @@ class TestEvent:
                 id=uuid.uuid4(),
                 planner_id=uuid.uuid4(),
                 name="Original",
-                event_type=EventType.OTHER,
+                event_type=EventType.CORPORATE,
                 event_date=date(2025, 3, 1),
                 expected_guests=-1,
             )
@@ -198,7 +198,7 @@ class TestEvent:
             id=uuid.uuid4(),
             planner_id=uuid.uuid4(),
             name="Original",
-            event_type=EventType.OTHER,
+            event_type=EventType.CORPORATE,
             event_date=date(2025, 3, 1),
             expected_guests=10,
             total_budget=500.0,
@@ -217,7 +217,7 @@ class TestEvent:
             id=uuid.uuid4(),
             planner_id=uuid.uuid4(),
             name="Original",
-            event_type=EventType.OTHER,
+            event_type=EventType.CORPORATE,
             event_date=date(2025, 3, 1),
             expected_guests=10,
             total_budget=500.0,

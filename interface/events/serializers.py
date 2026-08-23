@@ -15,15 +15,44 @@ from interface.events.models import (
     BudgetLine,
     ChecklistItem,
     Event,
+    EventTypeConfig,
     EventVendorAssignment,
     GuestEntry,
 )
 
 
+class EventTypeConfigSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = EventTypeConfig
+        fields = ["id", "code", "label", "description", "is_active", "created_at", "updated_at"]
+        read_only_fields = ["id", "created_at", "updated_at"]
+
+
+class CreateEventTypeConfigSerializer(serializers.Serializer):
+    code = serializers.SlugField(max_length=50)
+    label = serializers.CharField(max_length=100)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
+    is_active = serializers.BooleanField(default=True)
+
+    def validate_code(self, value):
+        if EventTypeConfig.objects.filter(code=value).exists():
+            raise serializers.ValidationError("An event type with this code already exists.")
+        return value
+
+    def save(self):
+        return EventTypeConfig.objects.create(**self.validated_data)
+
+
+class UpdateEventTypeConfigSerializer(serializers.Serializer):
+    label = serializers.CharField(max_length=100, required=False)
+    description = serializers.CharField(required=False, allow_blank=True)
+    is_active = serializers.BooleanField(required=False)
+
+
 class CreateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
     title = serializers.CharField(max_length=200, required=False, write_only=True)
-    event_type = serializers.ChoiceField(choices=Event.EventType.choices)
+    event_type = serializers.SlugField(max_length=50)
     event_date = serializers.DateField()
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
     location = serializers.CharField(
@@ -42,6 +71,22 @@ class CreateEventSerializer(serializers.Serializer):
         max_length=100,
         default=getattr(django_settings, "DEFAULT_EVENT_COUNTRY", "Rwanda"),
     )
+
+    def validate_event_type(self, value):
+        active_codes = EventTypeConfig.active_codes()
+        if not active_codes:
+            # Fallback: if no config exists yet, allow the legacy defaults
+            legacy = {"wedding", "travel", "corporate"}
+            if value in legacy:
+                return value
+            raise serializers.ValidationError(
+                "No active event types configured. Contact an admin."
+            )
+        if value not in active_codes:
+            raise serializers.ValidationError(
+                f"Invalid event type '{value}'. Allowed: {', '.join(sorted(active_codes))}"
+            )
+        return value
 
     def validate(self, attrs):
         attrs["name"] = attrs.get("name") or attrs.get("title")
@@ -67,9 +112,7 @@ class CreateEventSerializer(serializers.Serializer):
 
 class UpdateEventSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200, required=False)
-    event_type = serializers.ChoiceField(
-        choices=Event.EventType.choices, required=False
-    )
+    event_type = serializers.SlugField(max_length=50, required=False)
     event_date = serializers.DateField(required=False)
     venue = serializers.CharField(max_length=300, required=False, allow_blank=True)
     expected_guests = serializers.IntegerField(min_value=0, required=False)
@@ -78,6 +121,21 @@ class UpdateEventSerializer(serializers.Serializer):
     )
     currency = serializers.CharField(max_length=3, required=False)
     country = serializers.CharField(max_length=100, required=False)
+
+    def validate_event_type(self, value):
+        active_codes = EventTypeConfig.active_codes()
+        if not active_codes:
+            legacy = {"wedding", "travel", "corporate"}
+            if value in legacy:
+                return value
+            raise serializers.ValidationError(
+                "No active event types configured. Contact an admin."
+            )
+        if value not in active_codes:
+            raise serializers.ValidationError(
+                f"Invalid event type '{value}'. Allowed: {', '.join(sorted(active_codes))}"
+            )
+        return value
 
     def to_command(self, event_id):
         return UpdateEventCommand(
