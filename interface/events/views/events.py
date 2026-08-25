@@ -1,4 +1,4 @@
-"""Core event CRUD views — list, create, detail, update, delete, transitions, dashboard, vendor assignments."""
+"""Core event CRUD views — list, create, detail, update, delete, lifecycle transitions, dashboard, vendor assignments."""
 
 from django.core.exceptions import ImproperlyConfigured
 from rest_framework import status
@@ -8,7 +8,15 @@ from rest_framework.views import APIView
 
 from application.events.budget.commands import UpdateBudgetLineCommand
 from application.events.checklists.commands import UpdateChecklistItemCommand
-from application.events.event.commands import DeleteEventCommand
+from application.events.event.commands import (
+    ActivateEventCommand,
+    ArchiveEventCommand,
+    CancelEventCommand,
+    CloneEventCommand,
+    CompleteEventCommand,
+    DeleteEventCommand,
+    RestoreEventCommand,
+)
 from application.events.guests.commands import DeleteGuestCommand, UpdateGuestCommand
 from domain.events.budget.errors import (
     BudgetAmountExceedsLimit,
@@ -18,7 +26,9 @@ from domain.events.budget.errors import (
 from domain.events.checklists.errors import ChecklistNotFound, InvalidChecklistItem
 from domain.events.event.errors import (
     EventNotFound,
+    InvalidEventDate,
     InvalidEventDetails,
+    InvalidStatusTransition,
     UnauthorizedMutation,
 )
 from domain.events.guests.errors import GuestNotFound, InvalidGuestEntry
@@ -43,6 +53,21 @@ from interface.events.response_serializers import (
     serialize_guest_dto,
     serialize_timeline_block_dto,
 )
+from interface.events.serializers import (
+    ActivateEventSerializer,
+    ArchiveEventSerializer,
+    CancelEventSerializer,
+    CloneEventSerializer,
+    CompleteEventSerializer,
+    CreateEventSerializer,
+    RestoreEventSerializer,
+    TransitionEventStatusSerializer,
+    UpdateChecklistItemSerializer,
+    UpdateEventSerializer,
+    UpdateEventVendorAssignmentSerializer,
+    UpdateGuestSerializer,
+    UpdateTimelineBlockSerializer,
+)
 from interface.events.throttles import EventCreateThrottle
 from interface.vendors.models import VendorProfile
 
@@ -60,25 +85,19 @@ from ..serializers import (
     AddGuestSerializer,
     AddTimelineBlockSerializer,
     CreateChecklistSerializer,
-    CreateEventSerializer,
-    TransitionEventStatusSerializer,
-    UpdateChecklistItemSerializer,
-    UpdateEventSerializer,
-    UpdateEventVendorAssignmentSerializer,
-    UpdateGuestSerializer,
-    UpdateTimelineBlockSerializer,
 )
 from ..services import get_command_handlers, get_query_handlers, get_unit_of_work
-from ..workspace_service import generate_event_workspace
-from ..workspace_template_registry import registry
 
 _NOT_FOUND_RESPONSE = Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
+# Domain errors that map to 400 responses.
+_DOMAIN_ERRORS = (
+    InvalidEventDetails,
+    EventNotFound,
+    UnauthorizedMutation,
+    InvalidStatusTransition,
+    InvalidEventDate,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -120,10 +139,10 @@ class EventListCreateView(APIView):
                 event_dto = handlers.create_event(cmd)
                 # Generate workspace inside the transaction so that
                 # ImproperlyConfigured failures roll back the event.
-                # Workspace models are interface-layer concerns, so this
-                # call lives in the interface layer.
                 ws_country = serializer.validated_data.get("country") or ""
                 ws_event_type = serializer.validated_data["event_type"]
+                from ..workspace_service import generate_event_workspace
+                from ..workspace_template_registry import registry
                 if ws_country and registry.has_generator(
                     ws_event_type, ws_country
                 ):
@@ -138,7 +157,7 @@ class EventListCreateView(APIView):
                 extra={"detail": str(exc)},
                 request=request,
             )
-        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+        except _DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         vendors_counts = {event_dto.id: 0}
         return Response(
@@ -164,7 +183,7 @@ class EventDetailView(APIView):
                 command_handlers = get_command_handlers()
                 updated = command_handlers.update_event(cmd)
                 uow.commit()
-        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+        except _DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         vendors_counts = _vendors_counts_for_events([updated.id])
         return Response(serialize_event_dto(updated, vendors_counts))
@@ -177,9 +196,110 @@ class EventDetailView(APIView):
                     DeleteEventCommand(event_id=event_id, actor_id=request.user.id)
                 )
                 uow.commit()
-        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+        except _DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+# ---------------------------------------------------------------------------
+# Dedicated Lifecycle Endpoints
+# ---------------------------------------------------------------------------
+
+
+class _LifecycleEndpointBase(APIView):
+    """Base class for dedicated lifecycle action endpoints."""
+
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+    serializer_class = None
+    handler_method = None
+
+    def post(self, request, event_id):
+        serializer = self.serializer_class(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+        command_handlers = get_command_handlers()
+        try:
+            with get_unit_of_work() as uow:
+                result = getattr(command_handlers, self.handler_method)(cmd)
+                uow.commit()
+        except _DOMAIN_ERRORS as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        if result is None:
+            # Delete returns None
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        vendors_counts = _vendors_counts_for_events([result.id])
+        return Response(serialize_event_dto(result, vendors_counts))
+
+
+class EventActivateView(_LifecycleEndpointBase):
+    """POST /events/{id}/activate/ — DRAFT → ACTIVE."""
+
+    serializer_class = ActivateEventSerializer
+    handler_method = "activate_event"
+
+
+class EventCompleteView(_LifecycleEndpointBase):
+    """POST /events/{id}/complete/ — ACTIVE → COMPLETED."""
+
+    serializer_class = CompleteEventSerializer
+    handler_method = "complete_event"
+
+
+class EventCancelView(_LifecycleEndpointBase):
+    """POST /events/{id}/cancel/ — DRAFT → CANCELLED."""
+
+    serializer_class = CancelEventSerializer
+    handler_method = "cancel_event"
+
+
+class EventArchiveView(_LifecycleEndpointBase):
+    """POST /events/{id}/archive/ — COMPLETED → ARCHIVED."""
+
+    serializer_class = ArchiveEventSerializer
+    handler_method = "archive_event"
+
+
+class EventRestoreView(_LifecycleEndpointBase):
+    """POST /events/{id}/restore/ — deleted DRAFT → DRAFT."""
+
+    serializer_class = RestoreEventSerializer
+    handler_method = "restore_event"
+
+
+class EventCloneView(APIView):
+    """POST /events/{id}/clone/ — Clone event into new DRAFT."""
+
+    permission_classes = [IsAuthenticated, IsPlanner]
+
+    def post(self, request, event_id):
+        serializer = CloneEventSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+        command_handlers = get_command_handlers()
+        try:
+            with get_unit_of_work() as uow:
+                new_event = command_handlers.clone_event(cmd)
+                # Generate workspace for the clone if applicable
+                from ..workspace_service import generate_event_workspace
+                from ..workspace_template_registry import registry
+                django_event = DjangoEvent.objects.get(id=new_event.id)
+                if registry.has_generator(django_event.event_type, django_event.country):
+                    try:
+                        generate_event_workspace(django_event)
+                    except Exception:
+                        pass  # workspace generation is best-effort for clones
+                uow.commit()
+        except _DOMAIN_ERRORS as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        vendors_counts = _vendors_counts_for_events([new_event.id])
+        return Response(
+            serialize_event_dto(new_event, vendors_counts), status=status.HTTP_201_CREATED
+        )
+
+
+# ---------------------------------------------------------------------------
+# Legacy generic status transition (kept for backward compat / bulk-status)
+# ---------------------------------------------------------------------------
 
 
 class _EventOwnerOrTransition(IsEventOwner):
@@ -189,7 +309,7 @@ class _EventOwnerOrTransition(IsEventOwner):
 
 
 class EventStatusTransitionView(APIView):
-    """Transition an event's lifecycle status."""
+    """Transition an event's lifecycle status (generic endpoint)."""
 
     permission_classes = [IsAuthenticated, IsPlanner, _EventOwnerOrTransition]
 
@@ -202,7 +322,7 @@ class EventStatusTransitionView(APIView):
             with get_unit_of_work() as uow:
                 updated = command_handlers.transition_status(cmd)
                 uow.commit()
-        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+        except _DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         vendors_counts = _vendors_counts_for_events([updated.id])
         return Response(serialize_event_dto(updated, vendors_counts))
@@ -246,7 +366,7 @@ class EventBulkStatusTransitionView(APIView):
                     command_handlers.transition_status(cmd)
                     uow.commit()
                 results["succeeded"].append(str(event.id))
-            except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+            except _DOMAIN_ERRORS as exc:
                 results["failed"].append({"id": str(event.id), "error": str(exc)})
             except Exception as exc:
                 results["failed"].append({"id": str(event.id), "error": str(exc)})
@@ -405,6 +525,7 @@ class BudgetLineListCreateView(APIView):
         return Response([serialize_budget_line_dto(line) for line in lines])
 
     def post(self, request, event_id):
+        from interface.events.serializers import AddBudgetLineSerializer
         serializer = AddBudgetLineSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
@@ -433,6 +554,7 @@ class BudgetLineDetailView(APIView):
         line = handlers.budget_repo.get_by_id(line_id)
         if not line:
             return _NOT_FOUND_RESPONSE
+        from interface.events.serializers import AddBudgetLineSerializer
         serializer = AddBudgetLineSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         try:
@@ -593,7 +715,7 @@ class TimelineBlockDetailView(APIView):
         block = TimelineBlock.objects.filter(id=block_id).first()
         if not block:
             return _NOT_FOUND_RESPONSE
-        serializer = UpdateTimelineBlockSerializer(data=request.data, partial=True)
+        serializer = UpdateTimelineBlockSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         try:
             with get_unit_of_work() as uow:
