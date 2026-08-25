@@ -40,6 +40,7 @@ class TaskRepository(ITaskRepository):
         obj.description = task.description
         obj.status = task.status.value
         obj.due_date = task.due_date
+        # assigned_to is a UUID or None — store as string or empty.
         obj.assigned_to = str(task.assigned_to) if task.assigned_to else ""
         obj.notes = task.notes
         obj.order = task.order
@@ -51,6 +52,14 @@ class TaskRepository(ITaskRepository):
         DjangoTask.objects.filter(id=task_id).delete()
 
     def _to_domain(self, model: DjangoTask) -> EventTask:
+        # Explicit UUID conversion — no empty string fallback.
+        assigned_to = None
+        if model.assigned_to:
+            try:
+                assigned_to = uuid.UUID(model.assigned_to)
+            except (ValueError, AttributeError):
+                assigned_to = None
+
         return EventTask(
             id=model.id,
             event_id=model.event_id,
@@ -59,7 +68,7 @@ class TaskRepository(ITaskRepository):
             description=model.description,
             status=TaskStatus(model.status),
             due_date=model.due_date,
-            assigned_to=uuid.UUID(model.assigned_to) if model.assigned_to else None,
+            assigned_to=assigned_to,
             notes=model.notes,
             order=model.order,
             version=model.version,

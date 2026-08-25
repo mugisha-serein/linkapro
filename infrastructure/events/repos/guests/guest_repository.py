@@ -49,7 +49,7 @@ class GuestEntryRepository(IGuestEntryRepository):
             return None
 
     def list_by_event(self, event_id: uuid.UUID) -> list[DomainGuest]:
-        objs = DjangoGuest.objects.filter(event_id=event_id)
+        objs = DjangoGuest.objects.select_related("event").filter(event_id=event_id)
         return [self._to_domain(o) for o in objs]
 
     # ----------------------------------------------------------------- write

@@ -6,7 +6,10 @@ Every mutating command enforces:
 - Status transition validation (via domain value objects)
 """
 
-from application.events.shared.authorization import require_write_access
+from application.events.shared.authorization import (
+    AuthorizationError,
+    require_write_access_for_event,
+)
 from application.events.workspace.commands import (
     AssignTaskCommand,
     TransitionBudgetItemStatusCommand,
@@ -20,6 +23,7 @@ from application.events.workspace.mappers import (
     to_stage_dto,
     to_task_dto,
 )
+from domain.events.event.errors import EventNotFound
 from domain.events.event.interfaces import IEventRepository
 from domain.events.workspace.errors import (
     BudgetItemNotFoundError,
@@ -67,11 +71,9 @@ class WorkspaceCommandHandlers:
         self.event_dispatcher = event_dispatcher
 
     def _require_write(self, event_id, actor_id):
-        event = self.event_repo.get_by_id(event_id)
-        if not event:
-            raise ValueError("Event not found")
-        require_write_access(
-            event_planner_id=event.planner_id,
+        require_write_access_for_event(
+            event_repo=self.event_repo,
+            event_id=event_id,
             actor_id=actor_id,
         )
 

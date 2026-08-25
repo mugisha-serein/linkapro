@@ -497,6 +497,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasks.activity_log_cleanup.delete_old_archived_logs",
         "schedule": crontab(hour=4, minute=0, day_of_week=0),  # Weekly Sunday 4 AM
     },
+    "retry-event-domain-events-outbox": {
+        "task": "tasks.event_domain_events.retry_due_event_domain_events_task",
+        "schedule": crontab(minute="*/2"),  # Every 2 minutes
+    },
 }
 
 

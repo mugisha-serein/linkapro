@@ -7,6 +7,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from domain.events.budget.entity import BudgetLine as DomainLine
 from domain.events.budget.interfaces import IBudgetLineRepository
 from domain.events.budget.value_objects import BudgetCategory
+from domain.events.shared.money import Money
 from interface.events.models import BudgetLine as DjangoLine
 
 
@@ -38,8 +39,6 @@ class BudgetLineRepository(IBudgetLineRepository):
             else None
         )
         obj.notes = domain_line.notes
-        if hasattr(domain_line, "currency"):
-            obj.currency = domain_line.currency
         obj.save()
         return self._to_domain(obj)
 
@@ -65,11 +64,10 @@ class BudgetLineRepository(IBudgetLineRepository):
             event_id=model.event_id,
             category=BudgetCategory(model.category),
             description=model.description,
-            estimated_cost=model.estimated_cost,
-            actual_cost=model.actual_cost if model.actual_cost is not None else None,
+            estimated_cost=Money(str(model.estimated_cost)),
+            actual_cost=Money(str(model.actual_cost)) if model.actual_cost is not None else None,
             notes=model.notes,
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
-        entity.currency = model.currency or getattr(model.event, "currency", "RWF")
         return entity

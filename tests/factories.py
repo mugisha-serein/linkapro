@@ -42,6 +42,8 @@ def create_event(**kwargs):
         "event_type": "wedding",
         "event_date": django_timezone.now().date() + django_timezone.timedelta(days=30),
         "venue": "Test Venue",
+        "country": "Rwanda",
+        "currency": "RWF",
         "expected_guests": 100,
         "total_budget": 5000.00,
     }

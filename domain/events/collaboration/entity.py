@@ -13,6 +13,18 @@ from domain.events.collaboration.value_objects import CollaboratorRole
 from domain.events.shared.utils import utc_now
 
 
+class CollaboratorAlreadyRemoved(Exception):
+    """Raised when attempting to remove an already-removed collaborator."""
+
+
+class CollaboratorAlreadyActive(Exception):
+    """Raised when attempting to reactivate an already-active collaborator."""
+
+
+class CannotModifyInactiveCollaborator(Exception):
+    """Raised when attempting to change the role of an inactive collaborator."""
+
+
 @dataclass
 class Collaborator:
     """A user granted access to an event workspace."""
@@ -32,21 +44,51 @@ class Collaborator:
         self._validate_role(self.role)
 
     def change_role(self, new_role: CollaboratorRole) -> None:
-        """Change the collaborator's role."""
+        """Change the collaborator's role.
+
+        Only allowed for active collaborators.
+        """
+        if not self.is_active:
+            raise CannotModifyInactiveCollaborator(
+                "Cannot change the role of an inactive collaborator. "
+                "Reactivate them first."
+            )
         self._validate_role(new_role)
         self.role = new_role
         self.updated_at = utc_now()
 
     def remove(self) -> None:
-        """Soft-delete this collaborator."""
+        """Soft-delete this collaborator.
+
+        Only allowed for active collaborators (idempotent guard).
+        """
+        if not self.is_active:
+            raise CollaboratorAlreadyRemoved(
+                f"Collaborator '{self.user_id}' is already removed."
+            )
         self.is_active = False
         self.removed_at = utc_now()
         self.updated_at = utc_now()
 
     def reactivate(self) -> None:
-        """Reactivate a removed collaborator."""
+        """Reactivate a removed collaborator.
+
+        Only allowed for inactive collaborators (idempotent guard).
+        """
+        if self.is_active:
+            raise CollaboratorAlreadyActive(
+                f"Collaborator '{self.user_id}' is already active."
+            )
         self.is_active = True
         self.removed_at = None
+        self.updated_at = utc_now()
+
+    def set_invited_by(self, inviter_id: uuid.UUID) -> None:
+        """Record who re-invited this collaborator.
+
+        Called when a previously removed collaborator is re-invited.
+        """
+        self.invited_by_id = inviter_id
         self.updated_at = utc_now()
 
     @staticmethod

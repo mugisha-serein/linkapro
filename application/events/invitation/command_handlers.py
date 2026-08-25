@@ -18,6 +18,7 @@ from application.events.invitation.dtos import InvitationDTO, RsvpResultDTO
 from application.events.invitation.mappers import to_invitation_dto
 from application.events.shared.authorization import require_owner_or_co_planner
 from domain.events.event.interfaces import IEventRepository
+from domain.shared.utils import utc_now
 from domain.events.guests.interfaces import IGuestEntryRepository
 from domain.events.invitation.entity import GuestInvitation
 from domain.events.invitation.errors import (
@@ -92,6 +93,7 @@ class InvitationCommandHandlers:
                 guest_id=saved.guest_id,
                 event_id=saved.event_id,
                 guest_email=saved.guest_email,
+                occurred_at=utc_now(),
             )
         )
         return to_invitation_dto(saved)
@@ -148,6 +150,7 @@ class InvitationCommandHandlers:
                         guest_id=guest.id,
                         event_id=cmd.event_id,
                         guest_email=guest.email,
+                        occurred_at=utc_now(),
                     )
                 )
                 results["sent"] += 1
@@ -189,6 +192,7 @@ class InvitationCommandHandlers:
                 guest_id=saved.guest_id,
                 event_id=saved.event_id,
                 reminder_number=saved.reminder_count,
+                occurred_at=utc_now(),
             )
         )
         return to_invitation_dto(saved)
@@ -251,6 +255,7 @@ class InvitationCommandHandlers:
                 guest_id=saved.guest_id,
                 event_id=saved.event_id,
                 response=saved.rsvp_response.value,
+                occurred_at=utc_now(),
             )
         )
         return RsvpResultDTO(

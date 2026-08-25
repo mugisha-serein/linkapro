@@ -1,30 +1,37 @@
 """Domain events raised by the collaboration aggregate."""
 
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
 
+
+@dataclass(frozen=True)
 class CollaboratorInvited:
     """Raised when a collaborator is invited to an event."""
 
-    def __init__(self, event_id, user_id, role, invited_by_id):
-        self.event_id = event_id
-        self.user_id = user_id
-        self.role = role
-        self.invited_by_id = invited_by_id
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    role: str
+    invited_by_id: uuid.UUID
+    occurred_at: datetime
 
 
+@dataclass(frozen=True)
 class CollaboratorRemoved:
     """Raised when a collaborator is soft-deleted."""
 
-    def __init__(self, event_id, user_id, removed_by_id):
-        self.event_id = event_id
-        self.user_id = user_id
-        self.removed_by_id = removed_by_id
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    removed_by_id: uuid.UUID
+    occurred_at: datetime
 
 
+@dataclass(frozen=True)
 class CollaboratorRoleChanged:
     """Raised when a collaborator's role is updated."""
 
-    def __init__(self, event_id, user_id, old_role, new_role):
-        self.event_id = event_id
-        self.user_id = user_id
-        self.old_role = old_role
-        self.new_role = new_role
+    event_id: uuid.UUID
+    user_id: uuid.UUID
+    old_role: str
+    new_role: str
+    occurred_at: datetime

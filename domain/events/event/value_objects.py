@@ -43,8 +43,7 @@ class EventType(str, Enum):
         except ValueError:
             allowed = ", ".join(sorted(cls.__members__.keys()))
             raise InvalidEventType(
-                f"Invalid event type '{value}'. "
-                f"Allowed types: {allowed}"
+                f"Invalid event type '{value}'. Allowed types: {allowed}"
             )
 
     @classmethod

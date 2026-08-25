@@ -2,10 +2,12 @@ from application.events.budget.command_handlers import BudgetCommandHandlers
 from application.events.budget.query_handlers import BudgetQueryHandlers
 from application.events.checklists.command_handlers import ChecklistCommandHandlers
 from application.events.checklists.query_handlers import ChecklistQueryHandlers
+from application.events.collaboration.command_handlers import CollaborationCommandHandlers
 from application.events.event.command_handlers import EventCommandHandlers
 from application.events.event.query_handlers import EventQueryHandlers
 from application.events.guests.command_handlers import GuestCommandHandlers
 from application.events.guests.query_handlers import GuestQueryHandlers
+from application.events.invitation.command_handlers import InvitationCommandHandlers
 from application.events.shared.transaction import EventUnitOfWorkImpl
 from application.events.timeline.command_handlers import TimelineCommandHandlers
 from application.events.timeline.query_handlers import TimelineQueryHandlers
@@ -28,27 +30,22 @@ from infrastructure.events.repos.invitation.invitation_repository import (
 from infrastructure.events.repos.timeline.timeline_repository import (
     TimelineBlockRepository,
 )
-from infrastructure.events.repos.workspace.budget_item_repository import (
-    BudgetItemRepository,
-)
-from infrastructure.events.repos.workspace.document_repository import DocumentRepository
-from infrastructure.events.repos.workspace.question_answer_repository import (
-    QuestionAnswerRepository,
-)
 from infrastructure.events.repos.workspace.stage_repository import StageRepository
-from infrastructure.events.repos.workspace.task_repository import TaskRepository
-from infrastructure.events.repos.workspace.timeline_item_repository import (
-    TimelineItemRepository,
-)
-from infrastructure.events.repos.workspace.vendor_requirement_repository import (
-    VendorRequirementRepository,
-)
+
+
+def _get_event_repo():
+    return EventRepository()
+
+
+def _get_collaborator_repo():
+    return CollaboratorRepository()
 
 
 def get_event_command_handlers():
     return EventCommandHandlers(
-        event_repo=EventRepository(),
+        event_repo=_get_event_repo(),
         event_dispatcher=EventDispatcher(),
+        collaborator_repo=_get_collaborator_repo(),
     )
 
 
@@ -57,6 +54,8 @@ def get_checklist_command_handlers():
         checklist_repo=ChecklistRepository(),
         checklist_item_repo=ChecklistItemRepository(),
         event_dispatcher=EventDispatcher(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
     )
 
 
@@ -64,6 +63,8 @@ def get_budget_command_handlers():
     return BudgetCommandHandlers(
         budget_repo=BudgetLineRepository(),
         event_dispatcher=EventDispatcher(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
     )
 
 
@@ -71,6 +72,8 @@ def get_guest_command_handlers():
     return GuestCommandHandlers(
         guest_repo=GuestEntryRepository(),
         event_dispatcher=EventDispatcher(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
     )
 
 
@@ -78,66 +81,70 @@ def get_timeline_command_handlers():
     return TimelineCommandHandlers(
         timeline_repo=TimelineBlockRepository(),
         event_dispatcher=EventDispatcher(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
     )
 
 
 def get_event_query_handlers():
-    return EventQueryHandlers(event_repo=EventRepository())
+    return EventQueryHandlers(
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
+    )
 
 
 def get_checklist_query_handlers():
     return ChecklistQueryHandlers(
         checklist_repo=ChecklistRepository(),
         checklist_item_repo=ChecklistItemRepository(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
     )
 
 
 def get_budget_query_handlers():
-    return BudgetQueryHandlers(budget_repo=BudgetLineRepository())
+    return BudgetQueryHandlers(
+        budget_repo=BudgetLineRepository(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
+    )
 
 
 def get_guest_query_handlers():
-    return GuestQueryHandlers(guest_repo=GuestEntryRepository())
+    return GuestQueryHandlers(
+        guest_repo=GuestEntryRepository(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
+    )
+
+
+def get_invitation_command_handlers():
+    return InvitationCommandHandlers(
+        invitation_repo=InvitationRepository(),
+        event_repo=_get_event_repo(),
+        guest_repo=GuestEntryRepository(),
+        event_dispatcher=EventDispatcher(),
+    )
+
+
+def get_collaboration_command_handlers():
+    return CollaborationCommandHandlers(
+        collaborator_repo=_get_collaborator_repo(),
+        event_repo=_get_event_repo(),
+        event_dispatcher=EventDispatcher(),
+    )
 
 
 def get_timeline_query_handlers():
-    return TimelineQueryHandlers(timeline_repo=TimelineBlockRepository())
-
-
-def get_collaborator_repo():
-    return CollaboratorRepository()
-
-
-def get_invitation_repo():
-    return InvitationRepository()
+    return TimelineQueryHandlers(
+        timeline_repo=TimelineBlockRepository(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
+    )
 
 
 def get_stage_repo():
     return StageRepository()
-
-
-def get_task_repo():
-    return TaskRepository()
-
-
-def get_budget_item_repo():
-    return BudgetItemRepository()
-
-
-def get_vendor_requirement_repo():
-    return VendorRequirementRepository()
-
-
-def get_question_answer_repo():
-    return QuestionAnswerRepository()
-
-
-def get_timeline_item_repo():
-    return TimelineItemRepository()
-
-
-def get_document_repo():
-    return DocumentRepository()
 
 
 def get_unit_of_work():
@@ -145,9 +152,6 @@ def get_unit_of_work():
 
 
 # ── Backward-compatible facades ──────────────────────────────────
-# Keep these for now — views import get_command_handlers() and
-# get_query_handlers() which delegate to sub-handlers.
-# TODO: migrate views to use granular factories directly.
 
 
 class _EventCommandFacade:
@@ -191,8 +195,23 @@ class _EventCommandFacade:
     def update_guest(self, cmd):
         return self._guest.update_guest(cmd)
 
+    def delete_guest(self, cmd):
+        return self._guest.delete_guest(cmd)
+
+    def delete_checklist(self, cmd):
+        return self._checklist.delete_checklist(cmd)
+
+    def delete_checklist_item(self, cmd):
+        return self._checklist.delete_checklist_item(cmd)
+
+    def delete_budget_line(self, cmd):
+        return self._budget.delete_budget_line(cmd)
+
     def add_timeline_block(self, cmd):
         return self._timeline.add_timeline_block(cmd)
+
+    def update_timeline_block(self, cmd):
+        return self._timeline.update_timeline_block(cmd)
 
 
 class _EventQueryFacade:
@@ -203,33 +222,33 @@ class _EventQueryFacade:
         self._guest = get_guest_query_handlers()
         self._timeline = get_timeline_query_handlers()
 
-    def get_event(self, event_id):
-        return self._event.get_event(event_id)
+    def get_event(self, event_id, actor_id):
+        return self._event.get_event(event_id, actor_id=actor_id)
 
-    def list_events_by_planner(self, planner_id):
-        return self._event.list_events_by_planner(planner_id)
+    def list_my_events(self, actor_id):
+        return self._event.list_my_events(actor_id=actor_id)
 
-    def get_checklist(self, checklist_id):
-        return self._checklist.get_checklist(checklist_id)
+    def get_checklist(self, checklist_id, actor_id=None):
+        return self._checklist.get_checklist(checklist_id, actor_id=actor_id)
 
-    def list_checklists_by_event(self, event_id):
-        return self._checklist.list_checklists_by_event(event_id)
+    def list_checklists_by_event(self, event_id, actor_id=None):
+        return self._checklist.list_checklists_by_event(event_id, actor_id=actor_id)
 
-    def list_checklist_items(self, checklist_id):
-        return self._checklist.list_checklist_items(checklist_id)
+    def list_checklist_items(self, checklist_id, actor_id=None):
+        return self._checklist.list_checklist_items(checklist_id, actor_id=actor_id)
 
-    def list_budget_lines(self, event_id):
-        return self._budget.list_budget_lines(event_id)
+    def list_budget_lines(self, event_id, actor_id=None):
+        return self._budget.list_budget_lines(event_id, actor_id=actor_id)
 
-    def list_guests(self, event_id):
-        return self._guest.list_guests(event_id)
+    def list_guests(self, event_id, actor_id=None):
+        return self._guest.list_guests(event_id, actor_id=actor_id)
 
-    def list_timeline_blocks(self, event_id):
-        return self._timeline.list_timeline_blocks(event_id)
+    def list_timeline_blocks(self, event_id, actor_id=None):
+        return self._timeline.list_timeline_blocks(event_id, actor_id=actor_id)
 
     def get_dashboard_summary(self, planner_id):
         event_qh = get_event_query_handlers()
-        events = event_qh.list_events_by_planner(planner_id)
+        events = event_qh.list_my_events(actor_id=planner_id)
         checklist_item_repo = ChecklistItemRepository()
         total_estimated = 0.0
         total_actual = 0.0

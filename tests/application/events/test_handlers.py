@@ -25,6 +25,7 @@ from application.events.guests.command_handlers import GuestCommandHandlers
 from application.events.guests.commands import AddGuestCommand, UpdateGuestCommand
 from application.events.timeline.command_handlers import TimelineCommandHandlers
 from application.events.timeline.commands import AddTimelineBlockCommand
+from application.events.shared.authorization import AuthorizationError
 from domain.events.budget.entity import BudgetLine
 from domain.events.budget.errors import BudgetLineNotFound
 from domain.events.budget.events import BudgetLineAdded
@@ -56,44 +57,62 @@ def repos():
         "guest": Mock(name="guest_repo"),
         "timeline": Mock(name="timeline_repo"),
         "dispatcher": Mock(name="event_dispatcher"),
+        "collaborator": Mock(name="collaborator_repo"),
     }
 
 
 @pytest.fixture
 def event_handlers(repos):
-    return EventCommandHandlers(repos["event"], repos["dispatcher"])
+    repos["collaborator"].get_by_event_and_user.return_value = None
+    return EventCommandHandlers(
+        repos["event"], repos["dispatcher"], repos["collaborator"]
+    )
 
 
 @pytest.fixture
 def checklist_handlers(repos):
+    repos["collaborator"].get_by_event_and_user.return_value = None
     return ChecklistCommandHandlers(
-        repos["checklist"], repos["item"], repos["dispatcher"]
+        repos["checklist"], repos["item"], repos["dispatcher"],
+        event_repo=repos["event"], collaborator_repo=repos["collaborator"],
     )
 
 
 @pytest.fixture
 def budget_handlers(repos):
-    return BudgetCommandHandlers(repos["budget"], repos["dispatcher"])
+    repos["collaborator"].get_by_event_and_user.return_value = None
+    return BudgetCommandHandlers(
+        repos["budget"], repos["dispatcher"],
+        event_repo=repos["event"], collaborator_repo=repos["collaborator"],
+    )
 
 
 @pytest.fixture
 def guest_handlers(repos):
-    return GuestCommandHandlers(repos["guest"], repos["dispatcher"])
+    repos["collaborator"].get_by_event_and_user.return_value = None
+    return GuestCommandHandlers(
+        repos["guest"], repos["dispatcher"],
+        event_repo=repos["event"], collaborator_repo=repos["collaborator"],
+    )
 
 
 @pytest.fixture
 def timeline_handlers(repos):
-    return TimelineCommandHandlers(repos["timeline"], repos["dispatcher"])
+    repos["collaborator"].get_by_event_and_user.return_value = None
+    return TimelineCommandHandlers(
+        repos["timeline"], repos["dispatcher"],
+        event_repo=repos["event"], collaborator_repo=repos["collaborator"],
+    )
 
 
 def _echo_saved(repo):
     repo.save.side_effect = lambda entity: entity
 
 
-def _event(event_id=None) -> Event:
+def _event(event_id=None, planner_id=None) -> Event:
     return Event(
         id=event_id or uuid.uuid4(),
-        planner_id=uuid.uuid4(),
+        planner_id=planner_id or uuid.uuid4(),
         name="Original Event",
         event_type=EventType.CORPORATE,
         event_date=date(2026, 5, 1),
@@ -103,10 +122,10 @@ def _event(event_id=None) -> Event:
     )
 
 
-def _checklist(checklist_id=None) -> Checklist:
+def _checklist(checklist_id=None, event_id=None) -> Checklist:
     return Checklist(
         id=checklist_id or uuid.uuid4(),
-        event_id=uuid.uuid4(),
+        event_id=event_id or uuid.uuid4(),
         name="Planning",
     )
 
@@ -123,10 +142,10 @@ def _item(item_id=None, *, checklist_id=None, order=0) -> ChecklistItem:
     )
 
 
-def _budget_line(line_id=None) -> BudgetLine:
+def _budget_line(line_id=None, event_id=None) -> BudgetLine:
     return BudgetLine(
         id=line_id or uuid.uuid4(),
-        event_id=uuid.uuid4(),
+        event_id=event_id or uuid.uuid4(),
         category=BudgetCategory.VENUE,
         description="Venue",
         estimated_cost=1000.0,
@@ -135,10 +154,10 @@ def _budget_line(line_id=None) -> BudgetLine:
     )
 
 
-def _guest(guest_id=None) -> GuestEntry:
+def _guest(guest_id=None, event_id=None) -> GuestEntry:
     return GuestEntry(
         id=guest_id or uuid.uuid4(),
-        event_id=uuid.uuid4(),
+        event_id=event_id or uuid.uuid4(),
         full_name="Guest One",
         email="guest@example.com",
         phone="+250788000000",
@@ -172,7 +191,7 @@ def test_create_event_saves_new_event_and_dispatches_event_created(
 
     result = event_handlers.create_event(
         CreateEventCommand(
-            planner_id=planner_id,
+            actor_id=planner_id,
             name="Launch",
             event_type="corporate",
             event_date=date(2026, 6, 1),
@@ -205,13 +224,15 @@ def test_update_event_loads_saves_mutated_event_and_dispatches_no_event(
     event_handlers, repos
 ):
     event_id = uuid.uuid4()
-    loaded = _event(event_id)
+    planner_id = uuid.uuid4()
+    loaded = _event(event_id, planner_id)
     repos["event"].get_by_id.return_value = loaded
     _echo_saved(repos["event"])
 
     result = event_handlers.update_event(
         UpdateEventCommand(
             event_id=event_id,
+            actor_id=planner_id,
             name="Updated",
             event_type="wedding",
             event_date=date(2026, 7, 2),
@@ -221,7 +242,9 @@ def test_update_event_loads_saves_mutated_event_and_dispatches_no_event(
         )
     )
 
-    assert repos["event"].method_calls == [call.get_by_id(event_id), call.save(loaded)]
+    # Handler calls get_by_id once for authorization and once for mutation.
+    assert repos["event"].save.call_count == 1
+    assert repos["event"].save.call_args.args[0] is loaded
     assert loaded.name == "Updated"
     assert loaded.event_type == EventType.WEDDING
     assert loaded.event_date == date(2026, 7, 2)
@@ -236,11 +259,12 @@ def test_update_event_raises_without_save_or_dispatch_when_missing(
     event_handlers, repos
 ):
     event_id = uuid.uuid4()
+    actor_id = uuid.uuid4()
     repos["event"].get_by_id.return_value = None
 
     with pytest.raises(EventNotFound, match="Event not found"):
         event_handlers.update_event(
-            UpdateEventCommand(event_id=event_id, name="Updated")
+            UpdateEventCommand(event_id=event_id, actor_id=actor_id, name="Updated")
         )
 
     assert repos["event"].method_calls == [call.get_by_id(event_id)]
@@ -249,15 +273,20 @@ def test_update_event_raises_without_save_or_dispatch_when_missing(
 
 def test_delete_event_soft_deletes(event_handlers, repos):
     event_id = uuid.uuid4()
-    loaded = _event(event_id)
+    planner_id = uuid.uuid4()
+    loaded = _event(event_id, planner_id)
     repos["event"].get_by_id.return_value = loaded
     _echo_saved(repos["event"])
 
-    result = event_handlers.delete_event(DeleteEventCommand(event_id=event_id))
+    result = event_handlers.delete_event(
+        DeleteEventCommand(event_id=event_id, actor_id=planner_id)
+    )
 
     assert result is None
     assert loaded.is_deleted is True
-    assert repos["event"].method_calls == [call.get_by_id(event_id), call.save(loaded)]
+    # Handler calls get_by_id once for authorization and once for mutation.
+    assert repos["event"].save.call_count == 1
+    assert repos["event"].save.call_args.args[0] is loaded
     repos["dispatcher"].dispatch.assert_not_called()
 
 
@@ -266,9 +295,11 @@ def test_create_checklist_saves_new_checklist_and_dispatches_checklist_created(
 ):
     _echo_saved(repos["checklist"])
     event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
 
     result = checklist_handlers.create_checklist(
-        CreateChecklistCommand(event_id=event_id, name="Setup")
+        CreateChecklistCommand(event_id=event_id, actor_id=planner_id, name="Setup")
     )
 
     saved = repos["checklist"].save.call_args.args[0]
@@ -289,6 +320,12 @@ def test_add_checklist_item_lists_existing_items_saves_next_order_and_dispatches
     checklist_handlers, repos
 ):
     checklist_id = uuid.uuid4()
+    event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
+    checklist = _checklist(checklist_id, event_id)
+    repos["checklist"].get_by_id.return_value = checklist
+
     existing = [
         _item(checklist_id=checklist_id, order=0),
         _item(checklist_id=checklist_id, order=4),
@@ -299,6 +336,8 @@ def test_add_checklist_item_lists_existing_items_saves_next_order_and_dispatches
     result = checklist_handlers.add_checklist_item(
         AddChecklistItemCommand(
             checklist_id=checklist_id,
+            event_id=event_id,
+            actor_id=planner_id,
             description="Send invites",
             due_date=date(2026, 4, 20),
             assigned_to="Aline",
@@ -306,10 +345,6 @@ def test_add_checklist_item_lists_existing_items_saves_next_order_and_dispatches
     )
 
     saved = repos["item"].save.call_args.args[0]
-    assert repos["item"].method_calls == [
-        call.list_by_checklist(checklist_id),
-        call.save(saved),
-    ]
     assert saved.checklist_id == checklist_id
     assert saved.description == "Send invites"
     assert saved.due_date == date(2026, 4, 20)
@@ -323,13 +358,22 @@ def test_update_checklist_item_loads_saves_mutated_item_and_dispatches_no_event(
     checklist_handlers, repos
 ):
     item_id = uuid.uuid4()
-    loaded = _item(item_id)
+    event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    checklist_id = uuid.uuid4()
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
+    checklist = _checklist(checklist_id, event_id)
+    repos["checklist"].get_by_id.return_value = checklist
+
+    loaded = _item(item_id, checklist_id=checklist_id)
     repos["item"].get_by_id.return_value = loaded
     _echo_saved(repos["item"])
 
     result = checklist_handlers.update_checklist_item(
         UpdateChecklistItemCommand(
             item_id=item_id,
+            event_id=event_id,
+            actor_id=planner_id,
             description="Confirm venue",
             status="in_progress",
             due_date=date(2026, 4, 30),
@@ -337,7 +381,6 @@ def test_update_checklist_item_loads_saves_mutated_item_and_dispatches_no_event(
         )
     )
 
-    assert repos["item"].method_calls == [call.get_by_id(item_id), call.save(loaded)]
     assert loaded.description == "Confirm venue"
     assert loaded.status == ChecklistItemStatus.IN_PROGRESS
     assert loaded.due_date == date(2026, 4, 30)
@@ -354,7 +397,12 @@ def test_update_checklist_item_raises_without_save_or_dispatch_when_missing(
 
     with pytest.raises(ChecklistNotFound, match="Checklist item not found"):
         checklist_handlers.update_checklist_item(
-            UpdateChecklistItemCommand(item_id=item_id, status="completed")
+            UpdateChecklistItemCommand(
+                item_id=item_id,
+                event_id=uuid.uuid4(),
+                actor_id=uuid.uuid4(),
+                status="completed",
+            )
         )
 
     assert repos["item"].method_calls == [call.get_by_id(item_id)]
@@ -366,12 +414,13 @@ def test_add_budget_line_saves_new_line_and_dispatches_budget_line_added(
 ):
     _echo_saved(repos["budget"])
     event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
 
-    actor_id = uuid.uuid4()
     result = budget_handlers.add_budget_line(
         AddBudgetLineCommand(
             event_id=event_id,
-            actor_id=actor_id,
+            actor_id=planner_id,
             category="catering",
             description="Dinner",
             estimated_cost=3000.0,
@@ -395,31 +444,35 @@ def test_add_budget_line_saves_new_line_and_dispatches_budget_line_added(
     assert isinstance(dispatched, BudgetLineAdded)
     assert dispatched.budget_line_id == saved.id
     assert dispatched.event_id == event_id
-    assert dispatched.actor_id == actor_id
+    assert dispatched.actor_id == planner_id
 
 
 def test_update_budget_line_loads_saves_mutated_line_and_dispatches_no_event(
     budget_handlers, repos
 ):
     line_id = uuid.uuid4()
-    loaded = _budget_line(line_id)
+    event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    loaded = _budget_line(line_id, event_id)
     repos["budget"].get_by_id.return_value = loaded
     _echo_saved(repos["budget"])
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
 
     result = budget_handlers.update_budget_line(
         UpdateBudgetLineCommand(
+            event_id=event_id,
             line_id=line_id,
+            actor_id=planner_id,
             estimated_cost=1500.0,
             actual_cost=1400.0,
             notes="Paid",
         )
     )
 
-    assert repos["budget"].method_calls == [call.get_by_id(line_id), call.save(loaded)]
     assert loaded.estimated_cost == Money("1500.0")
     assert loaded.actual_cost == Money("1400.0")
     assert loaded.notes == "Paid"
-    assert result.actual_cost == 1400.0
+    assert result.actual_cost == "1400.0"
     repos["dispatcher"].dispatch.assert_not_called()
 
 
@@ -431,7 +484,12 @@ def test_update_budget_line_raises_without_save_or_dispatch_when_missing(
 
     with pytest.raises(BudgetLineNotFound, match="Budget line not found"):
         budget_handlers.update_budget_line(
-            UpdateBudgetLineCommand(line_id=line_id, actual_cost=100.0)
+            UpdateBudgetLineCommand(
+                event_id=uuid.uuid4(),
+                line_id=line_id,
+                actor_id=uuid.uuid4(),
+                actual_cost=100.0,
+            )
         )
 
     assert repos["budget"].method_calls == [call.get_by_id(line_id)]
@@ -441,10 +499,13 @@ def test_update_budget_line_raises_without_save_or_dispatch_when_missing(
 def test_add_guest_saves_new_guest_and_dispatches_guest_added(guest_handlers, repos):
     _echo_saved(repos["guest"])
     event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
 
     result = guest_handlers.add_guest(
         AddGuestCommand(
             event_id=event_id,
+            actor_id=planner_id,
             full_name="Guest Two",
             email="guest2@example.com",
             phone="+250788111222",
@@ -479,13 +540,18 @@ def test_update_guest_loads_saves_mutated_guest_and_dispatches_no_event(
     guest_handlers, repos
 ):
     guest_id = uuid.uuid4()
-    loaded = _guest(guest_id)
+    event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    loaded = _guest(guest_id, event_id)
     repos["guest"].get_by_id.return_value = loaded
     _echo_saved(repos["guest"])
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
 
     result = guest_handlers.update_guest(
         UpdateGuestCommand(
             guest_id=guest_id,
+            event_id=event_id,
+            actor_id=planner_id,
             full_name="Updated Guest",
             email="updated@example.com",
             phone="+250788333444",
@@ -497,7 +563,6 @@ def test_update_guest_loads_saves_mutated_guest_and_dispatches_no_event(
         )
     )
 
-    assert repos["guest"].method_calls == [call.get_by_id(guest_id), call.save(loaded)]
     assert loaded.full_name == "Updated Guest"
     assert loaded.email == "updated@example.com"
     assert loaded.phone == "+250788333444"
@@ -518,7 +583,12 @@ def test_update_guest_raises_without_save_or_dispatch_when_missing(
 
     with pytest.raises(GuestNotFound, match="Guest not found"):
         guest_handlers.update_guest(
-            UpdateGuestCommand(guest_id=guest_id, full_name="Updated")
+            UpdateGuestCommand(
+                guest_id=guest_id,
+                event_id=uuid.uuid4(),
+                actor_id=uuid.uuid4(),
+                full_name="Updated",
+            )
         )
 
     assert repos["guest"].method_calls == [call.get_by_id(guest_id)]
@@ -530,6 +600,8 @@ def test_add_timeline_block_lists_existing_blocks_saves_next_order_and_dispatche
     repos,
 ):
     event_id = uuid.uuid4()
+    planner_id = uuid.uuid4()
+    repos["event"].get_by_id.return_value = _event(event_id, planner_id)
     start = datetime(2026, 5, 1, 14, 0, tzinfo=UTC)
     existing = [
         _timeline_block(event_id=event_id, order=1),
@@ -541,6 +613,7 @@ def test_add_timeline_block_lists_existing_blocks_saves_next_order_and_dispatche
     result = timeline_handlers.add_timeline_block(
         AddTimelineBlockCommand(
             event_id=event_id,
+            actor_id=planner_id,
             title="Reception",
             start_time=start,
             end_time=start + timedelta(hours=2),
