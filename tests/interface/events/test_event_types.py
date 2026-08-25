@@ -252,14 +252,21 @@ class TestEventCreationWithDynamicTypes:
         assert response.status_code == 400
 
 
-class TestNoOtherEventType:
-    """Verify the 'other' event type is no longer available."""
+class TestOtherEventTypeHandling:
+    """Verify the 'other' event type is handled correctly in both layers."""
 
-    def test_other_type_not_in_active_codes(self):
+    def test_other_type_not_in_active_event_type_configs(self):
+        # "other" is not seeded as an active EventTypeConfig, so it does not
+        # appear in the admin UI dropdown.  Existing DB rows with type='other'
+        # are handled by the domain enum's OTHER member.
         active = EventTypeConfig.active_codes()
         assert "other" not in active
 
-    def test_other_type_not_in_domain_enum(self):
+    def test_other_type_exists_in_domain_enum(self):
+        """Regression: the domain enum MUST include OTHER because the database
+        already contains events created via the clone view with type='other'.
+        Without this member, _to_domain() crashes and the entire event
+        listing returns 500."""
         from domain.events.event.value_objects import EventType
-        codes = [e.value for e in EventType]
-        assert "other" not in codes
+        assert EventType.OTHER.value == "other"
+        assert EventType("other") is EventType.OTHER
