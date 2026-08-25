@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 @dataclass(frozen=True)
 class AddGuestCommand:
     event_id: uuid.UUID
+    actor_id: uuid.UUID
     full_name: str
     email: str | None = None
     phone: str | None = None
@@ -18,6 +19,8 @@ class AddGuestCommand:
 @dataclass(frozen=True)
 class UpdateGuestCommand:
     guest_id: uuid.UUID
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
     full_name: str | None = None
     email: str | None = None
     phone: str | None = None
@@ -31,3 +34,5 @@ class UpdateGuestCommand:
 @dataclass(frozen=True)
 class DeleteGuestCommand:
     guest_id: uuid.UUID
+    event_id: uuid.UUID
+    actor_id: uuid.UUID

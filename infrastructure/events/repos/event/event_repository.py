@@ -2,12 +2,15 @@
 
 import uuid
 
+from django.conf import settings as django_settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.utils import timezone
 
 from domain.events.event.entity import Event as DomainEvent
 from domain.events.event.interfaces import IEventRepository
+from domain.events.event.status import EventStatus
 from domain.events.event.value_objects import EventType
+from domain.events.shared.money import Money
 from interface.events.models import Event as DjangoEvent
 
 
@@ -36,30 +39,45 @@ class EventRepository(IEventRepository):
         django_event.event_type = domain_event.event_type.value
         django_event.event_date = domain_event.event_date
         django_event.venue = domain_event.venue
+        # Country: use domain value or fall back to Django model default.
+        django_event.country = domain_event.country or getattr(
+            django_settings, "DEFAULT_EVENT_COUNTRY", "Rwanda"
+        )
+        # Currency: use domain value or fall back to Django model default.
+        django_event.currency = domain_event.currency or getattr(
+            django_settings, "DEFAULT_CURRENCY", "RWF"
+        )
         django_event.expected_guests = domain_event.expected_guests
         django_event.total_budget = domain_event.total_budget.amount
-        if hasattr(domain_event, "status"):
-            django_event.status = domain_event.status
+        # Status is always present on domain Event — no hasattr fallback.
+        django_event.status = domain_event.status.value
+        django_event.is_deleted = domain_event.is_deleted
+        if domain_event.is_deleted and not django_event.deleted_at:
+            django_event.deleted_at = timezone.now()
         django_event.save()
         return self._to_domain(django_event)
 
     def delete(self, event_id: uuid.UUID) -> None:
-        DjangoEvent.objects.filter(id=event_id).update(
-            is_deleted=True, deleted_at=timezone.now()
-        )
+        """Hard-delete an event. Prefer soft_delete via the domain aggregate."""
+        DjangoEvent.objects.filter(id=event_id).delete()
 
     def _to_domain(self, model: DjangoEvent) -> DomainEvent:
-        entity = DomainEvent(
+        # Explicit enum conversion — no fallback to DRAFT.
+        status = EventStatus(model.status)
+
+        return DomainEvent(
             id=model.id,
             planner_id=model.planner_id,
             name=model.name,
             event_type=EventType(model.event_type),
             event_date=model.event_date,
             venue=model.venue,
+            country=model.country,
+            currency=model.currency,
             expected_guests=model.expected_guests,
-            total_budget=model.total_budget,
+            total_budget=Money(str(model.total_budget)),
             created_at=model.created_at,
             updated_at=model.updated_at,
+            is_deleted=model.is_deleted,
+            status=status,
         )
-        entity.status = model.status
-        return entity

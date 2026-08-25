@@ -27,7 +27,6 @@ from domain.events.collaboration import (
     CollaboratorRoleChanged,
     InvalidCollaborator,
 )
-from domain.events.event.errors import EventLocked
 
 # ── Event aggregate ──
 from domain.events.event.status import (
@@ -121,7 +120,6 @@ __all__ = [
     # Workspace
     "EventBudgetItem",
     "EventDocument",
-    "EventLocked",
     "EventQuestionAnswer",
     "EventStage",
     "EventStatus",

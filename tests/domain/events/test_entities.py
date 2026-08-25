@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 import pytest
 from freezegun import freeze_time
 
-from domain.events.budget.entity import BudgetLine
+from domain.events.budget.entity import BudgetLine, UnauthorizedBudgetMutation
 from domain.events.budget.errors import NegativeBudgetAmount
 from domain.events.budget.value_objects import BudgetCategory
 from domain.events.checklists.entity import Checklist
@@ -248,20 +248,43 @@ class TestChecklist:
         assert checklist.name == "After"
         assert checklist.updated_at == frozen_time
 
-    def test_rename_currently_accepts_blank_name(self):
+    def test_rename_rejects_blank_name(self):
+        """Business rule: checklist names must not be blank."""
         checklist = Checklist(
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
             name="Before",
         )
 
-        checklist.rename("")
+        with pytest.raises(InvalidChecklistItem, match="must not be blank"):
+            checklist.rename("")
 
-        assert checklist.name == ""
+        assert checklist.name == "Before"
+
+    def test_constructor_rejects_blank_name(self):
+        """Business rule: checklist names must not be blank at construction."""
+        with pytest.raises(InvalidChecklistItem, match="must not be blank"):
+            Checklist(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                name="",
+            )
+
+    def test_constructor_rejects_whitespace_only_name(self):
+        with pytest.raises(InvalidChecklistItem, match="must not be blank"):
+            Checklist(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                name="   ",
+            )
 
 
 class TestChecklistItem:
     def test_mark_completed(self):
+        """PENDING → IN_PROGRESS → COMPLETED is the valid path.
+
+        Direct PENDING → COMPLETED is not in the state machine.
+        """
         item = ChecklistItem(
             id=uuid.uuid4(),
             checklist_id=uuid.uuid4(),
@@ -270,9 +293,22 @@ class TestChecklistItem:
         )
         frozen_time = datetime(2025, 1, 1, 0, 0, 0, tzinfo=UTC)
         with freeze_time(frozen_time):
+            item.mark_in_progress()
             item.mark_completed()
         assert item.status == ChecklistItemStatus.COMPLETED
         assert item.updated_at == frozen_time
+
+    def test_mark_completed_rejects_pending_directly(self):
+        """PENDING → COMPLETED is not a valid transition."""
+        item = ChecklistItem(
+            id=uuid.uuid4(),
+            checklist_id=uuid.uuid4(),
+            description="Do something",
+            status=ChecklistItemStatus.PENDING,
+        )
+        with pytest.raises(InvalidChecklistStatusTransition):
+            item.mark_completed()
+        assert item.status == ChecklistItemStatus.PENDING
 
     def test_mark_in_progress_sets_status_and_updated_at(self):
         item = ChecklistItem(
@@ -462,6 +498,42 @@ class TestBudgetLine:
         assert line.estimated_cost == Money("10.0")
         assert line.actual_cost == Money("5.0")
 
+    def test_constructor_rejects_blank_description(self):
+        with pytest.raises(NegativeBudgetAmount, match="must not be blank"):
+            BudgetLine(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                category=BudgetCategory.OTHER,
+                description="",
+                estimated_cost=100.0,
+            )
+
+    def test_id_immutable_after_construction(self):
+        line = BudgetLine(
+            id=uuid.uuid4(),
+            event_id=uuid.uuid4(),
+            category=BudgetCategory.VENUE,
+            description="Venue",
+            estimated_cost=1000.0,
+        )
+        original_id = line.id
+        with pytest.raises(UnauthorizedBudgetMutation):
+            line.id = uuid.uuid4()
+        assert line.id == original_id
+
+    def test_event_id_immutable_after_construction(self):
+        line = BudgetLine(
+            id=uuid.uuid4(),
+            event_id=uuid.uuid4(),
+            category=BudgetCategory.VENUE,
+            description="Venue",
+            estimated_cost=1000.0,
+        )
+        original_event_id = line.event_id
+        with pytest.raises(UnauthorizedBudgetMutation):
+            line.event_id = uuid.uuid4()
+        assert line.event_id == original_event_id
+
 
 class TestGuestEntry:
     def test_constructor_rejects_blank_full_name(self):
@@ -488,16 +560,29 @@ class TestGuestEntry:
         assert guest.rsvp_status == RSVPStatus.ACCEPTED
         assert guest.updated_at == frozen_time
 
-    def test_update_rsvp_currently_accepts_raw_status_values(self):
+    def test_update_rsvp_rejects_raw_string_values(self):
+        """Business rule: only RSVPStatus enum values are accepted."""
         guest = GuestEntry(
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
             full_name="Guest One",
         )
 
-        guest.update_rsvp("unknown")
+        with pytest.raises(InvalidGuestEntry, match="RSVPStatus"):
+            guest.update_rsvp("unknown")  # type: ignore[arg-type]
 
-        assert guest.rsvp_status == "unknown"
+        # Must not change state
+        assert guest.rsvp_status == RSVPStatus.PENDING
+
+    def test_update_rsvp_rejects_integer(self):
+        guest = GuestEntry(
+            id=uuid.uuid4(),
+            event_id=uuid.uuid4(),
+            full_name="Guest One",
+        )
+        with pytest.raises(InvalidGuestEntry, match="RSVPStatus"):
+            guest.update_rsvp(1)  # type: ignore[arg-type]
+        assert guest.rsvp_status == RSVPStatus.PENDING
 
     def test_assign_table_sets_table_and_updated_at(self):
         guest = GuestEntry(
@@ -513,7 +598,8 @@ class TestGuestEntry:
         assert guest.table_assignment == "Table 4"
         assert guest.updated_at == frozen_time
 
-    def test_assign_table_currently_accepts_blank_table_name(self):
+    def test_assign_table_rejects_blank_table_name(self):
+        """Business rule: table assignment must not be blank."""
         guest = GuestEntry(
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
@@ -521,9 +607,20 @@ class TestGuestEntry:
             table_assignment="Table 1",
         )
 
-        guest.assign_table("")
+        with pytest.raises(InvalidGuestEntry, match="must not be blank"):
+            guest.assign_table("")
 
-        assert guest.table_assignment == ""
+        assert guest.table_assignment == "Table 1"
+
+    def test_assign_table_rejects_whitespace_only(self):
+        guest = GuestEntry(
+            id=uuid.uuid4(),
+            event_id=uuid.uuid4(),
+            full_name="Guest One",
+        )
+        with pytest.raises(InvalidGuestEntry, match="must not be blank"):
+            guest.assign_table("   ")
+        assert guest.table_assignment is None
 
     def test_update_contact_sets_provided_fields_and_updated_at(self):
         guest = GuestEntry(
@@ -635,6 +732,29 @@ class TestTimelineBlock:
                 title="Ceremony",
                 start_time=start,
                 end_time=end,
+            )
+
+    def test_constructor_rejects_blank_title(self):
+        """Business rule: timeline block title must not be blank."""
+        start = datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC)
+        with pytest.raises(InvalidTimelineRange, match="title must not be blank"):
+            TimelineBlock(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                title="",
+                start_time=start,
+                end_time=start + timedelta(hours=1),
+            )
+
+    def test_constructor_rejects_whitespace_only_title(self):
+        start = datetime(2025, 8, 1, 10, 0, 0, tzinfo=UTC)
+        with pytest.raises(InvalidTimelineRange, match="title must not be blank"):
+            TimelineBlock(
+                id=uuid.uuid4(),
+                event_id=uuid.uuid4(),
+                title="   ",
+                start_time=start,
+                end_time=start + timedelta(hours=1),
             )
 
     def test_reschedule_sets_start_end_and_updated_at(self):

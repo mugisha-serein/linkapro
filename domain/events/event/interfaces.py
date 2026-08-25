@@ -13,6 +13,3 @@ class IEventRepository(ABC):
 
     @abstractmethod
     def save(self, event: Event) -> Event: ...
-
-    @abstractmethod
-    def delete(self, event_id: uuid.UUID) -> None: ...

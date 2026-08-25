@@ -1,6 +1,15 @@
+import datetime
 from datetime import timedelta
 
 from django.db import transaction
+
+
+def _safe_subtract_days(d: datetime.date, days: int) -> datetime.date:
+    """Subtract days from a date, clamping to date.min on overflow."""
+    try:
+        return d - timedelta(days=days)
+    except OverflowError:
+        return datetime.date.min
 from django.db.models import Prefetch
 
 from .models import (
@@ -128,9 +137,11 @@ def _materialize_template(event: Event, template: EventTemplate) -> list[EventSt
                     stage=stage,
                     title=item.title,
                     description=item.description,
-                    due_date=(event.event_date - timedelta(days=item.days_before_event))
-                    if item.days_before_event is not None
-                    else None,
+                    due_date=(
+                        _safe_subtract_days(event.event_date, item.days_before_event)
+                        if item.days_before_event is not None
+                        else None
+                    ),
                     order=item.order,
                 )
                 for item in stage_template.tasks.all()
@@ -477,12 +488,16 @@ def migrate_event_workspace(event: Event) -> dict:
 
 
 def log_workspace_activity(event, actor, action, instance, details=None):
+    # Support both Django ORM models (have _meta) and domain entities (plain dataclasses).
+    entity_type = getattr(getattr(instance, "_meta", None), "model_name", None)
+    if entity_type is None:
+        entity_type = type(instance).__name__.lower()
     return EventActivityLog.objects.create(
         event=event,
         actor=actor,
         actor_email=getattr(actor, "email", None),
         action=action,
-        entity_type=instance._meta.model_name,
+        entity_type=entity_type,
         entity_id=instance.id,
         details=details or {},
     )

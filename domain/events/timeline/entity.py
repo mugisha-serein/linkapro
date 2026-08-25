@@ -79,6 +79,8 @@ class TimelineBlock:
 
     @staticmethod
     def _validate_title(title: str) -> None:
+        if not isinstance(title, str) or not title.strip():
+            raise InvalidTimelineRange("Timeline block title must not be blank")
         if len(title) > MAX_TITLE_LENGTH:
             raise InvalidTimelineRange(
                 f"Title must not exceed {MAX_TITLE_LENGTH} characters"

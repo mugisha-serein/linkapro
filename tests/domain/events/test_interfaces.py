@@ -92,13 +92,11 @@ CONTRACTS = [
             "get_by_id": ([("event_id", uuid.UUID)], Event | None),
             "list_by_planner": ([("planner_id", uuid.UUID)], list[Event]),
             "save": ([("event", Event)], Event),
-            "delete": ([("event_id", uuid.UUID)], type(None)),
         },
         calls=[
             ("get_by_id", (EVENT_ID,)),
             ("list_by_planner", (PLANNER_ID,)),
             ("save", (_event(),)),
-            ("delete", (EVENT_ID,)),
         ],
     ),
     RepositoryContract(
@@ -123,6 +121,10 @@ CONTRACTS = [
             "list_by_checklist": ([("checklist_id", uuid.UUID)], list[ChecklistItem]),
             "save": ([("item", ChecklistItem)], ChecklistItem),
             "delete": ([("item_id", uuid.UUID)], type(None)),
+            "count_by_event": (
+                [("event_id", uuid.UUID)],
+                tuple[int, int],
+            ),
         },
         calls=[
             ("get_by_id", (ITEM_ID,)),
@@ -138,6 +140,10 @@ CONTRACTS = [
             "list_by_event": ([("event_id", uuid.UUID)], list[BudgetLine]),
             "save": ([("line", BudgetLine)], BudgetLine),
             "delete": ([("line_id", uuid.UUID)], type(None)),
+            "sum_costs_by_event": (
+                [("event_id", uuid.UUID)],
+                tuple[float, float],
+            ),
         },
         calls=[
             ("get_by_id", (BUDGET_LINE_ID,)),

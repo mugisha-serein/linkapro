@@ -250,15 +250,34 @@ class IsTimelineBlockOwner(IsSubResourceOwner):
 def _attach_and_verify_event(request, event_id, user):
     """Fetch the event, attach to ``request.event``, check ownership.
 
-    Raises ``Http404`` when the event does not exist or the user is not
-    the owner, to avoid leaking event existence.
+    Grants access if the user is the event planner (owner) **or** an
+    active collaborator.  Raises ``Http404`` when the event does not
+    exist or the user is not authorized, to avoid leaking event
+    existence.
     """
     from django.http import Http404
 
-    from interface.events.models import Event
+    from interface.events.models import Event, EventCollaborator
 
     event = Event.objects.filter(id=event_id).first()
-    if event is None or str(event.planner_id) != str(user.id):
+    if event is None:
         raise Http404
-    request.event = event
-    return True
+
+    # Owner check
+    if str(event.planner_id) == str(user.id):
+        request.event = event
+        request.event_role = "owner"
+        return True
+
+    # Collaborator check — consistent with IsEventOwner
+    if EventCollaborator.objects.filter(
+        event_id=event_id, user_id=user.id
+    ).exists():
+        request.event = event
+        collab = EventCollaborator.objects.filter(
+            event_id=event_id, user_id=user.id
+        ).first()
+        request.event_role = collab.role if collab else "co_planner"
+        return True
+
+    raise Http404

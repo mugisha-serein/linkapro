@@ -14,6 +14,12 @@ MAX_PHONE_LENGTH = 20
 MAX_TABLE_ASSIGNMENT_LENGTH = 50
 MAX_NOTES_LENGTH = 5000
 
+# Fields whose direct assignment is blocked after construction.
+# All mutations must go through sanctioned domain methods.
+_IMMUTABLE_AFTER_CREATE: frozenset[str] = frozenset({"id", "event_id"})
+_LIFECYCLE_GUARDED: frozenset[str] = frozenset({"rsvp_status"})
+_GUARDED_FIELDS: frozenset[str] = _IMMUTABLE_AFTER_CREATE | _LIFECYCLE_GUARDED
+
 # RFC-lite email pattern — validates structure without being overly strict.
 _EMAIL_RE = re.compile(r"^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$")
 
@@ -64,15 +70,70 @@ class GuestEntry:
             self._validate_notes(self.notes)
         # Deduplicate dietary restrictions (preserve order).
         self.dietary_restrictions = _deduplicate_ordered(self.dietary_restrictions)
+        # Mark construction as complete — __setattr__ guards activate now.
+        object.__setattr__(self, "_constructed", True)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Prevent direct mutation of guarded fields after construction.
+
+        During construction (``__post_init__`` not yet called), all
+        assignments are allowed so the dataclass ``__init__`` can populate
+        fields.  After construction, guarded fields can only be changed
+        through explicit domain operations.
+        """
+        if not getattr(self, "_constructed", False) or name not in _GUARDED_FIELDS:
+            super().__setattr__(name, value)
+            return
+
+        if name in _IMMUTABLE_AFTER_CREATE:
+            raise InvalidGuestEntry(
+                f"Cannot directly set '{name}'. "
+                "Identity fields are immutable after creation."
+            )
+        if name in _LIFECYCLE_GUARDED:
+            raise InvalidGuestEntry(
+                f"Cannot directly set '{name}'. "
+                "Use update_rsvp() instead."
+            )
 
     def update_rsvp(self, status: RSVPStatus) -> None:
-        self.rsvp_status = status
-        self.updated_at = utc_now()
+        if not isinstance(status, RSVPStatus):
+            raise InvalidGuestEntry(
+                f"RSVP status must be a valid RSVPStatus enum value, "
+                f"got {type(status).__name__}"
+            )
+        object.__setattr__(self, "rsvp_status", status)
+        object.__setattr__(self, "updated_at", utc_now())
 
     def assign_table(self, table_name: str) -> None:
+        if not isinstance(table_name, str) or not table_name.strip():
+            raise InvalidGuestEntry("Table assignment must not be blank")
         self._validate_table_assignment(table_name)
-        self.table_assignment = table_name
-        self.updated_at = utc_now()
+        object.__setattr__(self, "table_assignment", table_name)
+        object.__setattr__(self, "updated_at", utc_now())
+
+    def update_dietary_restrictions(
+        self, restrictions: list[DietaryRestriction]
+    ) -> None:
+        """Replace dietary restrictions with deduplication.
+
+        Direct assignment bypasses deduplication — always use this method.
+        """
+        deduplicated = _deduplicate_ordered(restrictions)
+        object.__setattr__(self, "dietary_restrictions", deduplicated)
+        object.__setattr__(self, "updated_at", utc_now())
+
+    def set_plus_one(self, value: bool) -> None:
+        """Set the plus-one flag."""
+        object.__setattr__(self, "plus_one", value)
+        object.__setattr__(self, "updated_at", utc_now())
+
+    def update_notes(self, notes: str | None) -> None:
+        """Update notes with length validation."""
+        if notes is not None:
+            self._validate_notes(notes)
+        object.__setattr__(self, "notes", notes)
+        object.__setattr__(self, "updated_at", utc_now())
 
     def update_contact(
         self,
@@ -83,26 +144,26 @@ class GuestEntry:
         changed = False
         if full_name is not None:
             self._validate_full_name(full_name)
-            self.full_name = full_name
+            object.__setattr__(self, "full_name", full_name)
             changed = True
         if email is not None:
             self._validate_email(email)
-            self.email = email
+            object.__setattr__(self, "email", email)
             changed = True
         if phone is not None:
             self._validate_phone(phone)
-            self.phone = phone
+            object.__setattr__(self, "phone", phone)
             changed = True
         if changed:
-            self.updated_at = utc_now()
+            object.__setattr__(self, "updated_at", utc_now())
 
     def anonymize(self) -> None:
         """Strip PII for right-to-erasure / post-event data minimization."""
-        self.full_name = "Redacted"
-        self.email = None
-        self.phone = None
-        self.notes = None
-        self.updated_at = utc_now()
+        object.__setattr__(self, "full_name", "Redacted")
+        object.__setattr__(self, "email", None)
+        object.__setattr__(self, "phone", None)
+        object.__setattr__(self, "notes", None)
+        object.__setattr__(self, "updated_at", utc_now())
 
     # ── Validators ───────────────────────────────────────────────────
 

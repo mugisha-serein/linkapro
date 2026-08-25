@@ -73,18 +73,12 @@ class CreateEventSerializer(serializers.Serializer):
     )
 
     def validate_event_type(self, value):
+        # Domain enum is the source of truth for valid types.
+        # Database-driven is_active check prevents using deactivated types.
         active_codes = EventTypeConfig.active_codes()
-        if not active_codes:
-            # Fallback: if no config exists yet, allow the legacy defaults
-            legacy = {"wedding", "travel", "corporate"}
-            if value in legacy:
-                return value
+        if active_codes and value not in active_codes:
             raise serializers.ValidationError(
-                "No active event types configured. Contact an admin."
-            )
-        if value not in active_codes:
-            raise serializers.ValidationError(
-                f"Invalid event type '{value}'. Allowed: {', '.join(sorted(active_codes))}"
+                f"Event type '{value}' is not active. Allowed: {', '.join(sorted(active_codes))}"
             )
         return value
 
@@ -98,13 +92,15 @@ class CreateEventSerializer(serializers.Serializer):
             attrs["expected_guests"] = attrs["guest_count"]
         return attrs
 
-    def to_command(self, planner_id):
+    def to_command(self, actor_id):
         return CreateEventCommand(
-            planner_id=planner_id,
+            actor_id=actor_id,
             name=self.validated_data["name"],
             event_type=self.validated_data["event_type"],
             event_date=self.validated_data["event_date"],
             venue=self.validated_data.get("venue"),
+            country=self.validated_data.get("country"),
+            currency=self.validated_data.get("currency"),
             expected_guests=self.validated_data.get("expected_guests", 0),
             total_budget=self.validated_data.get("total_budget", Decimal("0.0")),
         )
@@ -123,27 +119,25 @@ class UpdateEventSerializer(serializers.Serializer):
     country = serializers.CharField(max_length=100, required=False)
 
     def validate_event_type(self, value):
+        # Domain enum is the source of truth for valid types.
+        # Database-driven is_active check prevents using deactivated types.
         active_codes = EventTypeConfig.active_codes()
-        if not active_codes:
-            legacy = {"wedding", "travel", "corporate"}
-            if value in legacy:
-                return value
+        if active_codes and value not in active_codes:
             raise serializers.ValidationError(
-                "No active event types configured. Contact an admin."
-            )
-        if value not in active_codes:
-            raise serializers.ValidationError(
-                f"Invalid event type '{value}'. Allowed: {', '.join(sorted(active_codes))}"
+                f"Event type '{value}' is not active. Allowed: {', '.join(sorted(active_codes))}"
             )
         return value
 
-    def to_command(self, event_id):
+    def to_command(self, event_id, actor_id):
         return UpdateEventCommand(
             event_id=event_id,
+            actor_id=actor_id,
             name=self.validated_data.get("name"),
             event_type=self.validated_data.get("event_type"),
             event_date=self.validated_data.get("event_date"),
             venue=self.validated_data.get("venue"),
+            country=self.validated_data.get("country"),
+            currency=self.validated_data.get("currency"),
             expected_guests=self.validated_data.get("expected_guests"),
             total_budget=self.validated_data.get("total_budget", None),
         )
@@ -152,11 +146,12 @@ class UpdateEventSerializer(serializers.Serializer):
 class TransitionEventStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Event.Status.choices)
 
-    def to_command(self, event_id):
+    def to_command(self, event_id, actor_id):
         from application.events.event.commands import TransitionEventStatusCommand
 
         return TransitionEventStatusCommand(
             event_id=event_id,
+            actor_id=actor_id,
             target_status=self.validated_data["status"],
         )
 
@@ -164,9 +159,9 @@ class TransitionEventStatusSerializer(serializers.Serializer):
 class CreateChecklistSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
 
-    def to_command(self, event_id):
+    def to_command(self, event_id, actor_id):
         return CreateChecklistCommand(
-            event_id=event_id, name=self.validated_data["name"]
+            event_id=event_id, actor_id=actor_id, name=self.validated_data["name"]
         )
 
 
@@ -175,9 +170,11 @@ class AddChecklistItemSerializer(serializers.Serializer):
     due_date = serializers.DateField(required=False, allow_null=True)
     assigned_to = serializers.CharField(required=False, allow_blank=True)
 
-    def to_command(self, checklist_id):
+    def to_command(self, checklist_id, event_id=None, actor_id=None):
         return AddChecklistItemCommand(
             checklist_id=checklist_id,
+            event_id=event_id,
+            actor_id=actor_id,
             description=self.validated_data["description"],
             due_date=self.validated_data.get("due_date"),
             assigned_to=self.validated_data.get("assigned_to"),
@@ -210,9 +207,10 @@ class AddBudgetLineSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
-    def to_command(self, event_id):
+    def to_command(self, event_id, actor_id=None):
         return AddBudgetLineCommand(
             event_id=event_id,
+            actor_id=actor_id,
             category=self.validated_data["category"],
             description=self.validated_data["description"],
             estimated_cost=self.validated_data["estimated_cost"],
@@ -238,9 +236,10 @@ class AddGuestSerializer(serializers.Serializer):
     plus_one = serializers.BooleanField(required=False, default=False)
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
-    def to_command(self, event_id):
+    def to_command(self, event_id, actor_id=None):
         return AddGuestCommand(
             event_id=event_id,
+            actor_id=actor_id,
             full_name=self.validated_data["full_name"],
             email=self.validated_data.get("email"),
             phone=self.validated_data.get("phone"),
@@ -279,12 +278,12 @@ class AddTimelineBlockSerializer(serializers.Serializer):
         required=False, allow_blank=True, allow_null=True
     )
     location = serializers.CharField(
-        max_length=300, required=False, allow_blank=True, allow_null=True
-    )
+        max_length=300, required=False, allow_blank=True, allow_null=True)
 
-    def to_command(self, event_id):
+    def to_command(self, event_id, actor_id=None):
         return AddTimelineBlockCommand(
             event_id=event_id,
+            actor_id=actor_id,
             title=self.validated_data["title"],
             start_time=self.validated_data["start_time"],
             end_time=self.validated_data["end_time"],

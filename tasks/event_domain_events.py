@@ -14,6 +14,7 @@ from interface.events.models import EventDomainEventOutbox
 
 logger = logging.getLogger(__name__)
 MAX_EVENT_ATTEMPTS = 5
+STUCK_PROCESSING_TIMEOUT = timedelta(minutes=5)
 
 
 @shared_task(
@@ -29,6 +30,11 @@ def publish_event_domain_event_task(self, event_id: str) -> bool:
 def retry_due_event_domain_events_task(batch_size: int = 50) -> dict:
     """Pick up pending outbox rows that need (re)processing."""
     now = timezone.now()
+
+    # Recover stuck PROCESSING rows — workers that crashed before marking
+    # PUBLISHED leave rows in PROCESSING indefinitely.  Reset rows that
+    # have been PROCESSING longer than the timeout threshold.
+    recovered = _recover_stuck_processing_rows(now)
 
     # Fresh pending rows with no next_attempt_at yet.
     fresh_ids = list(
@@ -63,6 +69,7 @@ def retry_due_event_domain_events_task(batch_size: int = 50) -> dict:
         "attempted": len(fresh_ids) + len(due_ids),
         "published": published,
         "failed": failed,
+        "recovered_stuck": recovered,
     }
 
 
@@ -127,6 +134,29 @@ def _consume_event(outbox_event: EventDomainEventOutbox) -> None:
             "aggregate_id": str(outbox_event.aggregate_id),
         },
     )
+
+
+def _recover_stuck_processing_rows(now) -> int:
+    """Reset PROCESSING rows older than STUCK_PROCESSING_TIMEOUT back to PENDING.
+
+    Returns the number of rows recovered.
+    """
+    threshold = now - STUCK_PROCESSING_TIMEOUT
+    recovered = EventDomainEventOutbox.objects.filter(
+        status=EventDomainEventOutbox.Status.PROCESSING,
+        updated_at__lt=threshold,
+    ).update(
+        status=EventDomainEventOutbox.Status.PENDING,
+        next_attempt_at=None,
+        last_error="stuck_processing_recovery",
+        updated_at=now,
+    )
+    if recovered > 0:
+        logger.warning(
+            "recovered_stuck_processing_rows",
+            extra={"count": recovered},
+        )
+    return recovered
 
 
 def _mark_failed_or_pending(event_id: str | uuid.UUID, exc: Exception) -> None:
