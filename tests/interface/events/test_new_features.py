@@ -59,7 +59,7 @@ def make_event():
         defaults = {
             "name": f"Event {uuid.uuid4().hex[:8]}",
             "event_type": "wedding",
-            "event_date": "2026-12-25",
+            "event_date": "2030-12-25",
             "country": "Rwanda",
             "currency": "RWF",
             "status": "draft",
@@ -308,7 +308,7 @@ class TestCurrencySupport:
             reverse("event-list"),
             {
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "name": "Test Wedding",
                 "currency": "USD",
             },

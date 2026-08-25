@@ -26,7 +26,7 @@ def make_event(**overrides):
         "planner_id": uid(),
         "name": "Test Event",
         "event_type": EventType.WEDDING,
-        "event_date": date(2025, 8, 1),
+        "event_date": date(2030, 1, 1),
     }
     defaults.update(overrides)
     return Event(**defaults)
@@ -42,7 +42,7 @@ def make_created_event(**overrides):
         "planner_id": uid(),
         "name": "Created Event",
         "event_type": EventType.CORPORATE,
-        "event_date": date(2025, 9, 1),
+        "event_date": date(2030, 2, 1),
     }
     defaults.update(overrides)
     return Event.create(**defaults)

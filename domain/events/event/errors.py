@@ -39,3 +39,7 @@ class UnauthorizedMutation(InvalidEventDetails):
 
 class EventInTerminalState(InvalidEventDetails):
     """Raised when attempting to mutate an event in a terminal (archived/cancelled) state."""
+
+
+class InvalidEventDate(InvalidEventDetails):
+    """Raised when an event date violates the business rule (e.g. in the past)."""

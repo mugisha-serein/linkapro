@@ -115,7 +115,7 @@ def _event(event_id=None, planner_id=None) -> Event:
         planner_id=planner_id or uuid.uuid4(),
         name="Original Event",
         event_type=EventType.CORPORATE,
-        event_date=date(2026, 5, 1),
+        event_date=date(2030, 5, 1),
         venue="Original Venue",
         expected_guests=50,
         total_budget=1000.0,
@@ -194,7 +194,7 @@ def test_create_event_saves_new_event_and_dispatches_event_created(
             actor_id=planner_id,
             name="Launch",
             event_type="corporate",
-            event_date=date(2026, 6, 1),
+            event_date=date(2030, 6, 1),
             venue="Convention Center",
             expected_guests=120,
             total_budget=5000.0,
@@ -206,7 +206,7 @@ def test_create_event_saves_new_event_and_dispatches_event_created(
     assert saved_event.planner_id == planner_id
     assert saved_event.name == "Launch"
     assert saved_event.event_type == EventType.CORPORATE
-    assert saved_event.event_date == date(2026, 6, 1)
+    assert saved_event.event_date == date(2030, 6, 1)
     assert saved_event.venue == "Convention Center"
     assert saved_event.expected_guests == 120
     assert saved_event.total_budget == Money("5000.0")
@@ -235,7 +235,7 @@ def test_update_event_loads_saves_mutated_event_and_dispatches_no_event(
             actor_id=planner_id,
             name="Updated",
             event_type="wedding",
-            event_date=date(2026, 7, 2),
+            event_date=date(2030, 7, 2),
             venue="New Venue",
             expected_guests=80,
             total_budget=7000.0,
@@ -247,7 +247,7 @@ def test_update_event_loads_saves_mutated_event_and_dispatches_no_event(
     assert repos["event"].save.call_args.args[0] is loaded
     assert loaded.name == "Updated"
     assert loaded.event_type == EventType.WEDDING
-    assert loaded.event_date == date(2026, 7, 2)
+    assert loaded.event_date == date(2030, 7, 2)
     assert loaded.venue == "New Venue"
     assert loaded.expected_guests == 80
     assert loaded.total_budget == Money("7000.0")

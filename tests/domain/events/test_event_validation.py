@@ -160,7 +160,7 @@ class TestDateTimeValidation:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type=EventType.WEDDING,
-                event_date=date(2025, 1, 1),
+                event_date=date(2030, 1, 1),
                 created_at=datetime(2025, 1, 1),  # type: ignore[arg-type]  # noqa: DTZ001 - intentional naive datetime for validation test
             )
 
@@ -171,7 +171,7 @@ class TestDateTimeValidation:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type=EventType.WEDDING,
-                event_date=date(2025, 1, 1),
+                event_date=date(2030, 1, 1),
                 updated_at=datetime(2025, 1, 1),  # type: ignore[arg-type]  # noqa: DTZ001 - intentional naive datetime for validation test
             )
 
