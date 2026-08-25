@@ -8,7 +8,6 @@ from domain.events.event.entity import Event
 from domain.events.event.errors import (
     EventAlreadyDeleted,
     EventInTerminalState,
-    EventLocked,
     EventNotDeleted,
     EventNotFound,
     InvalidEventDetails,
@@ -21,14 +20,14 @@ from domain.events.event.status import (
     EventStatus,
     can_transition,
     validate_transition,
-)
+)  # InvalidStatusTransition re-exported from errors above.
 from domain.events.event.value_objects import EventType
 
+# Re-export for convenience — these are the public API of this package.
 __all__ = [
     "Event",
     "EventAlreadyDeleted",
     "EventInTerminalState",
-    "EventLocked",
     "EventNotDeleted",
     "EventNotFound",
     "EventStatus",

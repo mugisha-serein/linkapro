@@ -8,6 +8,8 @@ from django.db.models import Count, F, Q, Sum
 from rest_framework import status
 from rest_framework.response import Response
 
+from domain.events.shared.utils import utc_now
+
 from interface.common.api_responses import api_error
 from interface.events.response_serializers import serialize_activity, serialize_vendor
 from interface.vendors.models import ServicePackage, VendorProfile
@@ -157,6 +159,8 @@ class EventStageDetailView(PlannerWorkspaceView):
             stage.transition_status(data["status"])
         if "order" in data:
             stage.order = data["order"]
+        stage.version += 1
+        stage.updated_at = utc_now()
         saved = stage_repo.save(stage)
 
         log_workspace_activity(

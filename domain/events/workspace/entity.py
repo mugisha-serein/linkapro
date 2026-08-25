@@ -5,6 +5,7 @@ The interface layer persists them via Django ORM but should route mutations
 through these entities to ensure invariants are enforced.
 """
 
+import re
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -70,6 +71,7 @@ class EventStage:
     def __post_init__(self) -> None:
         self.status = _coerce_to_enum(StageStatus, self.status)
         self._validate_name(self.name)
+        self._validate_slug(self.slug)
 
     def transition_status(self, new_status: StageStatus) -> None:
         """Validate and apply a status transition."""
@@ -81,9 +83,26 @@ class EventStage:
 
     @staticmethod
     def _validate_name(name: str) -> None:
+        if not isinstance(name, str) or not name.strip():
+            raise WorkspaceError("Stage name must not be blank")
         if len(name) > MAX_NAME_LENGTH:
             raise WorkspaceError(
                 f"Stage name must not exceed {MAX_NAME_LENGTH} characters"
+            )
+
+    @staticmethod
+    def _validate_slug(slug: str) -> None:
+        if not isinstance(slug, str) or not slug.strip():
+            raise WorkspaceError("Stage slug must not be blank")
+        if len(slug) > MAX_SLUG_LENGTH:
+            raise WorkspaceError(
+                f"Stage slug must not exceed {MAX_SLUG_LENGTH} characters"
+            )
+        # Only allow lowercase alphanumeric, hyphens, and underscores.
+        if not re.match(r"^[a-z0-9][a-z0-9\-_]*$", slug):
+            raise WorkspaceError(
+                "Stage slug must contain only lowercase letters, numbers, "
+                "hyphens, and underscores, and must start with a letter or number"
             )
 
 
@@ -131,6 +150,8 @@ class EventTask:
 
     @staticmethod
     def _validate_title(title: str) -> None:
+        if not isinstance(title, str) or not title.strip():
+            raise WorkspaceError("Task title must not be blank")
         if len(title) > MAX_TITLE_LENGTH:
             raise WorkspaceError(
                 f"Task title must not exceed {MAX_TITLE_LENGTH} characters"
@@ -198,6 +219,8 @@ class EventBudgetItem:
 
     @staticmethod
     def _validate_item(item: str) -> None:
+        if not isinstance(item, str) or not item.strip():
+            raise WorkspaceError("Budget item name must not be blank")
         if len(item) > MAX_TITLE_LENGTH:
             raise WorkspaceError(
                 f"Budget item name must not exceed {MAX_TITLE_LENGTH} characters"
@@ -264,6 +287,8 @@ class EventVendorRequirement:
 
     @staticmethod
     def _validate_title(title: str) -> None:
+        if not isinstance(title, str) or not title.strip():
+            raise WorkspaceError("Requirement title must not be blank")
         if len(title) > MAX_TITLE_LENGTH:
             raise WorkspaceError(
                 f"Requirement title must not exceed {MAX_TITLE_LENGTH} characters"
@@ -309,6 +334,8 @@ class EventTimelineItem:
 
     @staticmethod
     def _validate_title(title: str) -> None:
+        if not isinstance(title, str) or not title.strip():
+            raise WorkspaceError("Timeline item title must not be blank")
         if len(title) > MAX_TITLE_LENGTH:
             raise WorkspaceError(
                 f"Timeline item title must not exceed {MAX_TITLE_LENGTH} characters"

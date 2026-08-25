@@ -13,10 +13,6 @@ class EventNotFound(ValueError):
     """Raised when an event cannot be found."""
 
 
-class EventLocked(InvalidEventDetails):
-    """Raised when attempting to modify an event in a terminal status."""
-
-
 class InvalidEventType(InvalidEventDetails):
     """Raised when an event type is not in the approved set."""
 
@@ -41,5 +37,5 @@ class UnauthorizedMutation(InvalidEventDetails):
     """Raised when a security-sensitive field is mutated outside allowed channels."""
 
 
-class EventInTerminalState(EventLocked):
+class EventInTerminalState(InvalidEventDetails):
     """Raised when attempting to mutate an event in a terminal (archived/cancelled) state."""

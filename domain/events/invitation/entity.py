@@ -24,8 +24,36 @@ _MIN_TOKEN_LENGTH = 32  # reject tokens shorter than this at construction
 _DEFAULT_TOKEN_EXPIRY = timedelta(days=30)
 _REMINDER_COOLDOWN = timedelta(hours=24)
 
+# Fields that are part of the denormalized snapshot and must not be
+# mutated directly after construction.
+_SNAPSHOT_FIELDS: frozenset[str] = frozenset(
+    {
+        "guest_email",
+        "guest_name",
+        "event_name",
+        "event_date",
+        "event_venue",
+        "planner_name",
+    }
+)
+
 # Statuses that may legally receive an RSVP response.
 _RsvpABLE_STATUSES: frozenset[InvitationStatus] = frozenset(
+    {InvitationStatus.SENT, InvitationStatus.OPENED, InvitationStatus.REMINDER_SENT}
+)
+
+# Statuses from which marking as sent is allowed.
+_SENDABLE_STATUSES: frozenset[InvitationStatus] = frozenset(
+    {InvitationStatus.NOT_SENT}
+)
+
+# Statuses from which opening is allowed (must have been sent at least once).
+_OPENABLE_STATUSES: frozenset[InvitationStatus] = frozenset(
+    {InvitationStatus.SENT, InvitationStatus.REMINDER_SENT, InvitationStatus.OPENED}
+)
+
+# Statuses from which bouncing is allowed.
+_BOUNCEABLE_STATUSES: frozenset[InvitationStatus] = frozenset(
     {InvitationStatus.SENT, InvitationStatus.OPENED, InvitationStatus.REMINDER_SENT}
 )
 
@@ -68,6 +96,25 @@ class GuestInvitation:
 
     def __post_init__(self) -> None:
         self._validate_token_length(self.rsvp_token)
+        # Mark construction as complete — __setattr__ guards activate now.
+        object.__setattr__(self, "_constructed", True)
+
+    def __setattr__(self, name: str, value: object) -> None:
+        """Prevent direct mutation of denormalized snapshot fields.
+
+        During construction, all assignments are allowed.  After
+        construction, snapshot fields can only be changed through
+        ``refresh_token_from_guest()``.
+        """
+        if (
+            getattr(self, "_constructed", False)
+            and name in _SNAPSHOT_FIELDS
+        ):
+            raise InvitationAlreadySent(
+                f"Cannot directly set '{name}'. "
+                "Use refresh_token_from_guest() to update snapshot fields."
+            )
+        super().__setattr__(name, value)
 
     # ── Business rules ──────────────────────────────────────────────
 
@@ -77,25 +124,45 @@ class GuestInvitation:
             raise GuestHasNoEmail(f"Guest '{self.guest_name}' has no email address.")
 
     def mark_sent(self) -> None:
-        """Record that the invitation email was dispatched."""
+        """Record that the invitation email was dispatched.
+
+        Only allowed from NOT_SENT status to prevent duplicate sends.
+        """
+        if self.status not in _SENDABLE_STATUSES:
+            raise InvitationAlreadySent(
+                f"Cannot mark invitation as sent from '{self.status.value}' status. "
+                "Use mark_reminder_sent for resending."
+            )
         now = utc_now()
-        self.status = InvitationStatus.SENT
-        self.sent_at = now
-        self.token_expires_at = now + _DEFAULT_TOKEN_EXPIRY
-        self.updated_at = now
+        object.__setattr__(self, "status", InvitationStatus.SENT)
+        object.__setattr__(self, "sent_at", now)
+        object.__setattr__(self, "token_expires_at", now + _DEFAULT_TOKEN_EXPIRY)
+        object.__setattr__(self, "updated_at", now)
 
     def mark_opened(self) -> None:
-        """Record that the guest opened the invitation."""
-        if self.status == InvitationStatus.NOT_SENT:
-            return  # can't open what was never sent
-        self.status = InvitationStatus.OPENED
-        self.opened_at = utc_now()
-        self.updated_at = utc_now()
+        """Record that the guest opened the invitation.
+
+        Only allowed for invitations that have been sent at least once.
+        """
+        if self.status not in _OPENABLE_STATUSES:
+            return  # silently ignore for NOT_SENT (can't open what wasn't sent)
+        now = utc_now()
+        object.__setattr__(self, "status", InvitationStatus.OPENED)
+        object.__setattr__(self, "opened_at", now)
+        object.__setattr__(self, "updated_at", now)
 
     def mark_bounced(self) -> None:
-        """Record that the email bounced."""
-        self.status = InvitationStatus.BOUNCED
-        self.updated_at = utc_now()
+        """Record that the email bounced.
+
+        Only allowed for invitations that have been sent.
+        """
+        if self.status not in _BOUNCEABLE_STATUSES:
+            raise InvitationNotSent(
+                f"Cannot record bounce for a '{self.status.value}' invitation. "
+                "The invitation must be sent first."
+            )
+        object.__setattr__(self, "status", InvitationStatus.BOUNCED)
+        object.__setattr__(self, "updated_at", utc_now())
 
     def prepare_reminder(self) -> None:
         """Validate preconditions before sending a reminder."""
@@ -103,6 +170,10 @@ class GuestInvitation:
             raise GuestHasNoEmail(f"Guest '{self.guest_name}' has no email address.")
         if self.status == InvitationStatus.NOT_SENT:
             raise InvitationAlreadySent("Send an invitation before sending reminders.")
+        if self.status == InvitationStatus.BOUNCED:
+            raise InvitationAlreadySent(
+                "Cannot send a reminder for a bounced invitation."
+            )
         if self.reminder_count >= self.max_reminders:
             raise MaxRemindersReached(
                 f"Maximum reminders ({self.max_reminders}) already sent."
@@ -122,45 +193,53 @@ class GuestInvitation:
         the new reminder (containing the fresh token) is sent.
         """
         now = utc_now()
-        self.reminder_count += 1
-        self.last_reminder_at = now
-        self.status = InvitationStatus.REMINDER_SENT
+        object.__setattr__(self, "reminder_count", self.reminder_count + 1)
+        object.__setattr__(self, "last_reminder_at", now)
+        object.__setattr__(self, "status", InvitationStatus.REMINDER_SENT)
         # Rotate the token so a stale leaked link is invalidated.
-        self.rsvp_token = _generate_token()
-        self.token_expires_at = now + _DEFAULT_TOKEN_EXPIRY
-        self.updated_at = now
+        object.__setattr__(self, "rsvp_token", _generate_token())
+        object.__setattr__(self, "token_expires_at", now + _DEFAULT_TOKEN_EXPIRY)
+        object.__setattr__(self, "updated_at", now)
 
     def record_rsvp(self, response: RsvpResponse) -> None:
         """Record the guest's RSVP response.
 
         Only accepted when the invitation has actually been sent.
         """
+        if not isinstance(response, RsvpResponse):
+            raise InvalidRsvpToken(
+                f"RSVP response must be a valid RsvpResponse enum value, "
+                f"got {type(response).__name__}"
+            )
         if self.status not in _RsvpABLE_STATUSES:
             raise InvitationNotSent(
                 f"Cannot record RSVP on a '{self.status.value}' invitation. "
                 "The invitation must be sent first."
             )
-        self.rsvp_response = response
-        self.updated_at = utc_now()
+        object.__setattr__(self, "rsvp_response", response)
+        object.__setattr__(self, "updated_at", utc_now())
 
     def validate_token(self, token: str) -> None:
-        """Validate that the token is non-empty, meets minimum length, and has not expired."""
+        """Validate that the provided token matches and has not expired."""
         if not token:
             raise InvalidRsvpToken("RSVP token is required.")
         if len(token) < _MIN_TOKEN_LENGTH:
             raise InvalidRsvpToken("RSVP token is too short — possible forgery.")
+        if secrets.compare_digest(token, self.rsvp_token) is False:
+            raise InvalidRsvpToken("RSVP token does not match.")
         if utc_now() > self.token_expires_at:
             raise ExpiredRsvpToken("RSVP token has expired.")
 
     def refresh_token_from_guest(self, guest_email: str, guest_name: str) -> None:
         """Update the denormalized snapshot when the source guest record changes.
 
-        This avoids needing to void and recreate the invitation for
-        minor contact-info corrections.
+        This is the **only** sanctioned way to change snapshot fields
+        (guest_email, guest_name).  All other mutations are blocked
+        by ``__setattr__``.
         """
-        self.guest_email = guest_email
-        self.guest_name = guest_name
-        self.updated_at = utc_now()
+        object.__setattr__(self, "guest_email", guest_email)
+        object.__setattr__(self, "guest_name", guest_name)
+        object.__setattr__(self, "updated_at", utc_now())
 
     # ── Validators ───────────────────────────────────────────────────
 

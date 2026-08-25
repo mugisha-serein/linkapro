@@ -62,6 +62,7 @@ app.conf.update(
         "tasks.document_domain_events",
         "tasks.document_tasks",
         "tasks.email_tasks",
+        "tasks.event_domain_events",
         "tasks.image_tasks",
         "tasks.identity_domain_events",
         "tasks.marketplace_sync",

@@ -1,37 +1,45 @@
 """Domain events raised by the invitation aggregate."""
 
+import uuid
+from dataclasses import dataclass
+from datetime import datetime
 
+
+@dataclass(frozen=True)
 class InvitationSent:
     """Raised when an invitation email is dispatched."""
 
-    def __init__(self, guest_id, event_id, guest_email):
-        self.guest_id = guest_id
-        self.event_id = event_id
-        self.guest_email = guest_email
+    guest_id: uuid.UUID
+    event_id: uuid.UUID
+    guest_email: str
+    occurred_at: datetime
 
 
+@dataclass(frozen=True)
 class ReminderSent:
     """Raised when a reminder email is dispatched."""
 
-    def __init__(self, guest_id, event_id, reminder_number):
-        self.guest_id = guest_id
-        self.event_id = event_id
-        self.reminder_number = reminder_number
+    guest_id: uuid.UUID
+    event_id: uuid.UUID
+    reminder_number: int
+    occurred_at: datetime
 
 
+@dataclass(frozen=True)
 class RsvpReceived:
     """Raised when a guest submits their RSVP response."""
 
-    def __init__(self, guest_id, event_id, response):
-        self.guest_id = guest_id
-        self.event_id = event_id
-        self.response = response
+    guest_id: uuid.UUID
+    event_id: uuid.UUID
+    response: str
+    occurred_at: datetime
 
 
+@dataclass(frozen=True)
 class InvitationBounced:
     """Raised when an invitation email bounces."""
 
-    def __init__(self, guest_id, event_id, guest_email):
-        self.guest_id = guest_id
-        self.event_id = event_id
-        self.guest_email = guest_email
+    guest_id: uuid.UUID
+    event_id: uuid.UUID
+    guest_email: str
+    occurred_at: datetime

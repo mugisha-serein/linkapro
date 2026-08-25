@@ -31,6 +31,7 @@ from domain.events.collaboration.events import (
 from domain.events.collaboration.interfaces import CollaboratorRepository
 from domain.events.collaboration.value_objects import CollaboratorRole
 from domain.events.event.interfaces import IEventRepository
+from domain.shared.utils import utc_now
 
 
 class CollaborationCommandHandlers:
@@ -73,11 +74,13 @@ class CollaborationCommandHandlers:
                 "This user is already a collaborator on this event."
             )
 
+        now = utc_now()
+
         # If previously removed, reactivate instead of creating new
         if existing and not existing.is_active:
             existing.reactivate()
             existing.change_role(CollaboratorRole(cmd.role))
-            existing.invited_by_id = cmd.actor_id
+            existing.set_invited_by(cmd.actor_id)
             saved = self.collaborator_repo.save(existing)
         else:
             role = CollaboratorRole(cmd.role)
@@ -111,6 +114,7 @@ class CollaborationCommandHandlers:
                 user_id=saved.user_id,
                 role=saved.role.value,
                 invited_by_id=saved.invited_by_id,
+                occurred_at=now,
             )
         )
         return to_collaborator_dto(saved)
@@ -135,6 +139,7 @@ class CollaborationCommandHandlers:
         if collaborator.user_id == event.planner_id:
             raise CannotModifyOwner("Cannot remove the event owner.")
 
+        now = utc_now()
         collaborator.remove()
         self.collaborator_repo.save(collaborator)
 
@@ -143,6 +148,7 @@ class CollaborationCommandHandlers:
                 event_id=collaborator.event_id,
                 user_id=collaborator.user_id,
                 removed_by_id=cmd.actor_id,
+                occurred_at=now,
             )
         )
 
@@ -167,6 +173,7 @@ class CollaborationCommandHandlers:
             raise CannotModifyOwner("Cannot change the event owner's role.")
 
         old_role = collaborator.role
+        now = utc_now()
         collaborator.change_role(CollaboratorRole(cmd.new_role))
         saved = self.collaborator_repo.save(collaborator)
 
@@ -176,6 +183,7 @@ class CollaborationCommandHandlers:
                 user_id=saved.user_id,
                 old_role=old_role.value,
                 new_role=saved.role.value,
+                occurred_at=now,
             )
         )
         return to_collaborator_dto(saved)
@@ -195,6 +203,7 @@ class CollaborationCommandHandlers:
         if not collaborator or collaborator.event_id != cmd.event_id:
             raise CollaboratorNotFound("Collaborator not found.")
 
+        now = utc_now()
         collaborator.reactivate()
         saved = self.collaborator_repo.save(collaborator)
 
@@ -204,6 +213,7 @@ class CollaborationCommandHandlers:
                 user_id=saved.user_id,
                 role=saved.role.value,
                 invited_by_id=saved.invited_by_id,
+                occurred_at=now,
             )
         )
         return to_collaborator_dto(saved)

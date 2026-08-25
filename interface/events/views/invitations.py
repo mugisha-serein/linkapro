@@ -1,249 +1,167 @@
-"""Views for managing guest RSVP invitations and reminders."""
+"""Views for managing guest RSVP invitations and reminders.
+
+All mutations route through InvitationCommandHandlers — the application
+layer is the single entry point for business operations.
+"""
 
 from __future__ import annotations
 
-import secrets
-
-from django.conf import settings as django_settings
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from application.events.invitation.command_handlers import InvitationCommandHandlers
+from application.events.invitation.commands import (
+    RecordRsvpCommand,
+    SendBulkInvitationsCommand,
+    SendBulkRemindersCommand,
+    SendInvitationCommand,
+    SendReminderCommand,
+)
+from application.events.shared.authorization import AuthorizationError
+from domain.events.invitation.errors import (
+    InvitationAlreadySent,
+    InvitationNotSent,
+    InvalidRsvpToken,
+    MaxRemindersReached,
+    ReminderCooldownNotMet,
+)
 from interface.common.permissions import IsEventOwner, IsPlanner
 from interface.events.models import GuestEntry, GuestInvitation
+from interface.events.services import (
+    get_invitation_command_handlers,
+    get_unit_of_work,
+)
 
 
-def _generate_rsvp_token() -> str:
-    return secrets.token_urlsafe(48)
-
-
-class _GuestInvitationBase(APIView):
+class GuestSendInvitationView(APIView):
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
-    def _get_event(self, request, event_id):
-        return getattr(request, "event", None)
-
-    def _get_guest(self, event, guest_id):
-        return GuestEntry.objects.filter(id=guest_id, event=event).first()
-
-    def _ensure_invitation(self, guest):
-        invitation, _created = GuestInvitation.objects.get_or_create(
-            guest=guest,
-            defaults={"rsvp_token": _generate_rsvp_token()},
-        )
-        return invitation
-
-
-class GuestSendInvitationView(_GuestInvitationBase):
     def post(self, request, event_id, guest_id):
-        event = self._get_event(request, event_id)
+        event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guest = self._get_guest(event, guest_id)
-        if not guest:
-            return Response(
-                {"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND
-            )
-        if not guest.email:
-            return Response(
-                {"error": "Guest has no email address."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
-        invitation = self._ensure_invitation(guest)
-        from tasks.notifications import send_email_task
+        try:
+            with get_unit_of_work() as uow:
+                cmd = SendInvitationCommand(
+                    event_id=event.id,
+                    actor_id=request.user.id,
+                    guest_id=guest_id,
+                )
+                handlers = get_invitation_command_handlers()
+                result = handlers.send_invitation(cmd)
+                uow.commit()
+        except AuthorizationError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except InvitationAlreadySent as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
 
-        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
-        rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
-        send_email_task.delay(
-            to=guest.email,
-            template="guest_invited",
-            context={
-                "guest_name": guest.full_name,
-                "event_name": event.name,
-                "event_date": event.event_date.isoformat(),
-                "event_venue": event.venue or "TBD",
-                "rsvp_link": rsvp_link,
-                "planner_name": (event.planner.get_full_name() or event.planner.email),
-            },
-        )
-        invitation.status = GuestInvitation.Status.SENT
-        invitation.sent_at = timezone.now()
-        invitation.save(update_fields=["status", "sent_at", "updated_at"])
         return Response(
             {
-                "id": str(invitation.id),
-                "status": invitation.status,
-                "sent_at": invitation.sent_at.isoformat(),
-                "rsvp_token": invitation.rsvp_token,
+                "id": str(result.id),
+                "status": result.status,
+                "sent_at": result.sent_at.isoformat() if result.sent_at else None,
+                "rsvp_token": result.rsvp_token,
             },
             status=status.HTTP_200_OK,
         )
 
 
-class GuestSendBulkInvitationsView(_GuestInvitationBase):
+class GuestSendBulkInvitationsView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
     def post(self, request, event_id):
-        event = self._get_event(request, event_id)
+        event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guests = (
-            GuestEntry.objects.filter(event=event)
-            .exclude(email__isnull=True)
-            .exclude(email="")
-        )
-        from tasks.notifications import send_email_task
 
-        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
-        results = {"sent": 0, "skipped": 0, "failed": 0}
-        for guest in guests:
-            invitation = self._ensure_invitation(guest)
-            if invitation.status not in (
-                GuestInvitation.Status.NOT_SENT,
-                GuestInvitation.Status.BOUNCED,
-            ):
-                results["skipped"] += 1
-                continue
-            try:
-                rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
-                send_email_task.delay(
-                    to=guest.email,
-                    template="guest_invited",
-                    context={
-                        "guest_name": guest.full_name,
-                        "event_name": event.name,
-                        "event_date": event.event_date.isoformat(),
-                        "event_venue": event.venue or "TBD",
-                        "rsvp_link": rsvp_link,
-                        "planner_name": (
-                            event.planner.get_full_name() or event.planner.email
-                        ),
-                    },
+        try:
+            with get_unit_of_work() as uow:
+                cmd = SendBulkInvitationsCommand(
+                    event_id=event.id,
+                    actor_id=request.user.id,
                 )
-                invitation.status = GuestInvitation.Status.SENT
-                invitation.sent_at = timezone.now()
-                invitation.save(update_fields=["status", "sent_at", "updated_at"])
-                results["sent"] += 1
-            except Exception:  # noqa: BLE001
-                results["failed"] += 1
+                handlers = get_invitation_command_handlers()
+                results = handlers.send_bulk_invitations(cmd)
+                uow.commit()
+        except AuthorizationError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+
         return Response(results, status=status.HTTP_200_OK)
 
 
-class GuestSendReminderView(_GuestInvitationBase):
+class GuestSendReminderView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
     def post(self, request, event_id, guest_id):
-        event = self._get_event(request, event_id)
+        event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guest = self._get_guest(event, guest_id)
-        if not guest:
-            return Response(
-                {"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND
-            )
-        if not guest.email:
-            return Response(
-                {"error": "Guest has no email address."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        invitation = self._ensure_invitation(guest)
-        if invitation.reminder_count >= invitation.max_reminders:
-            return Response(
-                {
-                    "error": f"Maximum reminders ({invitation.max_reminders}) already sent."
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
-        from tasks.notifications import send_email_task
 
-        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
-        rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
-        send_email_task.delay(
-            to=guest.email,
-            template="rsvp_reminder",
-            context={
-                "guest_name": guest.full_name,
-                "event_name": event.name,
-                "event_date": event.event_date.isoformat(),
-                "rsvp_link": rsvp_link,
-                "planner_name": (event.planner.get_full_name() or event.planner.email),
-            },
-        )
-        invitation.reminder_count += 1
-        invitation.last_reminder_at = timezone.now()
-        invitation.status = GuestInvitation.Status.REMINDER_SENT
-        invitation.save(
-            update_fields=["reminder_count", "last_reminder_at", "status", "updated_at"]
-        )
+        try:
+            with get_unit_of_work() as uow:
+                cmd = SendReminderCommand(
+                    event_id=event.id,
+                    actor_id=request.user.id,
+                    guest_id=guest_id,
+                )
+                handlers = get_invitation_command_handlers()
+                result = handlers.send_reminder(cmd)
+                uow.commit()
+        except AuthorizationError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+        except MaxRemindersReached as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        except ReminderCooldownNotMet as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_429_TOO_MANY_REQUESTS)
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
         return Response(
             {
-                "id": str(invitation.id),
-                "status": invitation.status,
-                "reminder_count": invitation.reminder_count,
-                "last_reminder_at": invitation.last_reminder_at.isoformat(),
+                "id": str(result.id),
+                "status": result.status,
+                "reminder_count": result.reminder_count,
+                "last_reminder_at": result.last_reminder_at.isoformat()
+                if result.last_reminder_at
+                else None,
             },
             status=status.HTTP_200_OK,
         )
 
 
-class GuestSendBulkRemindersView(_GuestInvitationBase):
+class GuestSendBulkRemindersView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
     def post(self, request, event_id):
-        event = self._get_event(request, event_id)
+        event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guests = (
-            GuestEntry.objects.filter(
-                event=event, rsvp_status=GuestEntry.RSVPStatus.PENDING
-            )
-            .exclude(email__isnull=True)
-            .exclude(email="")
-        )
-        from tasks.notifications import send_email_task
 
-        frontend_url = getattr(django_settings, "FRONTEND_URL", "")
-        results = {"sent": 0, "skipped": 0, "failed": 0}
-        for guest in guests:
-            invitation = self._ensure_invitation(guest)
-            if invitation.reminder_count >= invitation.max_reminders:
-                results["skipped"] += 1
-                continue
-            if invitation.status == GuestInvitation.Status.NOT_SENT:
-                results["skipped"] += 1
-                continue
-            try:
-                rsvp_link = f"{frontend_url}/rsvp/{invitation.rsvp_token}"
-                send_email_task.delay(
-                    to=guest.email,
-                    template="rsvp_reminder",
-                    context={
-                        "guest_name": guest.full_name,
-                        "event_name": event.name,
-                        "event_date": event.event_date.isoformat(),
-                        "rsvp_link": rsvp_link,
-                        "planner_name": (
-                            event.planner.get_full_name() or event.planner.email
-                        ),
-                    },
+        try:
+            with get_unit_of_work() as uow:
+                cmd = SendBulkRemindersCommand(
+                    event_id=event.id,
+                    actor_id=request.user.id,
                 )
-                invitation.reminder_count += 1
-                invitation.last_reminder_at = timezone.now()
-                invitation.status = GuestInvitation.Status.REMINDER_SENT
-                invitation.save(
-                    update_fields=[
-                        "reminder_count",
-                        "last_reminder_at",
-                        "status",
-                        "updated_at",
-                    ]
-                )
-                results["sent"] += 1
-            except Exception:  # noqa: BLE001
-                results["failed"] += 1
+                handlers = get_invitation_command_handlers()
+                results = handlers.send_bulk_reminders(cmd)
+                uow.commit()
+        except AuthorizationError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+
         return Response(results, status=status.HTTP_200_OK)
 
 
-class GuestRsvpSummaryView(_GuestInvitationBase):
+class GuestRsvpSummaryView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
     def get(self, request, event_id):
-        event = self._get_event(request, event_id)
+        event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
         guests = GuestEntry.objects.filter(event=event)
@@ -271,16 +189,16 @@ class GuestRsvpSummaryView(_GuestInvitationBase):
         )
 
 
-class GuestInvitationStatusView(_GuestInvitationBase):
+class GuestInvitationStatusView(APIView):
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
     def get(self, request, event_id, guest_id):
-        event = self._get_event(request, event_id)
+        event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guest = self._get_guest(event, guest_id)
+        guest = GuestEntry.objects.filter(id=guest_id, event=event).first()
         if not guest:
-            return Response(
-                {"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND
-            )
+            return Response({"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND)
         invitation = GuestInvitation.objects.filter(guest=guest).first()
         if not invitation:
             return Response(

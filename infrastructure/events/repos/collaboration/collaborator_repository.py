@@ -15,7 +15,9 @@ from interface.events.models import EventCollaborator as DjangoCollaborator
 class CollaboratorRepository(ICollaboratorRepository):
     def get_by_id(self, collaborator_id: uuid.UUID) -> Collaborator | None:
         try:
-            obj = DjangoCollaborator.objects.get(id=collaborator_id)
+            obj = DjangoCollaborator.objects.select_related(
+                "event", "user", "vendor_profile"
+            ).get(id=collaborator_id)
             return self._to_domain(obj)
         except ObjectDoesNotExist:
             return None
@@ -24,7 +26,9 @@ class CollaboratorRepository(ICollaboratorRepository):
         self, event_id: uuid.UUID, user_id: uuid.UUID
     ) -> Collaborator | None:
         try:
-            obj = DjangoCollaborator.objects.get(
+            obj = DjangoCollaborator.objects.select_related(
+                "event", "user", "vendor_profile"
+            ).get(
                 event_id=event_id, user_id=user_id, is_active=True
             )
             return self._to_domain(obj)
@@ -34,7 +38,9 @@ class CollaboratorRepository(ICollaboratorRepository):
     def list_by_event(
         self, event_id: uuid.UUID, include_inactive: bool = False
     ) -> list[Collaborator]:
-        qs = DjangoCollaborator.objects.filter(event_id=event_id)
+        qs = DjangoCollaborator.objects.select_related(
+            "event", "user", "vendor_profile"
+        ).filter(event_id=event_id)
         if not include_inactive:
             qs = qs.filter(is_active=True)
         return [self._to_domain(obj) for obj in qs]

@@ -10,6 +10,8 @@ Valid transitions:
 
 from enum import Enum
 
+from domain.events.event.errors import InvalidStatusTransition
+
 
 class EventStatus(str, Enum):
     DRAFT = "draft"
@@ -27,10 +29,6 @@ _TRANSITIONS: dict[EventStatus, set[EventStatus]] = {
     EventStatus.ARCHIVED: set(),
     EventStatus.CANCELLED: set(),
 }
-
-
-class InvalidStatusTransition(Exception):
-    """Raised when a status transition is not allowed."""
 
 
 def validate_transition(current: EventStatus, target: EventStatus) -> None:
