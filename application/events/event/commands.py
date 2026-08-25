@@ -1,4 +1,9 @@
-"""Commands for the event aggregate."""
+"""Commands for the event aggregate.
+
+Every mutation command requires actor_id for authorization.
+Client-controlled fields like planner_id, owner_id, status, is_deleted
+are never accepted.
+"""
 
 import uuid
 from dataclasses import dataclass
@@ -35,14 +40,72 @@ class UpdateEventCommand:
     total_budget: Decimal | None = None
 
 
+# ── Lifecycle commands ──────────────────────────────────────────────
+
 @dataclass(frozen=True)
-class TransitionEventStatusCommand:
+class ActivateEventCommand:
+    """Transition event from DRAFT → ACTIVE."""
+
     event_id: uuid.UUID
     actor_id: uuid.UUID
-    target_status: str
+
+
+@dataclass(frozen=True)
+class CompleteEventCommand:
+    """Transition event from ACTIVE → COMPLETED."""
+
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class CancelEventCommand:
+    """Transition event from DRAFT → CANCELLED."""
+
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class ArchiveEventCommand:
+    """Transition event from COMPLETED → ARCHIVED."""
+
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
 
 
 @dataclass(frozen=True)
 class DeleteEventCommand:
+    """Soft-delete a DRAFT event."""
+
     event_id: uuid.UUID
     actor_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class RestoreEventCommand:
+    """Restore a soft-deleted DRAFT event."""
+
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
+
+
+@dataclass(frozen=True)
+class CloneEventCommand:
+    """Clone an event into a new DRAFT event."""
+
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
+    name: str | None = None
+    event_date: date | None = None
+
+
+# ── Legacy transition command (kept for bulk-status compat) ──────────
+
+@dataclass(frozen=True)
+class TransitionEventStatusCommand:
+    """Generic status transition — used only by bulk-status endpoint."""
+
+    event_id: uuid.UUID
+    actor_id: uuid.UUID
+    target_status: str
