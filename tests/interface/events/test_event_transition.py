@@ -74,7 +74,8 @@ class TestValidTransitions:
         assert response.status_code == 200
         assert response.data["status"] == "cancelled"
 
-    def test_active_to_cancelled(self, api_client, planner):
+    def test_active_to_cancelled_returns_400(self, api_client, planner):
+        """ACTIVE → CANCELLED is NOT allowed. Only DRAFT → CANCELLED."""
         event = create_event(planner=planner, status="active")
         api_client.force_authenticate(user=planner)
         response = api_client.post(
@@ -82,8 +83,7 @@ class TestValidTransitions:
             {"status": "cancelled"},
             format="json",
         )
-        assert response.status_code == 200
-        assert response.data["status"] == "cancelled"
+        assert response.status_code == 400
 
 
 # ---------------------------------------------------------------------------

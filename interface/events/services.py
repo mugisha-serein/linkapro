@@ -174,6 +174,26 @@ class _EventCommandFacade:
     def delete_event(self, cmd):
         return self._event.delete_event(cmd)
 
+    # ── Explicit lifecycle methods ──────────────────────────────
+
+    def activate_event(self, cmd):
+        return self._event.activate_event(cmd)
+
+    def complete_event(self, cmd):
+        return self._event.complete_event(cmd)
+
+    def cancel_event(self, cmd):
+        return self._event.cancel_event(cmd)
+
+    def archive_event(self, cmd):
+        return self._event.archive_event(cmd)
+
+    def restore_event(self, cmd):
+        return self._event.restore_event(cmd)
+
+    def clone_event(self, cmd):
+        return self._event.clone_event(cmd)
+
     def create_checklist(self, cmd):
         return self._checklist.create_checklist(cmd)
 

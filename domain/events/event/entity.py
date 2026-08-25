@@ -26,6 +26,7 @@ from domain.events.event.errors import (
     InvalidEventDetails,
     InvalidEventState,
     InvalidEventType,
+    InvalidStatusTransition,
     UnauthorizedMutation,
 )
 from domain.events.event.status import (
@@ -59,9 +60,61 @@ _GUARDED_FIELDS: frozenset[str] = (
 )
 
 
+# ── Domain Events ──────────────────────────────────────────────────
+
 @dataclass(frozen=True)
 class EventCreated:
     event_id: uuid.UUID
+    planner_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventUpdated:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventActivated:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventCompleted:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventCancelled:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventDeleted:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventRestored:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventArchived:
+    event_id: uuid.UUID
+    occurred_at: datetime
+
+
+@dataclass(frozen=True)
+class EventCloned:
+    event_id: uuid.UUID          # the NEW clone
+    source_event_id: uuid.UUID   # the original
     planner_id: uuid.UUID
     occurred_at: datetime
 
@@ -217,20 +270,32 @@ class Event(AggregateRoot):
         self.updated_at = utc_now()
 
     def activate(self) -> None:
-        """Convenience: transition to ACTIVE."""
+        """Convenience: transition to ACTIVE. Only DRAFT → ACTIVE is valid."""
         self.transition_status(EventStatus.ACTIVE)
+        self._record_event(
+            EventActivated(event_id=self.id, occurred_at=utc_now())
+        )
 
     def complete(self) -> None:
-        """Convenience: transition to COMPLETED."""
+        """Convenience: transition to COMPLETED. Only ACTIVE → COMPLETED is valid."""
         self.transition_status(EventStatus.COMPLETED)
+        self._record_event(
+            EventCompleted(event_id=self.id, occurred_at=utc_now())
+        )
 
     def cancel(self) -> None:
-        """Convenience: transition to CANCELLED."""
+        """Convenience: transition to CANCELLED. Only DRAFT → CANCELLED is valid."""
         self.transition_status(EventStatus.CANCELLED)
+        self._record_event(
+            EventCancelled(event_id=self.id, occurred_at=utc_now())
+        )
 
     def archive(self) -> None:
-        """Convenience: transition to ARCHIVED."""
+        """Convenience: transition to ARCHIVED. Only COMPLETED → ARCHIVED is valid."""
         self.transition_status(EventStatus.ARCHIVED)
+        self._record_event(
+            EventArchived(event_id=self.id, occurred_at=utc_now())
+        )
 
     # ── Detail mutations ───────────────────────────────────────────
 
@@ -287,33 +352,107 @@ class Event(AggregateRoot):
         if total_budget is not None:
             self.total_budget = total_budget
         self.updated_at = utc_now()
+        self._record_event(
+            EventUpdated(event_id=self.id, occurred_at=utc_now())
+        )
 
     def soft_delete(self) -> None:
         """Mark this event as soft-deleted.
 
-        Cannot delete an already-deleted event or an event in a terminal state
-        (archived events are already effectively deleted).
+        Only DRAFT events that are not already deleted can be soft-deleted.
+        ACTIVE, COMPLETED, CANCELLED, and ARCHIVED events cannot be deleted.
         """
         if self.is_deleted:
             raise EventAlreadyDeleted(f"Event '{self.name}' is already deleted.")
-        if self.status == EventStatus.ARCHIVED:
-            raise EventInTerminalState("Cannot soft-delete an archived event.")
+        if self.status != EventStatus.DRAFT:
+            raise InvalidStatusTransition(
+                f"Cannot delete a {self.status.value} event. "
+                "Only draft events can be deleted."
+            )
         object.__setattr__(self, "is_deleted", True)
         self.updated_at = utc_now()
+        self._record_event(
+            EventDeleted(event_id=self.id, occurred_at=utc_now())
+        )
 
     def restore(self) -> None:
         """Restore a soft-deleted event.
 
-        Only deleted events in non-terminal states can be restored.
+        Only deleted DRAFT events can be restored.
         """
         if not self.is_deleted:
             raise EventNotDeleted(
                 f"Event '{self.name}' is not deleted — nothing to restore."
             )
-        if self.status in _TERMINAL_STATUSES:
-            raise EventInTerminalState(f"Cannot restore a {self.status.value} event.")
+        if self.status != EventStatus.DRAFT:
+            raise InvalidStatusTransition(
+                f"Cannot restore a deleted {self.status.value} event. "
+                "Only deleted draft events can be restored."
+            )
         object.__setattr__(self, "is_deleted", False)
         self.updated_at = utc_now()
+        self._record_event(
+            EventRestored(event_id=self.id, occurred_at=utc_now())
+        )
+
+    @classmethod
+    def clone_from(
+        cls,
+        source: "Event",
+        *,
+        new_id: uuid.UUID,
+        planner_id: uuid.UUID,
+        name: str | None = None,
+        event_date: date | None = None,
+    ) -> "Event":
+        """Create a new DRAFT Event by cloning business details from source.
+
+        The clone gets:
+        - New UUID
+        - New owner (planner_id)
+        - DRAFT status
+        - is_deleted=False
+        - Business details (name, type, date, venue, guests, budget, country, currency)
+        - Fresh timestamps
+
+        The clone does NOT inherit:
+        - source id
+        - source planner_id / ownership
+        - source status
+        - source is_deleted
+        - source created_at / updated_at
+        - invitation tokens, RSVP responses, collaborators, audit history
+
+        The new event_date must be validated (not in the past).
+        """
+        clone_name = name or f"{source.name} (Copy)"
+        clone_date = event_date or source.event_date
+
+        # Validate the clone's date is not in the past.
+        cls._validate_event_date(clone_date)
+        cls._validate_event_date_not_in_past(clone_date)
+
+        clone = cls(
+            id=new_id,
+            planner_id=planner_id,
+            name=clone_name,
+            event_type=source.event_type,
+            event_date=clone_date,
+            venue=source.venue,
+            country=source.country,
+            currency=source.currency,
+            expected_guests=source.expected_guests,
+            total_budget=source.total_budget,
+        )
+        clone._record_event(
+            EventCloned(
+                event_id=clone.id,
+                source_event_id=source.id,
+                planner_id=planner_id,
+                occurred_at=utc_now(),
+            )
+        )
+        return clone
 
     # ── Query helpers ──────────────────────────────────────────────
 

@@ -227,6 +227,7 @@ class TestDeleteEventErrors:
         event = _event(planner_id=planner, status=EventStatus.ARCHIVED)
         repo.get_by_id.return_value = event
 
-        with pytest.raises(EventInTerminalState):
+        from domain.events.event.errors import InvalidStatusTransition
+        with pytest.raises(InvalidStatusTransition):
             h.delete_event(DeleteEventCommand(event_id=event.id, actor_id=planner))
         repo.save.assert_not_called()

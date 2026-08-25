@@ -20,6 +20,7 @@ class EventDTO:
     created_at: datetime | None = None
     updated_at: datetime | None = None
     status: str = "draft"
+    is_deleted: bool = False
     vendors_count: int = 0
     progress_percent: float = 0.0
 

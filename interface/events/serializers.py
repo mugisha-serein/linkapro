@@ -8,7 +8,17 @@ from application.events.checklists.commands import (
     AddChecklistItemCommand,
     CreateChecklistCommand,
 )
-from application.events.event.commands import CreateEventCommand, UpdateEventCommand
+from application.events.event.commands import (
+    ActivateEventCommand,
+    ArchiveEventCommand,
+    CancelEventCommand,
+    CloneEventCommand,
+    CompleteEventCommand,
+    CreateEventCommand,
+    DeleteEventCommand,
+    RestoreEventCommand,
+    UpdateEventCommand,
+)
 from application.events.guests.commands import AddGuestCommand
 from application.events.timeline.commands import AddTimelineBlockCommand
 from interface.events.models import (
@@ -143,6 +153,57 @@ class UpdateEventSerializer(serializers.Serializer):
         )
 
 
+# ── Lifecycle serializers ────────────────────────────────────────
+
+
+class ActivateEventSerializer(serializers.Serializer):
+    """No input required — the event_id comes from the URL."""
+
+    def to_command(self, event_id, actor_id):
+        return ActivateEventCommand(event_id=event_id, actor_id=actor_id)
+
+
+class CompleteEventSerializer(serializers.Serializer):
+    def to_command(self, event_id, actor_id):
+        return CompleteEventCommand(event_id=event_id, actor_id=actor_id)
+
+
+class CancelEventSerializer(serializers.Serializer):
+    def to_command(self, event_id, actor_id):
+        return CancelEventCommand(event_id=event_id, actor_id=actor_id)
+
+
+class ArchiveEventSerializer(serializers.Serializer):
+    def to_command(self, event_id, actor_id):
+        return ArchiveEventCommand(event_id=event_id, actor_id=actor_id)
+
+
+class RestoreEventSerializer(serializers.Serializer):
+    def to_command(self, event_id, actor_id):
+        return RestoreEventCommand(event_id=event_id, actor_id=actor_id)
+
+
+class DeleteEventSerializer(serializers.Serializer):
+    def to_command(self, event_id, actor_id):
+        return DeleteEventCommand(event_id=event_id, actor_id=actor_id)
+
+
+class CloneEventSerializer(serializers.Serializer):
+    name = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    event_date = serializers.DateField(required=False)
+
+    def to_command(self, event_id, actor_id):
+        return CloneEventCommand(
+            event_id=event_id,
+            actor_id=actor_id,
+            name=self.validated_data.get("name") or None,
+            event_date=self.validated_data.get("event_date"),
+        )
+
+
+# ── Legacy generic transition (bulk-status compat) ───────────────
+
+
 class TransitionEventStatusSerializer(serializers.Serializer):
     status = serializers.ChoiceField(choices=Event.Status.choices)
 
@@ -154,6 +215,9 @@ class TransitionEventStatusSerializer(serializers.Serializer):
             actor_id=actor_id,
             target_status=self.validated_data["status"],
         )
+
+
+# ── Sub-resource serializers ─────────────────────────────────────
 
 
 class CreateChecklistSerializer(serializers.Serializer):

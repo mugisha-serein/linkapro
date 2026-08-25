@@ -14,7 +14,6 @@ from interface.events.views.base import (
     paginate,
     paginated_response,
 )
-from interface.events.views.clone import EventCloneView
 from interface.events.views.collaborators import (
     EventCollaboratorDetailView,
     EventCollaboratorListView,
@@ -26,9 +25,15 @@ from interface.events.views.events import (
     ChecklistItemListCreateView,
     ChecklistListCreateView,
     DashboardSummaryView,
+    EventActivateView,
+    EventArchiveView,
     EventBulkStatusTransitionView,
+    EventCancelView,
+    EventCloneView,
+    EventCompleteView,
     EventDetailView,
     EventListCreateView,
+    EventRestoreView,
     EventStatusTransitionView,
     EventVendorAssignmentDetailView,
     EventVendorAssignmentListCreateView,
@@ -82,11 +87,15 @@ __all__ = [
     "DashboardSummaryView",
     # workspace
     "EventActivityView",
+    "EventActivateView",
+    "EventArchiveView",
     "EventBudgetItemDetailView",
     "EventBudgetItemListView",
     "EventBulkStatusTransitionView",
+    "EventCancelView",
     # clone
     "EventCloneView",
+    "EventCompleteView",
     # collaborators
     "EventCollaboratorDetailView",
     "EventCollaboratorListView",
@@ -97,6 +106,7 @@ __all__ = [
     "EventListCreateView",
     "EventQuestionAnswerDetailView",
     "EventQuestionAnswerListView",
+    "EventRestoreView",
     "EventStageDetailView",
     "EventStatusTransitionView",
     "EventTaskDetailView",

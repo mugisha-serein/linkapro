@@ -2,6 +2,15 @@
 
 Responsibility: Every legal and illegal transition must be tested.
 The Event aggregate is the authoritative gatekeeper for lifecycle.
+
+Authoritative lifecycle matrix:
+    DRAFT  → ACTIVE
+    DRAFT  → CANCELLED
+    ACTIVE → COMPLETED
+    COMPLETED → ARCHIVED
+
+Terminal states: CANCELLED, ARCHIVED (no transitions out)
+Deleted is NOT a lifecycle status — it's a separate aggregate concern.
 """
 
 from datetime import UTC, datetime
@@ -44,16 +53,6 @@ class TestValidTransitions:
         event.cancel()
         assert event.status is EventStatus.CANCELLED
 
-    def test_active_to_cancelled_via_cancel(self):
-        event = make_event(status=EventStatus.ACTIVE)
-        event.cancel()
-        assert event.status is EventStatus.CANCELLED
-
-    def test_completed_to_cancelled_via_cancel(self):
-        event = make_event(status=EventStatus.COMPLETED)
-        event.cancel()
-        assert event.status is EventStatus.CANCELLED
-
     def test_transition_status_generic_method(self):
         event = make_event(status=EventStatus.DRAFT)
         event.transition_status(EventStatus.ACTIVE)
@@ -83,6 +82,12 @@ class TestForbiddenTransitions:
         with pytest.raises(InvalidStatusTransition):
             event.transition_status(EventStatus.ARCHIVED)
 
+    def test_active_to_cancelled_rejected(self):
+        """ACTIVE → CANCELLED is NOT allowed. Only DRAFT → CANCELLED."""
+        event = make_event(status=EventStatus.ACTIVE)
+        with pytest.raises(InvalidStatusTransition):
+            event.transition_status(EventStatus.CANCELLED)
+
     def test_completed_to_draft_rejected(self):
         event = make_event(status=EventStatus.COMPLETED)
         with pytest.raises(InvalidStatusTransition):
@@ -92,6 +97,12 @@ class TestForbiddenTransitions:
         event = make_event(status=EventStatus.COMPLETED)
         with pytest.raises(InvalidStatusTransition):
             event.transition_status(EventStatus.ACTIVE)
+
+    def test_completed_to_cancelled_rejected(self):
+        """COMPLETED → CANCELLED is NOT allowed. Only COMPLETED → ARCHIVED."""
+        event = make_event(status=EventStatus.COMPLETED)
+        with pytest.raises(InvalidStatusTransition):
+            event.transition_status(EventStatus.CANCELLED)
 
 
 class TestTerminalStateGuards:
@@ -195,15 +206,17 @@ class TestConvenienceLifecycleMethods:
         event.cancel()
         assert event.status is EventStatus.CANCELLED
 
-    def test_cancel_from_active(self):
+    def test_cancel_from_active_rejected(self):
+        """Cancel from ACTIVE is NOT allowed — only DRAFT → CANCELLED."""
         event = make_event(status=EventStatus.ACTIVE)
-        event.cancel()
-        assert event.status is EventStatus.CANCELLED
+        with pytest.raises(InvalidStatusTransition):
+            event.cancel()
 
-    def test_cancel_from_completed(self):
+    def test_cancel_from_completed_rejected(self):
+        """Cancel from COMPLETED is NOT allowed — only COMPLETED → ARCHIVED."""
         event = make_event(status=EventStatus.COMPLETED)
-        event.cancel()
-        assert event.status is EventStatus.CANCELLED
+        with pytest.raises(InvalidStatusTransition):
+            event.cancel()
 
     def test_cancel_from_archived_rejected(self):
         event = make_event(status=EventStatus.ARCHIVED)
@@ -236,6 +249,10 @@ class TestStatusModuleFunctions:
         for target in EventStatus:
             assert can_transition(EventStatus.ARCHIVED, target) is False
 
+    def test_can_transition_cancelled_to_anything_false(self):
+        for target in EventStatus:
+            assert can_transition(EventStatus.CANCELLED, target) is False
+
     def test_transitions_mapping_completeness(self):
         """Every EventStatus has a transition entry."""
         for status in EventStatus:
@@ -244,3 +261,18 @@ class TestStatusModuleFunctions:
     def test_event_status_is_str_enum(self):
         assert isinstance(EventStatus.DRAFT, str)
         assert EventStatus.DRAFT == "draft"
+
+    def test_active_only_transitions_to_completed(self):
+        """ACTIVE → COMPLETED is the only allowed transition from ACTIVE."""
+        assert _TRANSITIONS[EventStatus.ACTIVE] == {EventStatus.COMPLETED}
+
+    def test_completed_only_transitions_to_archived(self):
+        """COMPLETED → ARCHIVED is the only allowed transition from COMPLETED."""
+        assert _TRANSITIONS[EventStatus.COMPLETED] == {EventStatus.ARCHIVED}
+
+    def test_draft_transitions_to_active_or_cancelled(self):
+        """DRAFT → ACTIVE and DRAFT → CANCELLED are the only allowed transitions."""
+        assert _TRANSITIONS[EventStatus.DRAFT] == {
+            EventStatus.ACTIVE,
+            EventStatus.CANCELLED,
+        }
