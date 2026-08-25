@@ -24,6 +24,7 @@ class EventType(str, Enum):
     WEDDING = "wedding"
     TRAVEL = "travel"
     CORPORATE = "corporate"
+    OTHER = "other"
 
     @classmethod
     def from_value(cls, value: str | None) -> "EventType":

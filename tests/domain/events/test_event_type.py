@@ -17,17 +17,18 @@ class TestEventTypeClosedEnum:
         assert EventType.WEDDING == "wedding"
         assert EventType.TRAVEL == "travel"
         assert EventType.CORPORATE == "corporate"
+        assert EventType.OTHER == "other"
 
     def test_enum_is_str_subclass(self):
         for member in EventType:
             assert isinstance(member, str)
 
-    def test_exact_three_members(self):
-        assert len(EventType) == 3
+    def test_exact_four_members(self):
+        assert len(EventType) == 4
 
     def test_members_match_allowed_values(self):
         assert EventType.allowed_values() == frozenset(
-            {"wedding", "travel", "corporate"}
+            {"wedding", "travel", "corporate", "other"}
         )
 
     def test_allowed_values_is_frozen(self):
@@ -43,7 +44,6 @@ class TestEventTypeClosedEnum:
         """Adding a type requires modifying the enum definition — proves closure."""
         assert not hasattr(EventType, "FESTIVAL")
         assert not hasattr(EventType, "PARTY")
-        assert not hasattr(EventType, "OTHER")
 
 
 class TestEventTypeFromValue:
@@ -70,9 +70,8 @@ class TestEventTypeFromValue:
         with pytest.raises(InvalidEventType, match="must not be empty"):
             EventType.from_value(None)
 
-    def test_from_value_rejects_other_type(self):
-        with pytest.raises(InvalidEventType, match="Invalid event type 'other'"):
-            EventType.from_value("other")
+    def test_from_value_accepts_other_type(self):
+        assert EventType.from_value("other") is EventType.OTHER
 
     def test_from_value_is_case_sensitive(self):
         with pytest.raises(InvalidEventType):

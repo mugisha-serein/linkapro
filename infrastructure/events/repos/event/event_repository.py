@@ -1,5 +1,6 @@
 """Event repository — Django ORM implementation."""
 
+import logging
 import uuid
 
 from django.conf import settings as django_settings
@@ -12,6 +13,8 @@ from domain.events.event.status import EventStatus
 from domain.events.event.value_objects import EventType
 from domain.events.shared.money import Money
 from interface.events.models import Event as DjangoEvent
+
+logger = logging.getLogger(__name__)
 
 
 class EventRepository(IEventRepository):
@@ -61,6 +64,19 @@ class EventRepository(IEventRepository):
         """Hard-delete an event. Prefer soft_delete via the domain aggregate."""
         DjangoEvent.objects.filter(id=event_id).delete()
 
+    @staticmethod
+    def _safe_event_type(raw: str) -> EventType:
+        """Convert a raw string to EventType, falling back to OTHER for
+        unknown values instead of crashing the entire listing."""
+        try:
+            return EventType(raw)
+        except ValueError:
+            logger.warning(
+                "Unknown event_type %r in database — falling back to OTHER",
+                raw,
+            )
+            return EventType.OTHER
+
     def _to_domain(self, model: DjangoEvent) -> DomainEvent:
         # Explicit enum conversion — no fallback to DRAFT.
         status = EventStatus(model.status)
@@ -69,7 +85,7 @@ class EventRepository(IEventRepository):
             id=model.id,
             planner_id=model.planner_id,
             name=model.name,
-            event_type=EventType(model.event_type),
+            event_type=self._safe_event_type(model.event_type),
             event_date=model.event_date,
             venue=model.venue,
             country=model.country,
