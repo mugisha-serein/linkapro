@@ -7,13 +7,17 @@ from .views import (
     ChecklistItemListCreateView,
     ChecklistListCreateView,
     DashboardSummaryView,
+    EventActivateView,
     EventActivityView,
+    EventArchiveView,
     EventBudgetItemDetailView,
     EventBudgetItemListView,
     EventBulkStatusTransitionView,
+    EventCancelView,
     EventCloneView,
     EventCollaboratorDetailView,
     EventCollaboratorListView,
+    EventCompleteView,
     EventDetailView,
     EventDocumentDetailView,
     EventDocumentExportView,
@@ -21,6 +25,7 @@ from .views import (
     EventListCreateView,
     EventQuestionAnswerDetailView,
     EventQuestionAnswerListView,
+    EventRestoreView,
     EventStageDetailView,
     EventStatusTransitionView,
     EventTaskDetailView,
@@ -71,11 +76,6 @@ urlpatterns = [
     ),
     path("", EventListCreateView.as_view(), name="event-list"),
     path(
-        "<uuid:event_id>/clone/",
-        EventCloneView.as_view(),
-        name="event-clone",
-    ),
-    path(
         "dashboard-summary/", DashboardSummaryView.as_view(), name="dashboard-summary"
     ),
     path(
@@ -84,11 +84,44 @@ urlpatterns = [
         name="event-bulk-status-transition",
     ),
     path("<uuid:event_id>/", EventDetailView.as_view(), name="event-detail"),
+    # ── Dedicated lifecycle endpoints ──────────────────────────────
+    path(
+        "<uuid:event_id>/activate/",
+        EventActivateView.as_view(),
+        name="event-activate",
+    ),
+    path(
+        "<uuid:event_id>/complete/",
+        EventCompleteView.as_view(),
+        name="event-complete",
+    ),
+    path(
+        "<uuid:event_id>/cancel/",
+        EventCancelView.as_view(),
+        name="event-cancel",
+    ),
+    path(
+        "<uuid:event_id>/archive/",
+        EventArchiveView.as_view(),
+        name="event-archive",
+    ),
+    path(
+        "<uuid:event_id>/restore/",
+        EventRestoreView.as_view(),
+        name="event-restore",
+    ),
+    path(
+        "<uuid:event_id>/clone/",
+        EventCloneView.as_view(),
+        name="event-clone",
+    ),
+    # ── Legacy generic status transition (backward compat) ─────────
     path(
         "<uuid:event_id>/status/",
         EventStatusTransitionView.as_view(),
         name="event-status-transition",
     ),
+    # ── Workspace ──────────────────────────────────────────────────
     path(
         "<uuid:event_id>/workspace/",
         EventWorkspaceView.as_view(),
@@ -194,6 +227,7 @@ urlpatterns = [
         WorkspaceUpgradeView.as_view(),
         name="event-workspace-upgrade",
     ),
+    # ── Sub-resources ──────────────────────────────────────────────
     path(
         "<uuid:event_id>/checklists/",
         ChecklistListCreateView.as_view(),

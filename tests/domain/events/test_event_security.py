@@ -25,6 +25,7 @@ from domain.events.event.errors import (
     InvalidEventDetails,
     InvalidEventState,
     InvalidEventType,
+    InvalidStatusTransition,
     UnauthorizedMutation,
 )
 from domain.events.event.status import EventStatus
@@ -231,7 +232,7 @@ class TestArchivedEventMutationBlocked:
         event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
-        with pytest.raises(EventInTerminalState):
+        with pytest.raises(InvalidStatusTransition):
             event.soft_delete()
 
 
@@ -240,16 +241,14 @@ class TestCancelledEventMutationBlocked:
 
     def test_update_details_on_cancelled_event_blocked(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
-        event.transition_status(EventStatus.CANCELLED)
+        event.cancel()  # DRAFT → CANCELLED
         with pytest.raises(EventInTerminalState, match="cancelled"):
             event.update_details(name="New Name")
 
 
 class TestCompletedEventTransitionAllowed:
-    """Completed events are NOT terminal — they can transition to archived
-    or cancelled. They should NOT allow update_details (terminal check via
-    status module)."""
+    """Completed events can transition to archived. Completed events
+    are not terminal but are read-only (no edits allowed)."""
 
     def test_completed_event_can_be_archived(self) -> None:
         event = make_event()
@@ -258,21 +257,23 @@ class TestCompletedEventTransitionAllowed:
         event.transition_status(EventStatus.ARCHIVED)
         assert event.status is EventStatus.ARCHIVED
 
-    def test_completed_event_can_be_cancelled(self) -> None:
+    def test_completed_event_cannot_be_cancelled(self) -> None:
+        """COMPLETED → CANCELLED is NOT allowed. Only COMPLETED → ARCHIVED."""
+        from domain.events.event.status import InvalidStatusTransition
         event = make_event()
         event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
-        event.transition_status(EventStatus.CANCELLED)
-        assert event.status is EventStatus.CANCELLED
+        with pytest.raises(InvalidStatusTransition):
+            event.transition_status(EventStatus.CANCELLED)
 
     def test_completed_event_allows_update_details(self) -> None:
-        """COMPLETED is not in _TERMINAL_STATUSES, so update_details
-        is allowed (it's an intermediate state)."""
+        """COMPLETED events allow update_details (they are not terminal,
+        but only allow transitioning to archived)."""
         event = make_event()
         event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         # update_details should work on completed events since they
-        # can still transition to archived or cancelled
+        # can still transition to archived
         event.update_details(name="Updated After Complete")
         assert event.name == "Updated After Complete"
 
@@ -324,8 +325,7 @@ class TestIsMutableAccuracy:
 
     def test_cancelled_event_is_not_mutable(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
-        event.transition_status(EventStatus.CANCELLED)
+        event.cancel()  # DRAFT → CANCELLED
         assert event.is_mutable is False
 
     def test_archived_event_is_not_mutable(self) -> None:

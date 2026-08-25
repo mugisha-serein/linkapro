@@ -33,8 +33,7 @@ class TestPlannerIdImmutability:
 
     def test_planner_id_immutable_in_terminal_state(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
-        event.transition_status(EventStatus.CANCELLED)
+        event.cancel()  # DRAFT → CANCELLED (terminal)
         with pytest.raises(UnauthorizedMutation):
             event.planner_id = uid()
 

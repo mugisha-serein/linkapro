@@ -34,6 +34,7 @@ def serialize_event_dto(dto, vendors_counts=None):
         "expected_guests": dto.expected_guests,
         "total_budget": str(dto.total_budget),
         "status": dto.status,
+        "is_deleted": dto.is_deleted,
         "created_at": dto.created_at.isoformat(),
         "updated_at": dto.updated_at.isoformat(),
         "vendors_count": vendors_counts.get(dto.id, getattr(dto, "vendors_count", 0)),

@@ -72,8 +72,10 @@ class TestDispatchOnCreate:
         assert dispatcher.dispatch.call_count == 1
 
 
-class TestNoDispatchOnMutations:
-    def test_update_does_not_dispatch(self, handler):
+class TestDispatchOnMutations:
+    """Domain events are recorded and dispatched for every successful mutation."""
+
+    def test_update_dispatches_event_updated(self, handler):
         h, repo, dispatcher = handler
         planner = uuid.uuid4()
         event = _event(planner_id=planner)
@@ -84,24 +86,26 @@ class TestNoDispatchOnMutations:
             UpdateEventCommand(event_id=event.id, actor_id=planner, name="Updated")
         )
 
-        dispatcher.dispatch.assert_not_called()
+        dispatcher.dispatch.assert_called_once()
+        dispatched_event = dispatcher.dispatch.call_args[0][0]
+        assert dispatched_event.event_id == event.id
 
-    def test_transition_does_not_dispatch(self, handler):
+    def test_activate_dispatches_event_activated(self, handler):
+        """activate_event() calls event.activate() which records EventActivated."""
+        from application.events.event.commands import ActivateEventCommand
         h, repo, dispatcher = handler
         planner = uuid.uuid4()
         event = _event(planner_id=planner)
         repo.get_by_id.return_value = event
         repo.save.side_effect = lambda e: e
 
-        h.transition_status(
-            TransitionEventStatusCommand(
-                event_id=event.id, actor_id=planner, target_status="active"
-            )
-        )
+        h.activate_event(ActivateEventCommand(event_id=event.id, actor_id=planner))
 
-        dispatcher.dispatch.assert_not_called()
+        dispatcher.dispatch.assert_called_once()
+        dispatched_event = dispatcher.dispatch.call_args[0][0]
+        assert dispatched_event.event_id == event.id
 
-    def test_delete_does_not_dispatch(self, handler):
+    def test_delete_dispatches_event_deleted(self, handler):
         h, repo, dispatcher = handler
         planner = uuid.uuid4()
         event = _event(planner_id=planner)
@@ -110,7 +114,9 @@ class TestNoDispatchOnMutations:
 
         h.delete_event(DeleteEventCommand(event_id=event.id, actor_id=planner))
 
-        dispatcher.dispatch.assert_not_called()
+        dispatcher.dispatch.assert_called_once()
+        dispatched_event = dispatcher.dispatch.call_args[0][0]
+        assert dispatched_event.event_id == event.id
 
 
 class TestDispatchFailure:

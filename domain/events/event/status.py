@@ -1,11 +1,16 @@
 """Event lifecycle status with transition rules.
 
-Valid transitions:
-    draft → active
-    active → completed
-    active → cancelled
-    completed → archived
-    Any → cancelled (except archived)
+Valid transitions per the authoritative lifecycle matrix:
+    DRAFT  → ACTIVE
+    DRAFT  → CANCELLED
+    ACTIVE → COMPLETED
+    COMPLETED → ARCHIVED
+
+Terminal states (no transitions out):
+    CANCELLED
+    ARCHIVED
+
+Deleted is NOT a lifecycle status — it is a separate aggregate concern.
 """
 
 from enum import Enum
@@ -24,8 +29,8 @@ class EventStatus(str, Enum):
 # Allowed transitions: source → set of valid targets.
 _TRANSITIONS: dict[EventStatus, set[EventStatus]] = {
     EventStatus.DRAFT: {EventStatus.ACTIVE, EventStatus.CANCELLED},
-    EventStatus.ACTIVE: {EventStatus.COMPLETED, EventStatus.CANCELLED},
-    EventStatus.COMPLETED: {EventStatus.ARCHIVED, EventStatus.CANCELLED},
+    EventStatus.ACTIVE: {EventStatus.COMPLETED},
+    EventStatus.COMPLETED: {EventStatus.ARCHIVED},
     EventStatus.ARCHIVED: set(),
     EventStatus.CANCELLED: set(),
 }

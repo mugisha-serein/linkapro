@@ -26,6 +26,7 @@ def to_event_dto(
         created_at=e.created_at,
         updated_at=e.updated_at,
         status=e.status.value,
+        is_deleted=e.is_deleted,
         vendors_count=vendors_count,
         progress_percent=progress_percent,
     )

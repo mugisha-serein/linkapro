@@ -1,8 +1,12 @@
 """Tests for Event soft delete and restore operations.
 
 Responsibility: Verify that soft_delete and restore enforce all preconditions,
-including deleted-state checks, terminal-state checks, double-delete prevention,
+including deleted-state checks, status-state checks, double-delete prevention,
 and state preservation on failed operations.
+
+Rules:
+- soft_delete: only DRAFT events that are not already deleted
+- restore: only deleted DRAFT events
 """
 
 import pytest
@@ -12,6 +16,7 @@ from domain.events.event.errors import (
     EventInTerminalState,
     EventNotDeleted,
     InvalidEventState,
+    InvalidStatusTransition,
 )
 from domain.events.event.status import EventStatus
 
@@ -38,19 +43,6 @@ class TestSoftDelete:
         assert event.status is EventStatus.DRAFT
         assert event.is_deleted is True
 
-    def test_soft_delete_from_active(self) -> None:
-        event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
-        event.soft_delete()
-        assert event.is_deleted is True
-
-    def test_soft_delete_from_completed(self) -> None:
-        event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
-        event.transition_status(EventStatus.COMPLETED)
-        event.soft_delete()
-        assert event.is_deleted is True
-
     def test_soft_delete_preserves_name(self) -> None:
         event = make_event(name="My Wedding")
         event.soft_delete()
@@ -70,7 +62,7 @@ class TestSoftDelete:
 
 
 class TestSoftDeleteRejection:
-    """Cannot delete already-deleted or archived events."""
+    """Cannot delete already-deleted, non-DRAFT, or archived events."""
 
     def test_double_soft_delete_rejected(self) -> None:
         event = make_event()
@@ -78,12 +70,34 @@ class TestSoftDeleteRejection:
         with pytest.raises(EventAlreadyDeleted):
             event.soft_delete()
 
+    def test_soft_delete_on_active_rejected(self) -> None:
+        """Only DRAFT events can be deleted."""
+        event = make_event()
+        event.transition_status(EventStatus.ACTIVE)
+        with pytest.raises(InvalidStatusTransition, match="active"):
+            event.soft_delete()
+
+    def test_soft_delete_on_completed_rejected(self) -> None:
+        """Only DRAFT events can be deleted."""
+        event = make_event()
+        event.transition_status(EventStatus.ACTIVE)
+        event.transition_status(EventStatus.COMPLETED)
+        with pytest.raises(InvalidStatusTransition, match="completed"):
+            event.soft_delete()
+
+    def test_soft_delete_on_cancelled_rejected(self) -> None:
+        """Only DRAFT events can be deleted."""
+        event = make_event()
+        event.transition_status(EventStatus.CANCELLED)
+        with pytest.raises(InvalidStatusTransition, match="cancelled"):
+            event.soft_delete()
+
     def test_soft_delete_on_archived_rejected(self) -> None:
         event = make_event()
         event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
-        with pytest.raises(EventInTerminalState):
+        with pytest.raises(InvalidStatusTransition, match="archived"):
             event.soft_delete()
 
     def test_double_delete_preserves_state(self) -> None:
@@ -98,7 +112,8 @@ class TestSoftDeleteRejection:
 
 
 class TestRestore:
-    """Restore must clear is_deleted and update timestamp."""
+    """Restore must clear is_deleted and update timestamp.
+    Only deleted DRAFT events can be restored."""
 
     def test_restore_sets_flag_false(self) -> None:
         event = make_event()
@@ -130,7 +145,7 @@ class TestRestore:
         event.soft_delete()
         # Simulate DB hydration of a deleted + cancelled event
         object.__setattr__(event, "status", EventStatus.CANCELLED)
-        with pytest.raises(EventInTerminalState):
+        with pytest.raises(InvalidStatusTransition, match="cancelled"):
             event.restore()
 
     def test_restore_archived_event_rejected(self) -> None:
@@ -139,7 +154,20 @@ class TestRestore:
         event.soft_delete()
         # Simulate DB hydration of a deleted + archived event
         object.__setattr__(event, "status", EventStatus.ARCHIVED)
-        with pytest.raises(EventInTerminalState):
+        with pytest.raises(InvalidStatusTransition, match="archived"):
+            event.restore()
+
+    def test_restore_non_draft_deleted_event_rejected(self) -> None:
+        """A deleted ACTIVE event cannot be restored — only deleted DRAFT.
+
+        We simulate a DB hydration scenario where the event was somehow
+        deleted while ACTIVE (e.g. historical data corruption or a race condition).
+        """
+        event = make_event()
+        event.soft_delete()
+        # Simulate DB hydration: event was ACTIVE when it was deleted
+        object.__setattr__(event, "status", EventStatus.ACTIVE)
+        with pytest.raises(InvalidStatusTransition, match="active"):
             event.restore()
 
 
@@ -160,13 +188,6 @@ class TestDeleteRestoreCycle:
         event.soft_delete()
         with pytest.raises(InvalidEventState, match="deleted"):
             event.transition_status(EventStatus.ACTIVE)
-
-    def test_transition_then_delete_allowed_for_non_archived(self) -> None:
-        event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
-        event.soft_delete()
-        assert event.is_deleted is True
-        assert event.status is EventStatus.ACTIVE
 
     def test_delete_restore_update_cycle(self) -> None:
         event = make_event(name="Original")
