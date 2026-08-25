@@ -80,7 +80,7 @@ class TestValidationErrors:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "invalid", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "invalid", "event_date": "2030-01-01"},
             format="json",
         )
         assert response.status_code == 400

@@ -46,7 +46,7 @@ class TestMassAssignment:
             {
                 "name": "Stolen",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "planner_id": str(spoofed_id),
             },
             format="json",
@@ -63,7 +63,7 @@ class TestMassAssignment:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "status": "archived",
             },
             format="json",
@@ -172,7 +172,7 @@ class TestEventTypeSecurity:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "nonexistent", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "nonexistent", "event_date": "2030-01-01"},
             format="json",
         )
         assert response.status_code == 400
@@ -181,7 +181,7 @@ class TestEventTypeSecurity:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "", "event_date": "2030-01-01"},
             format="json",
         )
         assert response.status_code == 400
@@ -200,7 +200,7 @@ class TestDateSecurity:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25T10:00:00Z",
+                "event_date": "2030-12-25T10:00:00Z",
             },
             format="json",
         )

@@ -152,7 +152,7 @@ class TestCreateEventPerformance:
                 {
                     "name": "Perf Test",
                     "event_type": "wedding",
-                    "event_date": "2026-12-25",
+                    "event_date": "2030-12-25",
                     "total_budget": "50000.00",
                     "expected_guests": 100,
                 },

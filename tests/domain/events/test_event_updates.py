@@ -38,7 +38,7 @@ class TestUpdateDetailsValidOperations:
 
     def test_update_event_date(self):
         event = make_event()
-        new_date = date(2026, 1, 1)
+        new_date = date(2031, 1, 1)
         event.update_details(event_date=new_date)
         assert event.event_date == new_date
 
@@ -74,7 +74,7 @@ class TestUpdateDetailsValidOperations:
         event = make_event(
             name="Original",
             event_type=EventType.WEDDING,
-            event_date=date(2025, 8, 1),
+            event_date=date(2030, 8, 1),
             venue="Original Venue",
             expected_guests=50,
             total_budget=10000,
@@ -82,7 +82,7 @@ class TestUpdateDetailsValidOperations:
         event.update_details(name="Changed")
         assert event.name == "Changed"
         assert event.event_type is EventType.WEDDING
-        assert event.event_date == date(2025, 8, 1)
+        assert event.event_date == date(2030, 8, 1)
         assert event.venue == "Original Venue"
         assert event.expected_guests == 50
         assert event.total_budget == Money(10000)

@@ -40,7 +40,7 @@ class TestCreateEventSuccess:
                 actor_id=actor,
                 name="Kigali Wedding",
                 event_type="wedding",
-                event_date=date(2026, 8, 15),
+                event_date=date(2030, 8, 15),
                 venue="Kigali Arena",
                 expected_guests=200,
                 total_budget=50000,
@@ -50,7 +50,7 @@ class TestCreateEventSuccess:
         saved = repo.save.call_args[0][0]
         assert saved.name == "Kigali Wedding"
         assert saved.event_type is EventType.WEDDING
-        assert saved.event_date == date(2026, 8, 15)
+        assert saved.event_date == date(2030, 8, 15)
         assert saved.venue == "Kigali Arena"
         assert saved.expected_guests == 200
         assert saved.planner_id == actor
@@ -66,7 +66,7 @@ class TestCreateEventSuccess:
                 actor_id=actor,
                 name="Minimal",
                 event_type="corporate",
-                event_date=date(2026, 6, 1),
+                event_date=date(2030, 6, 1),
             )
         )
 
@@ -85,7 +85,7 @@ class TestCreateEventSuccess:
                 actor_id=actor,
                 name="Dispatch Test",
                 event_type="corporate",
-                event_date=date(2026, 6, 1),
+                event_date=date(2030, 6, 1),
             )
         )
 
@@ -107,7 +107,7 @@ class TestCreateEventInvalidInputs:
                     actor_id=uuid.uuid4(),
                     name="Bad Type",
                     event_type="bogus",
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
         repo.save.assert_not_called()
@@ -121,7 +121,7 @@ class TestCreateEventInvalidInputs:
                     actor_id=uuid.uuid4(),
                     name="None Type",
                     event_type=None,
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
         repo.save.assert_not_called()
@@ -134,7 +134,7 @@ class TestCreateEventInvalidInputs:
                     actor_id=uuid.uuid4(),
                     name="   ",
                     event_type="corporate",
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
         repo.save.assert_not_called()
@@ -147,7 +147,7 @@ class TestCreateEventInvalidInputs:
                     actor_id=uuid.uuid4(),
                     name="Empty Type",
                     event_type="",
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
         repo.save.assert_not_called()
@@ -160,7 +160,7 @@ class TestCreateEventInvalidInputs:
                     actor_id=uuid.uuid4(),
                     name="Bad",
                     event_type="",
-                    event_date=date(2026, 1, 1),
+                    event_date=date(2030, 1, 1),
                 )
             )
         repo.save.assert_not_called()

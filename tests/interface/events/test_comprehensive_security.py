@@ -357,7 +357,7 @@ class TestOwnershipSpoofing:
             {
                 "name": "Spoofed",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "planner_id": str(attacker.id),
             },
             format="json",
@@ -754,7 +754,7 @@ class TestInputBoundary:
             {
                 "name": "Zero Budget",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "total_budget": "0.00",
             },
             format="json",
@@ -769,7 +769,7 @@ class TestInputBoundary:
             {
                 "name": "Negative",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "expected_guests": -1,
             },
             format="json",
@@ -784,7 +784,7 @@ class TestInputBoundary:
             {
                 "name": "",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
             },
             format="json",
         )
@@ -798,7 +798,7 @@ class TestInputBoundary:
             {
                 "name": "x" * 300,
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
             },
             format="json",
         )
