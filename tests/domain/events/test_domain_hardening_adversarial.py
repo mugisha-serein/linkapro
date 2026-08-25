@@ -643,7 +643,7 @@ class TestAggregateRootEventQueue:
     def test_pull_returns_copy(self):
         e = Event.create(
             id=_uid(), planner_id=_uid(), name="T",
-            event_type=EventType.WEDDING, event_date=date(2025, 12, 1),
+            event_type=EventType.WEDDING, event_date=date(2030, 12, 1),
         )
         events1 = e.pull_events()
         events2 = e.pull_events()
@@ -653,7 +653,7 @@ class TestAggregateRootEventQueue:
     def test_pulled_list_independence(self):
         e = Event.create(
             id=_uid(), planner_id=_uid(), name="T",
-            event_type=EventType.WEDDING, event_date=date(2025, 12, 1),
+            event_type=EventType.WEDDING, event_date=date(2030, 12, 1),
         )
         events = e.pull_events()
         events.clear()

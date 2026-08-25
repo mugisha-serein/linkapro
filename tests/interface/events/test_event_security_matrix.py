@@ -186,7 +186,7 @@ class TestMassAssignment:
             {
                 "name": "Stolen",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "planner_id": str(uuid.uuid4()),
             },
             format="json",
@@ -203,7 +203,7 @@ class TestMassAssignment:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "status": "archived",
             },
             format="json",
@@ -254,7 +254,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 201
@@ -263,7 +263,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "nonexistent", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "nonexistent", "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 400
@@ -272,7 +272,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "", "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 400
@@ -281,7 +281,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": None, "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": None, "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 400
@@ -290,7 +290,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "  ", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "  ", "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 400
@@ -299,7 +299,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "WEDDING", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "WEDDING", "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 400
@@ -308,7 +308,7 @@ class TestEventType:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "festival", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "festival", "event_date": "2030-01-01"},
             format="json",
         )
         assert resp.status_code == 400
@@ -329,7 +329,7 @@ class TestMoneyPrecision:
             {
                 "name": "Precision Test",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "total_budget": "12345.67",
             },
             format="json",
@@ -354,7 +354,7 @@ class TestMoneyPrecision:
             {
                 "name": "Zero Budget",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "total_budget": "0.00",
             },
             format="json",

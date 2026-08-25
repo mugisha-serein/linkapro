@@ -49,7 +49,7 @@ def _event(*, planner_id, **overrides):
         "planner_id": planner_id,
         "name": "Test Event",
         "event_type": EventType.WEDDING,
-        "event_date": date(2026, 6, 1),
+        "event_date": date(2030, 6, 1),
         "venue": "Test Venue",
         "expected_guests": 100,
         "total_budget": Money("5000.00"),

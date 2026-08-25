@@ -34,7 +34,7 @@ def _event(**overrides):
         "planner_id": uuid.uuid4(),
         "name": "Test",
         "event_type": EventType.CORPORATE,
-        "event_date": date(2026, 6, 1),
+        "event_date": date(2030, 6, 1),
     }
     defaults.update(overrides)
     return Event(**defaults)
@@ -50,7 +50,7 @@ class TestDispatchOnCreate:
                 actor_id=uuid.uuid4(),
                 name="Wedding",
                 event_type="wedding",
-                event_date=date(2026, 8, 15),
+                event_date=date(2030, 8, 15),
             )
         )
 
@@ -65,7 +65,7 @@ class TestDispatchOnCreate:
                 actor_id=uuid.uuid4(),
                 name="Single",
                 event_type="corporate",
-                event_date=date(2026, 6, 1),
+                event_date=date(2030, 6, 1),
             )
         )
 
@@ -125,7 +125,7 @@ class TestDispatchFailure:
                     actor_id=uuid.uuid4(),
                     name="Dispatch Fail",
                     event_type="corporate",
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
 
@@ -186,7 +186,7 @@ class TestFailedCreateNoDispatch:
                     actor_id=uuid.uuid4(),
                     name="Bad",
                     event_type="bogus",
-                    event_date=date(2026, 1, 1),
+                    event_date=date(2030, 1, 1),
                 )
             )
         repo.save.assert_not_called()

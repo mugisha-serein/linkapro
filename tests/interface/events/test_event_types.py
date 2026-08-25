@@ -147,7 +147,7 @@ class TestEventTypeConfigDetailView:
             planner=planner_user,
             name="Wedding Event",
             event_type="wedding",
-            event_date="2025-06-01",
+            event_date="2030-06-01",
         )
         client = APIClient()
         client.force_authenticate(user=admin_user)
@@ -204,7 +204,7 @@ class TestEventCreationWithDynamicTypes:
         data = {
             "name": "My Wedding",
             "event_type": "wedding",
-            "event_date": "2025-09-10",
+            "event_date": "2030-09-10",
         }
         response = client.post(url, data, format="json")
         assert response.status_code == 201
@@ -217,7 +217,7 @@ class TestEventCreationWithDynamicTypes:
         data = {
             "name": "Bad Event",
             "event_type": "concert",
-            "event_date": "2025-09-10",
+            "event_date": "2030-09-10",
         }
         response = client.post(url, data, format="json")
         assert response.status_code == 400
@@ -232,7 +232,7 @@ class TestEventCreationWithDynamicTypes:
         data = {
             "name": "Travel Event",
             "event_type": "travel",
-            "event_date": "2025-09-10",
+            "event_date": "2030-09-10",
         }
         response = client.post(url, data, format="json")
         assert response.status_code == 400
@@ -242,7 +242,7 @@ class TestEventCreationWithDynamicTypes:
             planner=planner_user,
             name="Existing Event",
             event_type="wedding",
-            event_date="2025-09-10",
+            event_date="2030-09-10",
         )
         client = APIClient()
         client.force_authenticate(user=planner_user)

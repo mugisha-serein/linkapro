@@ -38,7 +38,7 @@ def _event() -> Event:
         planner_id=uuid.uuid4(),
         name="Wedding",
         event_type=EventType.WEDDING,
-        event_date=date(2026, 5, 1),
+        event_date=date(2030, 5, 1),
     )
 
 

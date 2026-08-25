@@ -117,7 +117,7 @@ class TestInvalidEventTypeRejection:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type="birthday_party",  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
             )
 
     def test_empty_string_type_rejected(self) -> None:
@@ -127,7 +127,7 @@ class TestInvalidEventTypeRejection:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type="",  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
             )
 
     def test_none_type_rejected(self) -> None:
@@ -137,7 +137,7 @@ class TestInvalidEventTypeRejection:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type=None,  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
             )
 
     def test_numeric_type_rejected(self) -> None:
@@ -147,7 +147,7 @@ class TestInvalidEventTypeRejection:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type=123,  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
             )
 
     def test_case_sensitive_rejected(self) -> None:
@@ -157,7 +157,7 @@ class TestInvalidEventTypeRejection:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type="Wedding",  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
             )
 
     def test_invalid_type_does_not_create_event(self) -> None:
@@ -168,7 +168,7 @@ class TestInvalidEventTypeRejection:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type="custom",  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
             )
 
 
@@ -183,7 +183,7 @@ class TestMassAssignmentAttacks:
                 planner_id=uuid.uuid4(),
                 name="Test",
                 event_type="bogus",  # type: ignore[arg-type]
-                event_date=date(2026, 6, 15),
+                event_date=date(2030, 6, 15),
                 status=EventStatus.ACTIVE,
                 is_deleted=True,
                 total_budget=Money("99999"),

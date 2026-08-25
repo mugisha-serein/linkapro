@@ -20,7 +20,7 @@ def _event(**overrides):
         "planner_id": uuid.uuid4(),
         "name": "Test Event",
         "event_type": EventType.WEDDING,
-        "event_date": date(2026, 6, 15),
+        "event_date": date(2030, 6, 15),
         "venue": "Kigali Arena",
         "expected_guests": 200,
         "total_budget": Money("50000.75"),
@@ -40,7 +40,7 @@ class TestToEventDto:
         assert dto.planner_id == e.planner_id
         assert dto.name == "Test Event"
         assert dto.event_type == "wedding"
-        assert dto.event_date == date(2026, 6, 15)
+        assert dto.event_date == date(2030, 6, 15)
         assert dto.venue == "Kigali Arena"
         assert dto.expected_guests == 200
 

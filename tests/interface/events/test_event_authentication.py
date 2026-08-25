@@ -92,7 +92,7 @@ class TestNonPlannerAccess:
         api_client.force_authenticate(user=vendor_user)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-01-01"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-01-01"},
             format="json",
         )
         assert response.status_code == 403
@@ -128,7 +128,7 @@ class TestAuthenticatedPlannerAccess:
             {
                 "name": "My Wedding",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
             },
             format="json",
         )

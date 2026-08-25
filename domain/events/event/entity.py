@@ -22,6 +22,7 @@ from domain.events.event.errors import (
     EventAlreadyDeleted,
     EventInTerminalState,
     EventNotDeleted,
+    InvalidEventDate,
     InvalidEventDetails,
     InvalidEventState,
     InvalidEventType,
@@ -173,6 +174,9 @@ class Event(AggregateRoot):
 
         Records an ``EventCreated`` domain event for downstream observers.
         """
+        # Business rule: events cannot be created for past dates.
+        cls._validate_event_date(event_date)
+        cls._validate_event_date_not_in_past(event_date)
         # Coerce to Money before construction so the dataclass field type is satisfied.
         budget = Money(str(total_budget)) if isinstance(total_budget, float) else Money(total_budget) if not isinstance(total_budget, Money) else total_budget
         event = cls(
@@ -253,6 +257,7 @@ class Event(AggregateRoot):
             self._validate_event_type(event_type)
         if event_date is not None:
             self._validate_event_date(event_date)
+            self._validate_event_date_not_in_past(event_date)
         if expected_guests is not None:
             self._validate_expected_guests(expected_guests)
         if total_budget is not None:
@@ -373,6 +378,21 @@ class Event(AggregateRoot):
         if not isinstance(event_date, date):
             raise InvalidEventDetails(
                 f"event_date must be a date, got {type(event_date).__name__}"
+            )
+
+    @staticmethod
+    def _validate_event_date_not_in_past(event_date: date) -> None:
+        """Business rule: events cannot be created for past dates.
+
+        This check is enforced only during creation and updates, NOT during
+        hydration from the database, so existing events with historical dates
+        can still be loaded.
+        """
+        today = utc_now().date()
+        if event_date < today:
+            raise InvalidEventDate(
+                f"Event date {event_date.isoformat()} is in the past. "
+                f"The earliest allowed date is {today.isoformat()} (today)."
             )
 
     @staticmethod

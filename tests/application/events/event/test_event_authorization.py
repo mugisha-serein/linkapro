@@ -60,7 +60,7 @@ def _event(*, planner_id, **overrides):
         "planner_id": planner_id,
         "name": "Test Event",
         "event_type": EventType.CORPORATE,
-        "event_date": date(2026, 6, 1),
+        "event_date": date(2030, 6, 1),
     }
     defaults.update(overrides)
     return Event(**defaults)
@@ -206,7 +206,7 @@ class TestCreateEventOwnershipSpoofing:
                 actor_id=actor,
                 name="My Event",
                 event_type="corporate",
-                event_date=date(2026, 6, 1),
+                event_date=date(2030, 6, 1),
             )
         )
 
@@ -218,7 +218,7 @@ class TestCreateEventOwnershipSpoofing:
             actor_id=uuid.uuid4(),
             name="Test",
             event_type="corporate",
-            event_date=date(2026, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         assert not hasattr(cmd, "planner_id")
 
@@ -227,7 +227,7 @@ class TestCreateEventOwnershipSpoofing:
             actor_id=uuid.uuid4(),
             name="Test",
             event_type="corporate",
-            event_date=date(2026, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         with pytest.raises(AttributeError):
             cmd.actor_id = uuid.uuid4()
@@ -242,7 +242,7 @@ class TestCreateEventOwnershipSpoofing:
                 actor_id=actor,
                 name="Ownership Test",
                 event_type="corporate",
-                event_date=date(2026, 6, 1),
+                event_date=date(2030, 6, 1),
             )
         )
 
