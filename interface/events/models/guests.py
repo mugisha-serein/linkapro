@@ -92,6 +92,22 @@ class GuestInvitation(models.Model):
         blank=True,
         help_text="When the guest first opened the RSVP link.",
     )
+    rsvp_response = models.CharField(
+        max_length=20,
+        choices=[
+            ("pending", "Pending"),
+            ("accepted", "Accepted"),
+            ("declined", "Declined"),
+            ("maybe", "Maybe"),
+        ],
+        default="pending",
+        help_text="Guest's RSVP response.",
+    )
+    token_expires_at = models.DateTimeField(
+        null=True,
+        blank=True,
+        help_text="When the RSVP token expires.",
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 

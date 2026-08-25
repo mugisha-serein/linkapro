@@ -13,11 +13,13 @@ class EventDTO:
     event_type: str
     event_date: date
     venue: str | None
-    expected_guests: int
-    total_budget: float
-    created_at: datetime
-    updated_at: datetime
-    status: str = "active"
+    country: str | None = None
+    currency: str | None = None
+    expected_guests: int = 0
+    total_budget: str = "0.0"
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    status: str = "draft"
     vendors_count: int = 0
     progress_percent: float = 0.0
 

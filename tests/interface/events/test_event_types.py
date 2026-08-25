@@ -221,7 +221,8 @@ class TestEventCreationWithDynamicTypes:
         }
         response = client.post(url, data, format="json")
         assert response.status_code == 400
-        assert "event_type" in response.data
+        # Domain validates event_type — error returned in response body.
+        assert "concert" in str(response.data)
 
     def test_create_event_with_inactive_type_rejected(self, planner_user, seed_event_types):
         EventTypeConfig.objects.filter(code="travel").update(is_active=False)

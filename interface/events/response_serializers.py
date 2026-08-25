@@ -7,7 +7,7 @@ in workspace_views.py.  All response formatting goes through this module.
 from django.conf import settings as django_settings
 from django.db.models import Count
 
-from interface.events.models import Event, EventVendorAssignment
+from interface.events.models import EventVendorAssignment
 
 # ---------------------------------------------------------------------------
 # DTO serializers — application-layer DTOs → dicts
@@ -15,6 +15,12 @@ from interface.events.models import Event, EventVendorAssignment
 
 
 def serialize_event_dto(dto, vendors_counts=None):
+    """Serialize an EventDTO to a response dict.
+
+    Args:
+        dto: The application-layer EventDTO.
+        vendors_counts: Optional pre-fetched vendor counts dict keyed by event ID.
+    """
     vendors_counts = vendors_counts or {}
     return {
         "id": str(dto.id),
@@ -23,14 +29,11 @@ def serialize_event_dto(dto, vendors_counts=None):
         "event_type": dto.event_type,
         "event_date": dto.event_date.isoformat(),
         "venue": dto.venue,
+        "country": dto.country,
+        "currency": dto.currency or getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
         "expected_guests": dto.expected_guests,
         "total_budget": str(dto.total_budget),
-        "currency": getattr(dto, "currency", None)
-        or Event.objects.filter(id=dto.id).values_list("currency", flat=True).first()
-        or getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
-        "country": getattr(dto, "country", None)
-        or Event.objects.filter(id=dto.id).values_list("country", flat=True).first(),
-        "status": getattr(dto, "status", Event.Status.ACTIVE),
+        "status": dto.status,
         "created_at": dto.created_at.isoformat(),
         "updated_at": dto.updated_at.isoformat(),
         "vendors_count": vendors_counts.get(dto.id, getattr(dto, "vendors_count", 0)),

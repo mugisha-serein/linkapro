@@ -18,34 +18,60 @@ logger = logging.getLogger(__name__)
 class EventOutboxDispatcher:
     """Durably insert event-planning domain events and schedule publication.
 
-    Each event is inserted into ``EventDomainEventOutbox`` inside the
+    Each domain event is inserted into ``EventDomainEventOutbox`` inside the
     current transaction.  After the transaction commits, a Celery task
-    is scheduled to consume the outbox row (send notifications, update
-    projections, etc.).
+    is scheduled to consume the outbox row.
+
+    ``idempotency_key`` ensures the same domain event cannot be inserted
+    twice — duplicate dispatches are silently ignored.
     """
 
     def dispatch(self, event) -> None:
         payload = _event_payload(event)
-        aggregate_id = getattr(event, "event_id", None) or getattr(
-            event, "id", uuid.uuid4()
-        )
+
+        # event_id: unique identifier for this specific domain event instance.
+        event_uuid = getattr(event, "event_id", None) or getattr(event, "id", None)
+        if event_uuid is None:
+            event_uuid = uuid.uuid4()
+
+        # aggregate_id: the parent aggregate the event belongs to.
+        aggregate_id = getattr(event, "event_id", None) or getattr(event, "id", uuid.uuid4())
+
+        # occurred_at must be present on all hardened domain events.
+        occurred_at = getattr(event, "occurred_at", None)
+        if occurred_at is None:
+            from django.utils import timezone
+            occurred_at = timezone.now()
+            logger.warning(
+                "outbox_event_missing_occurred_at",
+                extra={"event_type": type(event).__name__},
+            )
+
+        # Build idempotency key from event identity.
+        idempotency_key = f"{type(event).__name__}:{event_uuid}:{occurred_at}"
 
         try:
             with transaction.atomic():
                 outbox = EventDomainEventOutbox.objects.create(
-                    event_id=event.event_id,
+                    event_id=event_uuid,
                     aggregate_id=aggregate_id,
                     event_type=type(event).__name__,
-                    occurred_at=event.occurred_at,
+                    occurred_at=occurred_at,
                     payload=payload,
+                    idempotency_key=idempotency_key,
                 )
         except IntegrityError:
-            # Duplicate event — idempotent, safe to ignore.
-            if EventDomainEventOutbox.objects.filter(event_id=event.event_id).exists():
-                return
-            raise
+            # Duplicate idempotency_key — safe to ignore.
+            logger.debug(
+                "outbox_duplicate_event_skipped",
+                extra={
+                    "idempotency_key": idempotency_key,
+                    "event_type": type(event).__name__,
+                },
+            )
+            return
 
-        transaction.on_commit(lambda event_id=outbox.id: _schedule(event_id))
+        transaction.on_commit(lambda outbox_id=outbox.id: _schedule(outbox_id))
 
 
 def _event_payload(event) -> dict:
@@ -60,18 +86,17 @@ def _event_payload(event) -> dict:
     return serialized
 
 
-def _schedule(event_id: uuid.UUID) -> None:
+def _schedule(outbox_id: uuid.UUID) -> None:
     """Schedule the outbox processing task after commit."""
     try:
         from tasks.event_domain_events import (
             publish_event_domain_event_task,
         )
 
-        publish_event_domain_event_task.delay(str(event_id))
-    except Exception:  # deliberate boundary catch
-        # The durable row remains pending; the retry worker is the recovery path.
+        publish_event_domain_event_task.delay(str(outbox_id))
+    except Exception:
         logger.warning(
             "event_outbox_schedule_failed",
-            extra={"outbox_id": str(event_id)},
+            extra={"outbox_id": str(outbox_id)},
             exc_info=True,
         )

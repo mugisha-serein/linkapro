@@ -1,25 +1,28 @@
 """Core event CRUD views — list, create, detail, update, delete, transitions, dashboard, vendor assignments."""
 
-from django.conf import settings as django_settings
 from django.core.exceptions import ImproperlyConfigured
-from django.db.models import Count
-from django.utils import timezone
 from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from application.events.budget.commands import UpdateBudgetLineCommand
-from application.events.checklists.commands import (
-    UpdateChecklistCommand,
-    UpdateChecklistItemCommand,
-)
-from application.events.event.commands import (
-    DeleteEventCommand,
-    TransitionEventStatusCommand,
-)
+from application.events.checklists.commands import UpdateChecklistItemCommand
+from application.events.event.commands import DeleteEventCommand
 from application.events.guests.commands import DeleteGuestCommand, UpdateGuestCommand
-from domain.events.event.errors import EventNotFound, InvalidEventDetails
+from domain.events.budget.errors import (
+    BudgetAmountExceedsLimit,
+    BudgetLineNotFound,
+    NegativeBudgetAmount,
+)
+from domain.events.checklists.errors import ChecklistNotFound, InvalidChecklistItem
+from domain.events.event.errors import (
+    EventNotFound,
+    InvalidEventDetails,
+    UnauthorizedMutation,
+)
+from domain.events.guests.errors import GuestNotFound, InvalidGuestEntry
+from domain.events.timeline.errors import InvalidTimelineRange, TimelineBlockNotFound
 from interface.common.api_responses import api_error
 from interface.common.permissions import (
     IsBudgetLineOwner,
@@ -30,6 +33,7 @@ from interface.common.permissions import (
     IsTimelineBlockOwner,
 )
 from interface.events.response_serializers import (
+    _vendors_counts_for_events,
     serialize_budget_line_dto,
     serialize_checklist_dto,
     serialize_checklist_item_dto,
@@ -44,11 +48,11 @@ from interface.vendors.models import VendorProfile
 
 from ..models import (
     Event,
-    EventActivityLog,
     EventVendorAssignment,
     GuestEntry,
     TimelineBlock,
 )
+from ..models import Event as DjangoEvent
 from ..serializers import (
     AddBudgetLineSerializer,
     AddChecklistItemSerializer,
@@ -76,17 +80,6 @@ _NOT_FOUND_RESPONSE = Response({"error": "Not found"}, status=status.HTTP_404_NO
 # ---------------------------------------------------------------------------
 
 
-def _vendors_counts_for_events(event_ids: list) -> dict:
-    """Batch-compute vendor assignment counts for a list of event IDs."""
-    if not event_ids:
-        return {}
-    rows = (
-        EventVendorAssignment.objects.filter(event_id__in=event_ids)
-        .values("event_id")
-        .annotate(vendor_count=Count("id"))
-    )
-    return {row["event_id"]: row["vendor_count"] for row in rows}
-
 
 # ---------------------------------------------------------------------------
 # Event CRUD
@@ -99,7 +92,7 @@ class EventListCreateView(APIView):
 
     def get(self, request):
         handlers = get_query_handlers()
-        events = handlers.list_events_by_planner(request.user.id)
+        events = handlers.list_my_events(actor_id=request.user.id)
         status_filter = request.query_params.get("status")
         if status_filter:
             allowed = {s[0] for s in Event.Status.choices}
@@ -122,30 +115,20 @@ class EventListCreateView(APIView):
         serializer.is_valid(raise_exception=True)
         try:
             with get_unit_of_work() as uow:
-                cmd = serializer.to_command(planner_id=request.user.id)
+                cmd = serializer.to_command(actor_id=request.user.id)
                 handlers = get_command_handlers()
                 event_dto = handlers.create_event(cmd)
-                event = Event.objects.select_for_update().get(id=event_dto.id)
-                event.country = serializer.validated_data.get(
-                    "country",
-                    getattr(django_settings, "DEFAULT_EVENT_COUNTRY", "Rwanda"),
-                )
-                event.currency = serializer.validated_data.get(
-                    "currency",
-                    getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
-                )
-                event.save(update_fields=["country", "currency", "updated_at"])
-                if registry.has_generator(event.event_type, event.country):
-                    generate_event_workspace(event)
-                EventActivityLog.objects.create(
-                    event=event,
-                    actor=request.user,
-                    actor_email=request.user.email,
-                    action="event_created",
-                    entity_type="event",
-                    entity_id=event.id,
-                    details={"event_type": event.event_type, "country": event.country},
-                )
+                # Generate workspace inside the transaction so that
+                # ImproperlyConfigured failures roll back the event.
+                # Workspace models are interface-layer concerns, so this
+                # call lives in the interface layer.
+                ws_country = serializer.validated_data.get("country") or ""
+                ws_event_type = serializer.validated_data["event_type"]
+                if ws_country and registry.has_generator(
+                    ws_event_type, ws_country
+                ):
+                    django_event = DjangoEvent.objects.get(id=event_dto.id)
+                    generate_event_workspace(django_event)
                 uow.commit()
         except ImproperlyConfigured as exc:
             return api_error(
@@ -155,9 +138,11 @@ class EventListCreateView(APIView):
                 extra={"detail": str(exc)},
                 request=request,
             )
-        vendors_counts = {event.id: 0}
+        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        vendors_counts = {event_dto.id: 0}
         return Response(
-            serialize_event_dto(event, vendors_counts), status=status.HTTP_201_CREATED
+            serialize_event_dto(event_dto, vendors_counts), status=status.HTTP_201_CREATED
         )
 
 
@@ -166,39 +151,34 @@ class EventDetailView(APIView):
 
     def get(self, request, event_id):
         handlers = get_query_handlers()
-        event_dto = handlers.get_event(event_id)
-        if not event_dto:
-            return _NOT_FOUND_RESPONSE
+        event_dto = handlers.get_event(event_id, actor_id=request.user.id)
         vendors_counts = _vendors_counts_for_events([event_dto.id])
         return Response(serialize_event_dto(event_dto, vendors_counts))
 
     def patch(self, request, event_id):
         serializer = UpdateEventSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(event_id=event_id)
-        command_handlers = get_command_handlers()
-        updated = command_handlers.update_event(cmd)
-        update_fields = []
-        if "country" in serializer.validated_data:
-            update_fields.append("country")
-        if "currency" in serializer.validated_data:
-            update_fields.append("currency")
-        if update_fields:
-            update_fields.append("updated_at")
-            Event.objects.filter(id=event_id).update(
-                **{
-                    f: serializer.validated_data[f]
-                    for f in update_fields
-                    if f != "updated_at"
-                },
-                updated_at=timezone.now(),
-            )
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+                command_handlers = get_command_handlers()
+                updated = command_handlers.update_event(cmd)
+                uow.commit()
+        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         vendors_counts = _vendors_counts_for_events([updated.id])
         return Response(serialize_event_dto(updated, vendors_counts))
 
     def delete(self, request, event_id):
-        command_handlers = get_command_handlers()
-        command_handlers.delete_event(DeleteEventCommand(event_id=event_id))
+        try:
+            with get_unit_of_work() as uow:
+                command_handlers = get_command_handlers()
+                command_handlers.delete_event(
+                    DeleteEventCommand(event_id=event_id, actor_id=request.user.id)
+                )
+                uow.commit()
+        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -216,11 +196,13 @@ class EventStatusTransitionView(APIView):
     def post(self, request, event_id):
         serializer = TransitionEventStatusSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(event_id=event_id)
+        cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
         command_handlers = get_command_handlers()
         try:
-            updated = command_handlers.transition_status(cmd)
-        except (InvalidEventDetails, EventNotFound) as exc:
+            with get_unit_of_work() as uow:
+                updated = command_handlers.transition_status(cmd)
+                uow.commit()
+        except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         vendors_counts = _vendors_counts_for_events([updated.id])
         return Response(serialize_event_dto(updated, vendors_counts))
@@ -233,27 +215,16 @@ class EventBulkStatusTransitionView(APIView):
 
     def post(self, request):
         event_ids = request.data.get("event_ids", [])
-        target_status = request.data.get("status")
-
         if not event_ids or not isinstance(event_ids, list):
             return Response(
                 {"event_ids": ["This field is required and must be a non-empty list."]},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        if not target_status:
-            return Response(
-                {"status": ["This field is required."]},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
 
-        valid_statuses = {s[0] for s in Event.Status.choices}
-        if target_status not in valid_statuses:
-            return Response(
-                {
-                    "status": f"Invalid status. Allowed: {', '.join(sorted(valid_statuses))}"
-                },
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        # Validate status through the serializer — single source of truth
+        # for valid status choices, consistent with the single-event transition.
+        status_serializer = TransitionEventStatusSerializer(data=request.data)
+        status_serializer.is_valid(raise_exception=True)
 
         events = Event.objects.filter(
             id__in=event_ids,
@@ -268,12 +239,16 @@ class EventBulkStatusTransitionView(APIView):
 
         for event in events:
             try:
-                cmd = TransitionEventStatusCommand(
-                    event_id=event.id, target_status=target_status
-                )
-                command_handlers.transition_status(cmd)
+                with get_unit_of_work() as uow:
+                    cmd = status_serializer.to_command(
+                        event_id=event.id, actor_id=request.user.id,
+                    )
+                    command_handlers.transition_status(cmd)
+                    uow.commit()
                 results["succeeded"].append(str(event.id))
-            except (InvalidEventDetails, EventNotFound) as exc:
+            except (InvalidEventDetails, EventNotFound, UnauthorizedMutation) as exc:
+                results["failed"].append({"id": str(event.id), "error": str(exc)})
+            except Exception as exc:
                 results["failed"].append({"id": str(event.id), "error": str(exc)})
 
         if not_found:
@@ -322,34 +297,23 @@ class ChecklistListCreateView(APIView):
     def post(self, request, event_id):
         serializer = CreateChecklistSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(event_id=event_id)
-        command_handlers = get_command_handlers()
-        checklist = command_handlers.create_checklist(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+                command_handlers = get_command_handlers()
+                checklist = command_handlers.create_checklist(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidChecklistItem,
+            ChecklistNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             serialize_checklist_dto(checklist), status=status.HTTP_201_CREATED
         )
-
-
-class ChecklistDetailView(APIView):
-    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
-
-    def patch(self, request, checklist_id):
-        from interface.events.models import Checklist as DjangoChecklist
-
-        checklist = DjangoChecklist.objects.filter(id=checklist_id).first()
-        if not checklist:
-            return _NOT_FOUND_RESPONSE
-        cmd = UpdateChecklistCommand(
-            checklist_id=checklist.id,
-            name=request.data.get("name"),
-            due_date=request.data.get("due_date"),
-            priority=request.data.get("priority"),
-            assigned_to=request.data.get("assigned_to"),
-            category=request.data.get("category"),
-        )
-        command_handlers = get_command_handlers()
-        updated = command_handlers.update_checklist(cmd)
-        return Response(serialize_checklist_dto(updated))
 
 
 class ChecklistItemListCreateView(APIView):
@@ -370,9 +334,24 @@ class ChecklistItemListCreateView(APIView):
             return _NOT_FOUND_RESPONSE
         serializer = AddChecklistItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(checklist_id=checklist_id)
-        command_handlers = get_command_handlers()
-        item = command_handlers.add_checklist_item(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(
+                    checklist_id=checklist_id,
+                    event_id=checklist.event_id,
+                    actor_id=request.user.id,
+                )
+                command_handlers = get_command_handlers()
+                item = command_handlers.add_checklist_item(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidChecklistItem,
+            ChecklistNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             serialize_checklist_item_dto(item), status=status.HTTP_201_CREATED
         )
@@ -388,15 +367,27 @@ class ChecklistItemDetailView(APIView):
             return _NOT_FOUND_RESPONSE
         serializer = UpdateChecklistItemSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = UpdateChecklistItemCommand(
-            item_id=item.id,
-            description=serializer.validated_data.get("description"),
-            status=serializer.validated_data.get("status"),
-            due_date=serializer.validated_data.get("due_date"),
-            assigned_to=serializer.validated_data.get("assigned_to"),
-        )
-        command_handlers = get_command_handlers()
-        saved = command_handlers.update_checklist_item(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = UpdateChecklistItemCommand(
+                    item_id=item.id,
+                    actor_id=request.user.id,
+                    description=serializer.validated_data.get("description"),
+                    status=serializer.validated_data.get("status"),
+                    due_date=serializer.validated_data.get("due_date"),
+                    assigned_to=serializer.validated_data.get("assigned_to"),
+                )
+                command_handlers = get_command_handlers()
+                saved = command_handlers.update_checklist_item(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidChecklistItem,
+            ChecklistNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_checklist_item_dto(saved))
 
 
@@ -416,9 +407,21 @@ class BudgetLineListCreateView(APIView):
     def post(self, request, event_id):
         serializer = AddBudgetLineSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(event_id=event_id)
-        command_handlers = get_command_handlers()
-        line = command_handlers.add_budget_line(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+                command_handlers = get_command_handlers()
+                line = command_handlers.add_budget_line(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            NegativeBudgetAmount,
+            BudgetAmountExceedsLimit,
+            BudgetLineNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_budget_line_dto(line), status=status.HTTP_201_CREATED)
 
 
@@ -432,16 +435,29 @@ class BudgetLineDetailView(APIView):
             return _NOT_FOUND_RESPONSE
         serializer = AddBudgetLineSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        cmd = UpdateBudgetLineCommand(
-            line_id=line.id,
-            estimated_cost=serializer.validated_data.get("estimated_cost", None),
-            actual_cost=serializer.validated_data["actual_cost"]
-            if serializer.validated_data.get("actual_cost") is not None
-            else None,
-            notes=serializer.validated_data.get("notes"),
-        )
-        command_handlers = get_command_handlers()
-        updated = command_handlers.update_budget_line(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = UpdateBudgetLineCommand(
+                    line_id=line.id,
+                    actor_id=request.user.id,
+                    estimated_cost=serializer.validated_data.get("estimated_cost", None),
+                    actual_cost=serializer.validated_data["actual_cost"]
+                    if serializer.validated_data.get("actual_cost") is not None
+                    else None,
+                    notes=serializer.validated_data.get("notes"),
+                )
+                command_handlers = get_command_handlers()
+                updated = command_handlers.update_budget_line(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            NegativeBudgetAmount,
+            BudgetAmountExceedsLimit,
+            BudgetLineNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_budget_line_dto(updated))
 
 
@@ -461,9 +477,20 @@ class GuestListCreateView(APIView):
     def post(self, request, event_id):
         serializer = AddGuestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(event_id=event_id)
-        command_handlers = get_command_handlers()
-        guest = command_handlers.add_guest(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+                command_handlers = get_command_handlers()
+                guest = command_handlers.add_guest(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidGuestEntry,
+            GuestNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_guest_dto(guest), status=status.HTTP_201_CREATED)
 
 
@@ -476,27 +503,51 @@ class GuestDetailView(APIView):
             return _NOT_FOUND_RESPONSE
         serializer = UpdateGuestSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        data = serializer.validated_data
-        cmd = UpdateGuestCommand(
-            guest_id=guest.id,
-            full_name=data.get("full_name"),
-            email=data.get("email"),
-            phone=data.get("phone"),
-            rsvp_status=data.get("rsvp_status"),
-            dietary_restrictions=data.get("dietary_restrictions"),
-            plus_one=data.get("plus_one"),
-            table_assignment=data.get("table_assignment"),
-            notes=data.get("notes"),
-        )
-        updated = get_command_handlers().update_guest(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                data = serializer.validated_data
+                cmd = UpdateGuestCommand(
+                    guest_id=guest.id,
+                    event_id=guest.event_id,
+                    actor_id=request.user.id,
+                    full_name=data.get("full_name"),
+                    email=data.get("email"),
+                    phone=data.get("phone"),
+                    rsvp_status=data.get("rsvp_status"),
+                    dietary_restrictions=data.get("dietary_restrictions"),
+                    plus_one=data.get("plus_one"),
+                    table_assignment=data.get("table_assignment"),
+                    notes=data.get("notes"),
+                )
+                updated = get_command_handlers().update_guest(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidGuestEntry,
+            GuestNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_guest_dto(updated))
 
     def delete(self, request, guest_id):
         guest = GuestEntry.objects.filter(id=guest_id).first()
         if not guest:
             return _NOT_FOUND_RESPONSE
-        cmd = DeleteGuestCommand(guest_id=guest.id)
-        get_command_handlers().delete_guest(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = DeleteGuestCommand(guest_id=guest.id, event_id=guest.event_id, actor_id=request.user.id)
+                get_command_handlers().delete_guest(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidGuestEntry,
+            GuestNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -516,9 +567,20 @@ class TimelineBlockListCreateView(APIView):
     def post(self, request, event_id):
         serializer = AddTimelineBlockSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        cmd = serializer.to_command(event_id=event_id)
-        command_handlers = get_command_handlers()
-        block = command_handlers.add_timeline_block(cmd)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
+                command_handlers = get_command_handlers()
+                block = command_handlers.add_timeline_block(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidTimelineRange,
+            TimelineBlockNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             serialize_timeline_block_dto(block), status=status.HTTP_201_CREATED
         )
@@ -533,10 +595,34 @@ class TimelineBlockDetailView(APIView):
             return _NOT_FOUND_RESPONSE
         serializer = UpdateTimelineBlockSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
-        for field, value in serializer.validated_data.items():
-            setattr(block, field, value)
-        block.save()
-        return Response(serialize_timeline_block_dto(block))
+        try:
+            with get_unit_of_work() as uow:
+                from application.events.timeline.commands import (
+                    UpdateTimelineBlockCommand,
+                )
+
+                cmd = UpdateTimelineBlockCommand(
+                    block_id=block.id,
+                    event_id=block.event_id,
+                    title=serializer.validated_data.get("title"),
+                    start_time=serializer.validated_data.get("start_time"),
+                    end_time=serializer.validated_data.get("end_time"),
+                    description=serializer.validated_data.get("description"),
+                    location=serializer.validated_data.get("location"),
+                    order=serializer.validated_data.get("order"),
+                )
+                command_handlers = get_command_handlers()
+                updated = command_handlers.update_timeline_block(cmd)
+                uow.commit()
+        except (
+            InvalidEventDetails,
+            EventNotFound,
+            UnauthorizedMutation,
+            InvalidTimelineRange,
+            TimelineBlockNotFound,
+        ) as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(serialize_timeline_block_dto(updated))
 
 
 # ---------------------------------------------------------------------------
@@ -566,19 +652,24 @@ class EventVendorAssignmentListCreateView(APIView):
             return Response(
                 {"vendor_id": ["Vendor not found."]}, status=status.HTTP_400_BAD_REQUEST
             )
-        assignment = (
-            EventVendorAssignment.objects.filter(event=event, vendor=vendor)
-            .select_related("vendor")
-            .first()
-        )
-        if assignment:
-            return Response(serialize_event_vendor_assignment(assignment))
-        assignment = EventVendorAssignment.objects.create(
-            event=event,
-            vendor=vendor,
-            notes=serializer.validated_data.get("notes"),
-        )
-        assignment.vendor = vendor
+        try:
+            with get_unit_of_work() as uow:
+                assignment = (
+                    EventVendorAssignment.objects.filter(event=event, vendor=vendor)
+                    .select_related("vendor")
+                    .first()
+                )
+                if assignment:
+                    return Response(serialize_event_vendor_assignment(assignment))
+                assignment = EventVendorAssignment.objects.create(
+                    event=event,
+                    vendor=vendor,
+                    notes=serializer.validated_data.get("notes"),
+                )
+                assignment.vendor = vendor
+                uow.commit()
+        except Exception as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             serialize_event_vendor_assignment(assignment),
             status=status.HTTP_201_CREATED,
@@ -603,15 +694,25 @@ class EventVendorAssignmentDetailView(APIView):
             data=request.data, partial=True
         )
         serializer.is_valid(raise_exception=True)
-        for field in ("status", "notes"):
-            if field in serializer.validated_data:
-                setattr(assignment, field, serializer.validated_data[field])
-        assignment.save()
+        try:
+            with get_unit_of_work() as uow:
+                for field in ("status", "notes"):
+                    if field in serializer.validated_data:
+                        setattr(assignment, field, serializer.validated_data[field])
+                assignment.save()
+                uow.commit()
+        except Exception as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_event_vendor_assignment(assignment))
 
     def delete(self, request, event_id, assignment_id):
         assignment = self._get_assignment(event_id, assignment_id)
         if not assignment:
             return _NOT_FOUND_RESPONSE
-        assignment.delete()
+        try:
+            with get_unit_of_work() as uow:
+                assignment.delete()
+                uow.commit()
+        except Exception as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(status=status.HTTP_204_NO_CONTENT)

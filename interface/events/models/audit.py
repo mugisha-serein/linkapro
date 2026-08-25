@@ -10,13 +10,7 @@ from interface.identity.models import User
 
 
 class EventActivityLog(models.Model):
-    """Immutable audit trail for event mutations.
-
-    ``actor`` uses ``on_delete=PROTECT`` so that deleting a user cannot
-    destroy the audit history.  ``actor_email`` is stored alongside the
-    FK as a denormalised snapshot — it survives even if the user record
-    is eventually removed through a hard-delete override.
-    """
+    """Immutable audit trail for event mutations."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event = models.ForeignKey(
@@ -45,28 +39,15 @@ class EventActivityLog(models.Model):
 
 
 class NotificationPreference(models.Model):
-    """Per-user notification opt-in/out preferences.
-
-    Defaults are ``True`` (opted-in) so existing users receive all
-    notifications without a migration backfill.
-    """
+    """Per-user notification opt-in/out preferences."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     user = models.OneToOneField(
         User, on_delete=models.CASCADE, related_name="notification_preferences"
     )
-    collaborator_invite = models.BooleanField(
-        default=True,
-        help_text="Receive email when invited as a collaborator.",
-    )
-    event_status_change = models.BooleanField(
-        default=True,
-        help_text="Receive email when an event's status changes.",
-    )
-    task_assigned = models.BooleanField(
-        default=True,
-        help_text="Receive email when a task is assigned to you.",
-    )
+    collaborator_invite = models.BooleanField(default=True)
+    event_status_change = models.BooleanField(default=True)
+    task_assigned = models.BooleanField(default=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -82,9 +63,10 @@ class EventDomainEventOutbox(models.Model):
 
     Each domain event is inserted into this table inside the same
     transaction as the aggregate mutation.  A Celery task picks up
-    ``PENDING`` rows and publishes them (sends notifications, triggers
-    projections, etc.).  This guarantees at-least-once delivery even
-    when the process crashes between the commit and the side-effect.
+    ``PENDING`` rows and publishes them.
+
+    ``idempotency_key`` ensures duplicate dispatches are safe —
+    the same domain event cannot be inserted twice.
     """
 
     class Status(models.TextChoices):
@@ -94,7 +76,7 @@ class EventDomainEventOutbox(models.Model):
         FAILED = "failed", "Failed"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4)
-    event_id = models.UUIDField(unique=True)
+    event_id = models.UUIDField(db_index=True)
     aggregate_id = models.UUIDField(db_index=True)
     event_type = models.CharField(max_length=120)
     payload = models.JSONField(default=dict)
@@ -106,6 +88,11 @@ class EventDomainEventOutbox(models.Model):
     last_error = models.TextField(blank=True, null=True)
     next_attempt_at = models.DateTimeField(null=True, blank=True)
     published_at = models.DateTimeField(null=True, blank=True)
+    idempotency_key = models.CharField(
+        max_length=255,
+        unique=True,
+        help_text="Unique key for idempotent dispatch: event_type:event_id:occurred_at",
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
