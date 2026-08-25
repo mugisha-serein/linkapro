@@ -118,7 +118,7 @@ class TestEventEnumConversion:
             planner_id=user.id,
             name="Test",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status=EventStatus.ACTIVE,
         )
         repo.save(event)
@@ -149,7 +149,7 @@ class TestEventMoneyPrecision:
             planner_id=user.id,
             name="Money Test",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             total_budget=Money("123456.78"),
         )
         saved = repo.save(event)
@@ -163,7 +163,7 @@ class TestEventMoneyPrecision:
             planner_id=user.id,
             name="Zero Budget",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             total_budget=Money(0),
         )
         saved = repo.save(event)
@@ -177,7 +177,7 @@ class TestEventMoneyPrecision:
             planner_id=user.id,
             name="Large Budget",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             total_budget=Money("99999999.99"),
         )
         saved = repo.save(event)
@@ -207,7 +207,7 @@ class TestEventSoftDelete:
             planner_id=user.id,
             name="Deleted Event",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         repo.save(event)
         event.soft_delete()
@@ -224,7 +224,7 @@ class TestEventSoftDelete:
             planner_id=user.id,
             name="Deleted Event",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         repo.save(event)
         event.soft_delete()
@@ -242,7 +242,7 @@ class TestEventSoftDelete:
             planner_id=user.id,
             name="Deleted Event",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         repo.save(event)
         event.soft_delete()

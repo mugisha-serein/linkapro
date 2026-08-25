@@ -90,7 +90,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -100,7 +100,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "A" * 10_000, "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "A" * 10_000, "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -110,7 +110,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "   ", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "   ", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -120,7 +120,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": None, "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": None, "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -130,7 +130,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": 12345, "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": 12345, "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         # DRF CharField coerces integers to strings — should succeed
@@ -141,7 +141,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": ["not", "a", "string"], "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": ["not", "a", "string"], "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -151,7 +151,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": {"injected": True}, "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": {"injected": True}, "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -161,7 +161,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "婚礼 Party 🎉 ünïcödé", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "婚礼 Party 🎉 ünïcödé", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 201
@@ -172,7 +172,7 @@ class TestCreateEventNameFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Event\x00\x01\x02Name", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "Event\x00\x01\x02Name", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         # Should fail safely — control chars not silently stored
@@ -189,7 +189,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "", "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -199,7 +199,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": None, "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": None, "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -209,7 +209,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "WEDDING", "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "WEDDING", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -219,7 +219,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding!@#$", "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "wedding!@#$", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -229,7 +229,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "'; DROP TABLE events; --", "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "'; DROP TABLE events; --", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -239,7 +239,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "a" * 200, "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "a" * 200, "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -249,7 +249,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": 12345, "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": 12345, "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -259,7 +259,7 @@ class TestCreateEventTypeFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": ["wedding", "corporate"], "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": ["wedding", "corporate"], "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 400
@@ -295,7 +295,7 @@ class TestCreateDateFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25T10:30:00Z"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25T10:30:00Z"},
             format="json",
         )
         assert resp.status_code == 400
@@ -375,7 +375,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "-100.00"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "-100.00"},
             format="json",
         )
         assert resp.status_code == 400
@@ -385,7 +385,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "not-a-number"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "not-a-number"},
             format="json",
         )
         assert resp.status_code == 400
@@ -395,7 +395,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "9999999999999.99"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "9999999999999.99"},
             format="json",
         )
         # max_digits=12, so 13 integer digits should fail
@@ -406,7 +406,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "100.123"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "100.123"},
             format="json",
         )
         assert resp.status_code == 400
@@ -416,7 +416,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": None},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": None},
             format="json",
         )
         assert resp.status_code in (201, 400)
@@ -426,7 +426,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": [100, 200]},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": [100, 200]},
             format="json",
         )
         assert resp.status_code == 400
@@ -436,7 +436,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "1e10"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "1e10"},
             format="json",
         )
         assert resp.status_code == 400
@@ -446,7 +446,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "Infinity"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "Infinity"},
             format="json",
         )
         assert resp.status_code == 400
@@ -456,7 +456,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "NaN"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "NaN"},
             format="json",
         )
         assert resp.status_code == 400
@@ -466,7 +466,7 @@ class TestCreateBudgetFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "total_budget": "  "},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "total_budget": "  "},
             format="json",
         )
         assert resp.status_code == 400
@@ -482,7 +482,7 @@ class TestGuestsFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "expected_guests": -1},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "expected_guests": -1},
             format="json",
         )
         assert resp.status_code == 400
@@ -492,7 +492,7 @@ class TestGuestsFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "expected_guests": 3.5},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "expected_guests": 3.5},
             format="json",
         )
         assert resp.status_code == 400
@@ -502,7 +502,7 @@ class TestGuestsFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "expected_guests": "lots"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "expected_guests": "lots"},
             format="json",
         )
         assert resp.status_code == 400
@@ -512,7 +512,7 @@ class TestGuestsFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "expected_guests": 10_000_000},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "expected_guests": 10_000_000},
             format="json",
         )
         # Large but valid — domain may accept or reject
@@ -523,7 +523,7 @@ class TestGuestsFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "expected_guests": [100]},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "expected_guests": [100]},
             format="json",
         )
         assert resp.status_code == 400
@@ -533,7 +533,7 @@ class TestGuestsFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25", "expected_guests": None},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25", "expected_guests": None},
             format="json",
         )
         # None may use default 0
@@ -571,7 +571,7 @@ class TestJsonStructureFuzz:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "__proto__": {"admin": True},
                 "constructor": {"name": "hack"},
                 "toString": "override",
@@ -588,7 +588,7 @@ class TestJsonStructureFuzz:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "extra_" * 1000: "x" * 10_000,
             },
             format="json",
@@ -675,7 +675,7 @@ class TestUpdateEventFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.patch(
             reverse("event-detail", args=[event.id]),
-            {"event_date": "2026-12-25T10:00:00Z"},
+            {"event_date": "2030-12-25T10:00:00Z"},
             format="json",
         )
         assert resp.status_code == 400
@@ -951,7 +951,7 @@ class TestEdgeCases:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "Flash", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "Flash", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 201
@@ -1011,7 +1011,7 @@ class TestEdgeCases:
             {
                 "name": "International",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "venue": "大和旅館 — Kyoto, 日本 🇯🇵",
             },
             format="json",
@@ -1024,7 +1024,7 @@ class TestEdgeCases:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "🎉 Party 🎊", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "🎉 Party 🎊", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 201
@@ -1034,7 +1034,7 @@ class TestEdgeCases:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-list"),
-            {"name": "حفل زفاف", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "حفل زفاف", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert resp.status_code == 201

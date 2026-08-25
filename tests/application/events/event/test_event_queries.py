@@ -28,7 +28,7 @@ def _event(*, planner_id, **overrides):
         "planner_id": planner_id,
         "name": "Test Event",
         "event_type": EventType.CORPORATE,
-        "event_date": date(2026, 6, 1),
+        "event_date": date(2030, 6, 1),
     }
     defaults.update(overrides)
     return Event(**defaults)
@@ -57,7 +57,7 @@ class TestGetEvent:
 
         assert result.name == "Kigali Wedding"
         assert result.event_type == "corporate"
-        assert result.event_date == date(2026, 6, 1)
+        assert result.event_date == date(2030, 6, 1)
 
     def test_rejects_unauthorized_actor(self, query_handler):
         h, repo, _ = query_handler

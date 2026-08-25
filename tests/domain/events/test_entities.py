@@ -33,7 +33,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Wedding",
             event_type=EventType.WEDDING,
-            event_date=date(2025, 6, 15),
+            event_date=date(2030, 6, 15),
         )
 
         assert event.pull_events() == []
@@ -47,7 +47,7 @@ class TestEvent:
             planner_id=planner_id,
             name="Wedding",
             event_type=EventType.WEDDING,
-            event_date=date(2025, 6, 15),
+            event_date=date(2030, 6, 15),
         )
 
         events = event.pull_events()
@@ -63,7 +63,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Wedding",
             event_type=EventType.WEDDING,
-            event_date=date(2025, 6, 15),
+            event_date=date(2030, 6, 15),
         )
         assert event.expected_guests == 0
 
@@ -73,7 +73,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Old",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 1, 1),
+            event_date=date(2030, 1, 1),
         )
         frozen_time = datetime(2025, 1, 1, 12, 0, 0, tzinfo=UTC)
         with freeze_time(frozen_time):
@@ -89,7 +89,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Old",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 1, 1),
+            event_date=date(2030, 1, 1),
             status=EventStatus.ARCHIVED,
         )
 
@@ -105,7 +105,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Wedding",
             event_type=EventType.WEDDING,
-            event_date=date(2025, 6, 15),
+            event_date=date(2030, 6, 15),
         )
         assert event.is_deleted is False
         event.soft_delete()
@@ -121,7 +121,7 @@ class TestEvent:
                 planner_id=uuid.uuid4(),
                 name="Mega Event",
                 event_type=EventType.CORPORATE,
-                event_date=date(2025, 1, 1),
+                event_date=date(2030, 1, 1),
                 expected_guests=200_000,
             )
 
@@ -133,14 +133,14 @@ class TestEvent:
                 planner_id=uuid.uuid4(),
                 name="Wedding",
                 event_type=EventType.WEDDING,
-                event_date=date(2025, 1, 1),
+                event_date=date(2030, 1, 1),
                 total_budget=Money(-500),
             )
 
     def test_update_details_updates_all_non_none_fields_and_preserves_omitted_fields(
         self,
     ):
-        original_date = date(2025, 1, 1)
+        original_date = date(2030, 1, 1)
         event = Event(
             id=uuid.uuid4(),
             planner_id=uuid.uuid4(),
@@ -176,7 +176,7 @@ class TestEvent:
                 planner_id=uuid.uuid4(),
                 name=" ",
                 event_type=EventType.CORPORATE,
-                event_date=date(2025, 3, 1),
+                event_date=date(2030, 3, 1),
             )
 
     def test_constructor_rejects_negative_expected_guests(self):
@@ -189,7 +189,7 @@ class TestEvent:
                 planner_id=uuid.uuid4(),
                 name="Original",
                 event_type=EventType.CORPORATE,
-                event_date=date(2025, 3, 1),
+                event_date=date(2030, 3, 1),
                 expected_guests=-1,
             )
 
@@ -199,7 +199,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Original",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 3, 1),
+            event_date=date(2030, 3, 1),
             expected_guests=10,
             total_budget=500.0,
         )
@@ -218,7 +218,7 @@ class TestEvent:
             planner_id=uuid.uuid4(),
             name="Original",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 3, 1),
+            event_date=date(2030, 3, 1),
             expected_guests=10,
             total_budget=500.0,
         )

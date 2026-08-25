@@ -41,7 +41,7 @@ def _event(**overrides):
         "planner_id": uuid.uuid4(),
         "name": "Test",
         "event_type": EventType.CORPORATE,
-        "event_date": date(2026, 6, 1),
+        "event_date": date(2030, 6, 1),
     }
     defaults.update(overrides)
     return Event(**defaults)
@@ -56,7 +56,7 @@ class TestCreateEventErrors:
                     actor_id=uuid.uuid4(),
                     name="Test",
                     event_type="bogus",
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
         repo.save.assert_not_called()
@@ -69,7 +69,7 @@ class TestCreateEventErrors:
                     actor_id=uuid.uuid4(),
                     name="Test",
                     event_type=None,
-                    event_date=date(2026, 6, 1),
+                    event_date=date(2030, 6, 1),
                 )
             )
         repo.save.assert_not_called()

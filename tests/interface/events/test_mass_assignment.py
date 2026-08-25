@@ -63,7 +63,7 @@ class TestEventMassAssignment:
             {
                 "name": "Protected Field Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 field: value,
             },
             format="json",

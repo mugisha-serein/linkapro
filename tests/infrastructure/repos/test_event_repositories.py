@@ -43,7 +43,7 @@ class TestDjangoEventRepository:
             planner_id=user.id,
             name="Wedding",
             event_type=EventType.WEDDING,
-            event_date=date(2025, 6, 15),
+            event_date=date(2030, 6, 15),
             venue="Beach Resort",
             expected_guests=100,
             total_budget=5000.0,
@@ -71,7 +71,7 @@ class TestDjangoEventRepository:
                 planner_id=user.id,
                 name="Event1",
                 event_type=EventType.CORPORATE,
-                event_date=date(2025, 1, 1),
+                event_date=date(2030, 1, 1),
             )
         )
         repo.save(
@@ -80,7 +80,7 @@ class TestDjangoEventRepository:
                 planner_id=user.id,
                 name="Event2",
                 event_type=EventType.TRAVEL,
-                event_date=date(2025, 2, 1),
+                event_date=date(2030, 2, 1),
             )
         )
         repo.save(
@@ -89,7 +89,7 @@ class TestDjangoEventRepository:
                 planner_id=other_user.id,
                 name="OtherEvent",
                 event_type=EventType.WEDDING,
-                event_date=date(2025, 3, 1),
+                event_date=date(2030, 3, 1),
             )
         )
         events = repo.list_by_planner(user.id)
@@ -107,7 +107,7 @@ class TestDjangoEventRepository:
             planner_id=user.id,
             name="Old Name",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 1, 1),
+            event_date=date(2030, 1, 1),
         )
         repo.save(event)
         event.name = "New Name"
@@ -127,7 +127,7 @@ class TestDjangoEventRepository:
             planner_id=user.id,
             name="Delete Me",
             event_type=EventType.CORPORATE,
-            event_date=date(2025, 1, 1),
+            event_date=date(2030, 1, 1),
         )
         repo.save(event)
         assert repo.get_by_id(event.id) is not None

@@ -26,7 +26,7 @@ class TestEventViews:
         data = {
             "name": "Corporate Retreat",
             "event_type": "corporate",
-            "event_date": "2025-09-10",
+            "event_date": "2030-09-10",
             "venue": "Conference Center",
             "expected_guests": 50,
             "total_budget": "5000.00",
@@ -44,10 +44,10 @@ class TestEventViews:
             role="planner",
         )
         DjangoEvent.objects.create(
-            planner=user, name="Event1", event_type="wedding", event_date="2025-01-01"
+            planner=user, name="Event1", event_type="wedding", event_date="2030-01-01"
         )
         DjangoEvent.objects.create(
-            planner=user, name="Event2", event_type="travel", event_date="2025-02-01"
+            planner=user, name="Event2", event_type="travel", event_date="2030-02-01"
         )
         self.client.force_authenticate(user=user)
         url = reverse("event-list")
@@ -67,7 +67,7 @@ class TestEventViews:
             planner=user,
             name="Event1",
             event_type="wedding",
-            event_date="2025-01-01",
+            event_date="2030-01-01",
         )
         self.client.force_authenticate(user=user)
         url = reverse("event-detail", kwargs={"event_id": event.id})
@@ -88,7 +88,7 @@ class TestEventViews:
             planner=user,
             name="Event1",
             event_type="wedding",
-            event_date="2025-01-01",
+            event_date="2030-01-01",
         )
         event.checklists.create(name="Venue checklist")
         self.client.force_authenticate(user=user)
@@ -110,7 +110,7 @@ class TestEventViews:
             planner=user,
             name="Event1",
             event_type="wedding",
-            event_date="2025-01-01",
+            event_date="2030-01-01",
         )
         event.budget_lines.create(
             category="venue", description="Main hall", estimated_cost=1000
@@ -134,7 +134,7 @@ class TestEventViews:
             planner=user,
             name="Event1",
             event_type="wedding",
-            event_date="2025-01-01",
+            event_date="2030-01-01",
         )
         event.guests.create(full_name="Jane Doe", email="jane@example.com")
         self.client.force_authenticate(user=user)
@@ -156,7 +156,7 @@ class TestEventViews:
             planner=user,
             name="Event1",
             event_type="wedding",
-            event_date="2025-01-01",
+            event_date="2030-01-01",
         )
         event.timeline_blocks.create(
             title="Ceremony",

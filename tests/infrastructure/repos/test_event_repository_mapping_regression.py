@@ -92,7 +92,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Wedding",
             event_type="wedding",
-            event_date=date(2025, 6, 15),
+            event_date=date(2030, 6, 15),
             venue="Beach Resort",
             expected_guests=100,
             total_budget=5000.00,
@@ -103,7 +103,7 @@ class TestToDomainMapping:
         assert domain.planner_id == planner_a.id
         assert domain.name == "Wedding"
         assert domain.event_type is EventType.WEDDING
-        assert domain.event_date == date(2025, 6, 15)
+        assert domain.event_date == date(2030, 6, 15)
         assert domain.venue == "Beach Resort"
         assert domain.expected_guests == 100
         assert domain.total_budget == Money("5000.00")
@@ -114,7 +114,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Birthday",
             event_type="other",
-            event_date=date(2025, 8, 1),
+            event_date=date(2030, 8, 1),
         )
         domain = repo._to_domain(django_event)
         assert domain.event_type is EventType.OTHER
@@ -124,7 +124,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status="draft",
         )
         domain = repo._to_domain(django_event)
@@ -135,7 +135,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status="active",
         )
         domain = repo._to_domain(django_event)
@@ -146,7 +146,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status="completed",
         )
         domain = repo._to_domain(django_event)
@@ -157,7 +157,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status="archived",
         )
         domain = repo._to_domain(django_event)
@@ -168,7 +168,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status="cancelled",
         )
         domain = repo._to_domain(django_event)
@@ -179,7 +179,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             total_budget=123456.78,
         )
         domain = repo._to_domain(django_event)
@@ -190,7 +190,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             is_deleted=True,
         )
         domain = repo._to_domain(django_event)
@@ -201,7 +201,7 @@ class TestToDomainMapping:
             planner=planner_a,
             name="Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         domain = repo._to_domain(django_event)
         assert domain.created_at is not None
@@ -224,13 +224,13 @@ class TestListByPlannerRegression:
             planner=planner_a,
             name="Wedding",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         DjangoEvent.objects.create(
             planner=planner_a,
             name="Birthday",
             event_type="other",
-            event_date=date(2025, 8, 1),
+            event_date=date(2030, 8, 1),
         )
         events = repo.list_by_planner(planner_a.id)
         assert len(events) == 2
@@ -248,7 +248,7 @@ class TestListByPlannerRegression:
                 planner=planner_a,
                 name=f"Event {event_type}",
                 event_type=event_type,
-                event_date=date(2025, 6, 1),
+                event_date=date(2030, 6, 1),
             )
         events = repo.list_by_planner(planner_a.id)
         assert len(events) == 4
@@ -258,13 +258,13 @@ class TestListByPlannerRegression:
             planner=planner_a,
             name="Active Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         deleted = DjangoEvent.objects.create(
             planner=planner_a,
             name="Deleted Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             is_deleted=True,
         )
         events = repo.list_by_planner(planner_a.id)
@@ -276,13 +276,13 @@ class TestListByPlannerRegression:
             planner=planner_a,
             name="A's Event",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         DjangoEvent.objects.create(
             planner=planner_b,
             name="B's Event",
             event_type="corporate",
-            event_date=date(2025, 7, 1),
+            event_date=date(2030, 7, 1),
         )
         events_a = repo.list_by_planner(planner_a.id)
         events_b = repo.list_by_planner(planner_b.id)
@@ -297,13 +297,13 @@ class TestListByPlannerRegression:
             planner=planner_a,
             name="Wedding",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
         )
         DjangoEvent.objects.create(
             planner=planner_a,
             name="Other",
             event_type="other",
-            event_date=date(2025, 7, 1),
+            event_date=date(2030, 7, 1),
         )
         events = repo.list_by_planner(planner_a.id)
         by_name = {e.name: e.event_type for e in events}
@@ -315,14 +315,14 @@ class TestListByPlannerRegression:
             planner=planner_a,
             name="Draft",
             event_type="wedding",
-            event_date=date(2025, 6, 1),
+            event_date=date(2030, 6, 1),
             status="draft",
         )
         DjangoEvent.objects.create(
             planner=planner_a,
             name="Active",
             event_type="corporate",
-            event_date=date(2025, 7, 1),
+            event_date=date(2030, 7, 1),
             status="active",
         )
         events = repo.list_by_planner(planner_a.id)

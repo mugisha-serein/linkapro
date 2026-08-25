@@ -39,7 +39,7 @@ class TestCreateEventHappyPath:
             {
                 "name": "My Wedding",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
             },
             format="json",
         )
@@ -56,7 +56,7 @@ class TestCreateEventHappyPath:
             {
                 "name": "Corporate Retreat",
                 "event_type": "corporate",
-                "event_date": "2026-06-15",
+                "event_date": "2030-06-15",
                 "venue": "Convention Center",
                 "country": "Rwanda",
                 "currency": "USD",
@@ -79,7 +79,7 @@ class TestCreateEventHappyPath:
             {
                 "title": "Aliased Name",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
             },
             format="json",
         )
@@ -93,7 +93,7 @@ class TestCreateEventHappyPath:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "location": "Alias Venue",
             },
             format="json",
@@ -108,7 +108,7 @@ class TestCreateEventHappyPath:
             {
                 "name": "Defaults Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
             },
             format="json",
         )
@@ -128,7 +128,7 @@ class TestCreateEventValidation:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"event_type": "wedding", "event_date": "2026-12-25"},
+            {"event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert response.status_code == 400
@@ -137,7 +137,7 @@ class TestCreateEventValidation:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_date": "2026-12-25"},
+            {"name": "Test", "event_date": "2030-12-25"},
             format="json",
         )
         assert response.status_code == 400
@@ -155,7 +155,7 @@ class TestCreateEventValidation:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "nonexistent", "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "nonexistent", "event_date": "2030-12-25"},
             format="json",
         )
         assert response.status_code == 400
@@ -164,7 +164,7 @@ class TestCreateEventValidation:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "x" * 201, "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "x" * 201, "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert response.status_code == 400
@@ -176,7 +176,7 @@ class TestCreateEventValidation:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "expected_guests": -1,
             },
             format="json",
@@ -199,7 +199,7 @@ class TestCreateEventValidation:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-12-25T10:00:00Z",
+                "event_date": "2030-12-25T10:00:00Z",
             },
             format="json",
         )
@@ -216,7 +216,7 @@ class TestCreateEventOwnership:
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
-            {"name": "Test", "event_type": "wedding", "event_date": "2026-12-25"},
+            {"name": "Test", "event_type": "wedding", "event_date": "2030-12-25"},
             format="json",
         )
         assert response.status_code == 201
@@ -229,7 +229,7 @@ class TestCreateEventOwnership:
             {
                 "name": "Stolen",
                 "event_type": "wedding",
-                "event_date": "2026-12-25",
+                "event_date": "2030-12-25",
                 "planner_id": str(uuid.uuid4()),
             },
             format="json",

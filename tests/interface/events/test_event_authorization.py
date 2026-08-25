@@ -178,7 +178,7 @@ class TestMassAssignment:
             {
                 "name": "Stolen Event",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "planner_id": str(uuid.uuid4()),
             },
             format="json",
@@ -195,7 +195,7 @@ class TestMassAssignment:
             {
                 "name": "Test",
                 "event_type": "wedding",
-                "event_date": "2026-01-01",
+                "event_date": "2030-01-01",
                 "status": "archived",
             },
             format="json",
