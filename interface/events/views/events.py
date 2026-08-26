@@ -9,7 +9,6 @@ from rest_framework.views import APIView
 from application.events.budget.commands import UpdateBudgetLineCommand
 from application.events.checklists.commands import UpdateChecklistItemCommand
 from application.events.event.commands import (
-    ActivateEventCommand,
     ArchiveEventCommand,
     CancelEventCommand,
     CloneEventCommand,
@@ -54,7 +53,6 @@ from interface.events.response_serializers import (
     serialize_timeline_block_dto,
 )
 from interface.events.serializers import (
-    ActivateEventSerializer,
     ArchiveEventSerializer,
     CancelEventSerializer,
     CloneEventSerializer,
@@ -231,13 +229,6 @@ class _LifecycleEndpointBase(APIView):
         return Response(serialize_event_dto(result, vendors_counts))
 
 
-class EventActivateView(_LifecycleEndpointBase):
-    """POST /events/{id}/activate/ — DRAFT → ACTIVE."""
-
-    serializer_class = ActivateEventSerializer
-    handler_method = "activate_event"
-
-
 class EventCompleteView(_LifecycleEndpointBase):
     """POST /events/{id}/complete/ — ACTIVE → COMPLETED."""
 
@@ -246,7 +237,7 @@ class EventCompleteView(_LifecycleEndpointBase):
 
 
 class EventCancelView(_LifecycleEndpointBase):
-    """POST /events/{id}/cancel/ — DRAFT → CANCELLED."""
+    """POST /events/{id}/cancel/ — ACTIVE → CANCELLED."""
 
     serializer_class = CancelEventSerializer
     handler_method = "cancel_event"
@@ -260,14 +251,14 @@ class EventArchiveView(_LifecycleEndpointBase):
 
 
 class EventRestoreView(_LifecycleEndpointBase):
-    """POST /events/{id}/restore/ — deleted DRAFT → DRAFT."""
+    """POST /events/{id}/restore/ — deleted ACTIVE → ACTIVE."""
 
     serializer_class = RestoreEventSerializer
     handler_method = "restore_event"
 
 
 class EventCloneView(APIView):
-    """POST /events/{id}/clone/ — Clone event into new DRAFT."""
+    """POST /events/{id}/clone/ — Clone event into new ACTIVE event."""
 
     permission_classes = [IsAuthenticated, IsPlanner]
 

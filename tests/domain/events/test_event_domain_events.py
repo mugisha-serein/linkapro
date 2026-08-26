@@ -67,7 +67,7 @@ class TestNoSpuriousEventsOnFailedOperations:
         with pytest.raises(InvalidStatusTransition):
             event.transition_status(
                 EventStatus.ARCHIVED
-            )  # invalid transition from DRAFT
+            )  # invalid transition from ACTIVE
         assert event.pull_events() == []
 
     def test_failed_update_emits_no_event(self) -> None:
@@ -101,10 +101,10 @@ class TestNoSpuriousEventsOnFailedOperations:
 class TestSuccessfulOperationEvents:
     """Successful lifecycle operations should update aggregate state correctly."""
 
-    def test_transition_to_active_does_not_crash(self) -> None:
+    def test_complete_changes_state(self) -> None:
         event = make_created_event()
-        event.transition_status(EventStatus.ACTIVE)
-        assert event.status is EventStatus.ACTIVE
+        event.complete()
+        assert event.status is EventStatus.COMPLETED
 
     def test_soft_delete_changes_state(self) -> None:
         event = make_created_event()

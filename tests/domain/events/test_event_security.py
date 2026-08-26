@@ -213,7 +213,6 @@ class TestArchivedEventMutationBlocked:
 
     def test_update_details_on_archived_event_blocked(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
         with pytest.raises(EventInTerminalState, match="archived"):
@@ -221,7 +220,6 @@ class TestArchivedEventMutationBlocked:
 
     def test_transition_status_on_archived_event_blocked(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
         with pytest.raises(EventInTerminalState, match="archived"):
@@ -229,7 +227,6 @@ class TestArchivedEventMutationBlocked:
 
     def test_soft_delete_on_archived_event_blocked(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
         with pytest.raises(InvalidStatusTransition):
@@ -241,7 +238,7 @@ class TestCancelledEventMutationBlocked:
 
     def test_update_details_on_cancelled_event_blocked(self) -> None:
         event = make_event()
-        event.cancel()  # DRAFT → CANCELLED
+        event.cancel()  # ACTIVE → CANCELLED
         with pytest.raises(EventInTerminalState, match="cancelled"):
             event.update_details(name="New Name")
 
@@ -252,7 +249,6 @@ class TestCompletedEventTransitionAllowed:
 
     def test_completed_event_can_be_archived(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
         assert event.status is EventStatus.ARCHIVED
@@ -261,7 +257,6 @@ class TestCompletedEventTransitionAllowed:
         """COMPLETED → CANCELLED is NOT allowed. Only COMPLETED → ARCHIVED."""
         from domain.events.event.status import InvalidStatusTransition
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         with pytest.raises(InvalidStatusTransition):
             event.transition_status(EventStatus.CANCELLED)
@@ -270,7 +265,6 @@ class TestCompletedEventTransitionAllowed:
         """COMPLETED events allow update_details (they are not terminal,
         but only allow transitioning to archived)."""
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         # update_details should work on completed events since they
         # can still transition to archived
@@ -307,30 +301,23 @@ class TestIsMutableAccuracy:
     COMPLETED is NOT terminal — it can still transition to archived or cancelled.
     """
 
-    def test_draft_event_is_mutable(self) -> None:
-        event = make_event()
-        assert event.is_mutable is True
-
     def test_active_event_is_mutable(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         assert event.is_mutable is True
 
     def test_completed_event_is_mutable(self) -> None:
-        """COMPLETED is not terminal — it can be archived or cancelled."""
+        """COMPLETED is not terminal — it can be archived."""
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         assert event.is_mutable is True
 
     def test_cancelled_event_is_not_mutable(self) -> None:
         event = make_event()
-        event.cancel()  # DRAFT → CANCELLED
+        event.cancel()  # ACTIVE → CANCELLED
         assert event.is_mutable is False
 
     def test_archived_event_is_not_mutable(self) -> None:
         event = make_event()
-        event.transition_status(EventStatus.ACTIVE)
         event.transition_status(EventStatus.COMPLETED)
         event.transition_status(EventStatus.ARCHIVED)
         assert event.is_mutable is False

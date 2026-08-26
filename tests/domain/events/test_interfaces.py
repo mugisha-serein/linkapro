@@ -91,6 +91,7 @@ CONTRACTS = [
         methods={
             "get_by_id": ([("event_id", uuid.UUID)], Event | None),
             "list_by_planner": ([("planner_id", uuid.UUID)], list[Event]),
+            "list_active_due_events": ([("due_date", date)], list[Event]),
             "save": ([("event", Event)], Event),
         },
         calls=[

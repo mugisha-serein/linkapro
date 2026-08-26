@@ -24,7 +24,7 @@ class TestEventConstructor:
         event = make_event()
         assert event.name == "Test Event"
         assert event.event_type is EventType.WEDDING
-        assert event.status is EventStatus.DRAFT
+        assert event.status is EventStatus.ACTIVE
         assert event.is_deleted is False
         assert event.venue is None
         assert event.expected_guests == 0
@@ -104,9 +104,9 @@ class TestEventCreateFactory:
         event = make_created_event()
         assert len(event.pull_events()) == 1
 
-    def test_create_event_starts_in_draft_status(self):
+    def test_create_event_starts_in_active_status(self):
         event = make_created_event()
-        assert event.status is EventStatus.DRAFT
+        assert event.status is EventStatus.ACTIVE
 
     def test_create_event_is_not_deleted(self):
         event = make_created_event()

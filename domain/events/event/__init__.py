@@ -1,12 +1,10 @@
 """Event aggregate.
 
-Provides the core Event entity, value objects, errors, and the status
-state machine for event lifecycle management.
+No DRAFT status exists. All events are created as ACTIVE.
 """
 
 from domain.events.event.entity import (
     Event,
-    EventActivated,
     EventArchived,
     EventCancelled,
     EventCloned,
@@ -35,10 +33,8 @@ from domain.events.event.status import (
 )
 from domain.events.event.value_objects import EventType
 
-# Re-export for convenience — these are the public API of this package.
 __all__ = [
     "Event",
-    "EventActivated",
     "EventAlreadyDeleted",
     "EventArchived",
     "EventCancelled",

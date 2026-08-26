@@ -176,9 +176,6 @@ class _EventCommandFacade:
 
     # ── Explicit lifecycle methods ──────────────────────────────
 
-    def activate_event(self, cmd):
-        return self._event.activate_event(cmd)
-
     def complete_event(self, cmd):
         return self._event.complete_event(cmd)
 

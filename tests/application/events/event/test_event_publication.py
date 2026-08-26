@@ -90,16 +90,16 @@ class TestDispatchOnMutations:
         dispatched_event = dispatcher.dispatch.call_args[0][0]
         assert dispatched_event.event_id == event.id
 
-    def test_activate_dispatches_event_activated(self, handler):
-        """activate_event() calls event.activate() which records EventActivated."""
-        from application.events.event.commands import ActivateEventCommand
+    def test_complete_dispatches_event_completed(self, handler):
+        """complete_event() calls event.complete() which records EventCompleted."""
+        from application.events.event.commands import CompleteEventCommand
         h, repo, dispatcher = handler
         planner = uuid.uuid4()
         event = _event(planner_id=planner)
         repo.get_by_id.return_value = event
         repo.save.side_effect = lambda e: e
 
-        h.activate_event(ActivateEventCommand(event_id=event.id, actor_id=planner))
+        h.complete_event(CompleteEventCommand(event_id=event.id, actor_id=planner))
 
         dispatcher.dispatch.assert_called_once()
         dispatched_event = dispatcher.dispatch.call_args[0][0]

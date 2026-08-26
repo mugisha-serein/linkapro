@@ -47,18 +47,18 @@ class TestToEventDto:
     def test_status_always_reflects_domain_state(self):
         e = _event()
         dto = to_event_dto(e)
-        assert dto.status == "draft"
-
-        e.activate()
-        dto = to_event_dto(e)
         assert dto.status == "active"
 
-    def test_status_never_defaults_to_active(self):
-        """Regression: mapper must not silently manufacture 'active' status."""
+        e.complete()
+        dto = to_event_dto(e)
+        assert dto.status == "completed"
+
+    def test_status_never_defaults_to_something_else(self):
+        """Regression: mapper must not silently manufacture status."""
         e = _event()
         dto = to_event_dto(e)
         assert dto.status == e.status.value
-        assert dto.status != "active" or e.status is EventStatus.ACTIVE
+        assert dto.status == "active"
 
     def test_total_budget_preserves_decimal_precision(self):
         e = _event(total_budget=Money("123456789.12"))

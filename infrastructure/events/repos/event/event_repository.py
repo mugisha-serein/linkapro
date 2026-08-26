@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from datetime import date
 
 from django.conf import settings as django_settings
 from django.core.exceptions import ObjectDoesNotExist
@@ -15,6 +16,13 @@ from domain.events.shared.money import Money
 from interface.events.models import Event as DjangoEvent
 
 logger = logging.getLogger(__name__)
+
+
+# Legacy status mapping: 'draft' in the database → ACTIVE in the domain.
+# Historical events created before the DRAFT removal are hydrated as ACTIVE.
+_STATUS_MAP: dict[str, EventStatus] = {
+    "draft": EventStatus.ACTIVE,
+}
 
 
 class EventRepository(IEventRepository):
@@ -31,6 +39,15 @@ class EventRepository(IEventRepository):
         ).select_related("planner")
         return [self._to_domain(e) for e in events]
 
+    def list_active_due_events(self, due_date: date) -> list[DomainEvent]:
+        """Return ACTIVE events whose event_date <= due_date."""
+        events = DjangoEvent.objects.filter(
+            status=EventStatus.ACTIVE.value,
+            event_date__lte=due_date,
+            is_deleted=False,
+        ).select_related("planner")
+        return [self._to_domain(e) for e in events]
+
     def save(self, domain_event: DomainEvent) -> DomainEvent:
         try:
             django_event = DjangoEvent.objects.get(id=domain_event.id)
@@ -42,17 +59,14 @@ class EventRepository(IEventRepository):
         django_event.event_type = domain_event.event_type.value
         django_event.event_date = domain_event.event_date
         django_event.venue = domain_event.venue
-        # Country: use domain value or fall back to Django model default.
         django_event.country = domain_event.country or getattr(
             django_settings, "DEFAULT_EVENT_COUNTRY", "Rwanda"
         )
-        # Currency: use domain value or fall back to Django model default.
         django_event.currency = domain_event.currency or getattr(
             django_settings, "DEFAULT_CURRENCY", "RWF"
         )
         django_event.expected_guests = domain_event.expected_guests
         django_event.total_budget = domain_event.total_budget.amount
-        # Status is always present on domain Event — no hasattr fallback.
         django_event.status = domain_event.status.value
         django_event.is_deleted = domain_event.is_deleted
         if domain_event.is_deleted and not django_event.deleted_at:
@@ -66,8 +80,6 @@ class EventRepository(IEventRepository):
 
     @staticmethod
     def _safe_event_type(raw: str) -> EventType:
-        """Convert a raw string to EventType, falling back to OTHER for
-        unknown values instead of crashing the entire listing."""
         try:
             return EventType(raw)
         except ValueError:
@@ -77,9 +89,26 @@ class EventRepository(IEventRepository):
             )
             return EventType.OTHER
 
+    @staticmethod
+    def _safe_status(raw: str) -> EventStatus:
+        """Convert a raw status string to EventStatus.
+
+        Maps legacy 'draft' → ACTIVE. Unknown values fall back to ACTIVE
+        with a warning to avoid crashing the entire listing.
+        """
+        if raw in _STATUS_MAP:
+            return _STATUS_MAP[raw]
+        try:
+            return EventStatus(raw)
+        except ValueError:
+            logger.warning(
+                "Unknown status %r in database — falling back to ACTIVE",
+                raw,
+            )
+            return EventStatus.ACTIVE
+
     def _to_domain(self, model: DjangoEvent) -> DomainEvent:
-        # Explicit enum conversion — no fallback to DRAFT.
-        status = EventStatus(model.status)
+        status = self._safe_status(model.status)
 
         return DomainEvent(
             id=model.id,

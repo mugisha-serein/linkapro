@@ -1,21 +1,12 @@
-"""Event-only command handlers for the event planning application layer.
+"""Event command handlers.
 
-Each handler follows the same pattern:
-1. Load the event
-2. Verify existence
-3. Verify actor authorization
-4. Call the sanctioned Domain method
-5. Save through repository
-6. Handle domain events using the existing UoW/outbox architecture
-7. Return EventDTO
-8. Never return a Domain Event entity to Interface
+No DRAFT status exists. All events are created as ACTIVE.
 """
 
 import logging
 import uuid
 
 from application.events.event.commands import (
-    ActivateEventCommand,
     ArchiveEventCommand,
     CancelEventCommand,
     CloneEventCommand,
@@ -60,7 +51,7 @@ class EventCommandHandlers:
     # ── Create ────────────────────────────────────────────────────
 
     def create_event(self, cmd: CreateEventCommand) -> EventDTO:
-        """Create a new event. Ownership is derived from actor_id."""
+        """Create a new ACTIVE event."""
         event = Event.create(
             id=uuid.uuid4(),
             planner_id=cmd.actor_id,
@@ -106,16 +97,6 @@ class EventCommandHandlers:
         self._dispatch_events(event)
         return to_event_dto(saved)
 
-    # ── Activate ──────────────────────────────────────────────────
-
-    def activate_event(self, cmd: ActivateEventCommand) -> EventDTO:
-        """Activate a DRAFT event → ACTIVE."""
-        event = self._load_and_authorize_write(cmd.event_id, cmd.actor_id)
-        event.activate()
-        saved = self.event_repo.save(event)
-        self._dispatch_events(event)
-        return to_event_dto(saved)
-
     # ── Complete ──────────────────────────────────────────────────
 
     def complete_event(self, cmd: CompleteEventCommand) -> EventDTO:
@@ -129,7 +110,7 @@ class EventCommandHandlers:
     # ── Cancel ────────────────────────────────────────────────────
 
     def cancel_event(self, cmd: CancelEventCommand) -> EventDTO:
-        """Cancel a DRAFT event → CANCELLED."""
+        """Cancel an ACTIVE event → CANCELLED."""
         event = self._load_and_authorize_write(cmd.event_id, cmd.actor_id)
         event.cancel()
         saved = self.event_repo.save(event)
@@ -149,10 +130,7 @@ class EventCommandHandlers:
     # ── Delete ────────────────────────────────────────────────────
 
     def delete_event(self, cmd: DeleteEventCommand) -> None:
-        """Soft-delete a DRAFT event.
-
-        Only the event owner can delete — co-planners are not permitted.
-        """
+        """Soft-delete an ACTIVE event."""
         require_owner_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
@@ -168,7 +146,7 @@ class EventCommandHandlers:
     # ── Restore ───────────────────────────────────────────────────
 
     def restore_event(self, cmd: RestoreEventCommand) -> EventDTO:
-        """Restore a soft-deleted DRAFT event."""
+        """Restore a soft-deleted ACTIVE event."""
         require_owner_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
@@ -185,12 +163,7 @@ class EventCommandHandlers:
     # ── Clone ─────────────────────────────────────────────────────
 
     def clone_event(self, cmd: CloneEventCommand) -> EventDTO:
-        """Clone an event into a new DRAFT event.
-
-        The clone gets a new UUID, the authenticated actor as owner,
-        DRAFT status, and business details from the source.
-        Deleted source events cannot be cloned.
-        """
+        """Clone an event into a new ACTIVE event."""
         source = self.event_repo.get_by_id(cmd.event_id)
         if not source:
             raise EventNotFound("Source event not found")
@@ -236,7 +209,6 @@ class EventCommandHandlers:
     def _load_and_authorize_write(
         self, event_id: uuid.UUID, actor_id: uuid.UUID
     ) -> Event:
-        """Load event, verify existence, verify write authorization."""
         event = self.event_repo.get_by_id(event_id)
         if not event:
             raise EventNotFound("Event not found")
@@ -249,11 +221,5 @@ class EventCommandHandlers:
         return event
 
     def _dispatch_events(self, event: Event) -> None:
-        """Dispatch domain events recorded by the aggregate.
-
-        Callers MUST invoke this inside a transaction.atomic() block
-        for the outbox to provide reliable persistence/publication
-        consistency.
-        """
         for domain_event in event.pull_events():
             self.event_dispatcher.dispatch(domain_event)

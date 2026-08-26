@@ -1,9 +1,12 @@
 """Event lifecycle status with transition rules.
 
-Valid transitions per the authoritative lifecycle matrix:
-    DRAFT  → ACTIVE
-    DRAFT  → CANCELLED
-    ACTIVE → COMPLETED
+No DRAFT status exists. All events are created as ACTIVE.
+
+Valid transitions:
+    ACTIVE → COMPLETED   (automatic when event_date has passed, or manual)
+    ACTIVE → CANCELLED
+    ACTIVE → DELETED     (soft delete)
+
     COMPLETED → ARCHIVED
 
 Terminal states (no transitions out):
@@ -19,7 +22,6 @@ from domain.events.event.errors import InvalidStatusTransition
 
 
 class EventStatus(str, Enum):
-    DRAFT = "draft"
     ACTIVE = "active"
     COMPLETED = "completed"
     ARCHIVED = "archived"
@@ -28,8 +30,7 @@ class EventStatus(str, Enum):
 
 # Allowed transitions: source → set of valid targets.
 _TRANSITIONS: dict[EventStatus, set[EventStatus]] = {
-    EventStatus.DRAFT: {EventStatus.ACTIVE, EventStatus.CANCELLED},
-    EventStatus.ACTIVE: {EventStatus.COMPLETED},
+    EventStatus.ACTIVE: {EventStatus.COMPLETED, EventStatus.CANCELLED},
     EventStatus.COMPLETED: {EventStatus.ARCHIVED},
     EventStatus.ARCHIVED: set(),
     EventStatus.CANCELLED: set(),
