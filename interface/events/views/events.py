@@ -395,6 +395,28 @@ class DashboardSummaryView(APIView):
 # ---------------------------------------------------------------------------
 
 
+# Checklist domain errors that map to 400 responses.
+from application.events.shared.authorization import AuthorizationError
+from domain.events.checklists.errors import (
+    ChecklistCompletedError,
+    ChecklistNotDeletable,
+    ChecklistNotEditable,
+    InvalidChecklistDueDate,
+)
+_CHECKLIST_DOMAIN_ERRORS = (
+    InvalidEventDetails,
+    EventNotFound,
+    UnauthorizedMutation,
+    InvalidChecklistItem,
+    ChecklistNotFound,
+    ChecklistCompletedError,
+    ChecklistNotDeletable,
+    ChecklistNotEditable,
+    InvalidChecklistDueDate,
+    AuthorizationError,
+)
+
+
 class ChecklistListCreateView(APIView):
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
@@ -414,13 +436,7 @@ class ChecklistListCreateView(APIView):
                 command_handlers = get_command_handlers()
                 checklist = command_handlers.create_checklist(cmd)
                 uow.commit()
-        except (
-            InvalidEventDetails,
-            EventNotFound,
-            UnauthorizedMutation,
-            InvalidChecklistItem,
-            ChecklistNotFound,
-        ) as exc:
+        except _CHECKLIST_DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             serialize_checklist_dto(checklist), status=status.HTTP_201_CREATED
@@ -455,13 +471,7 @@ class ChecklistItemListCreateView(APIView):
                 command_handlers = get_command_handlers()
                 item = command_handlers.add_checklist_item(cmd)
                 uow.commit()
-        except (
-            InvalidEventDetails,
-            EventNotFound,
-            UnauthorizedMutation,
-            InvalidChecklistItem,
-            ChecklistNotFound,
-        ) as exc:
+        except _CHECKLIST_DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(
             serialize_checklist_item_dto(item), status=status.HTTP_201_CREATED
@@ -491,15 +501,30 @@ class ChecklistItemDetailView(APIView):
                 command_handlers = get_command_handlers()
                 saved = command_handlers.update_checklist_item(cmd)
                 uow.commit()
-        except (
-            InvalidEventDetails,
-            EventNotFound,
-            UnauthorizedMutation,
-            InvalidChecklistItem,
-            ChecklistNotFound,
-        ) as exc:
+        except _CHECKLIST_DOMAIN_ERRORS as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(serialize_checklist_item_dto(saved))
+
+
+class ChecklistCompleteView(APIView):
+    """POST to mark a checklist as completed."""
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
+    def post(self, request, event_id, checklist_id):
+        from application.events.checklists.commands import CompleteChecklistCommand
+        try:
+            with get_unit_of_work() as uow:
+                cmd = CompleteChecklistCommand(
+                    checklist_id=checklist_id,
+                    event_id=event_id,
+                    actor_id=request.user.id,
+                )
+                command_handlers = get_command_handlers()
+                checklist = command_handlers.complete_checklist(cmd)
+                uow.commit()
+        except _CHECKLIST_DOMAIN_ERRORS as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(serialize_checklist_dto(checklist))
 
 
 # ---------------------------------------------------------------------------

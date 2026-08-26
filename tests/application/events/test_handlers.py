@@ -127,6 +127,7 @@ def _checklist(checklist_id=None, event_id=None) -> Checklist:
         id=checklist_id or uuid.uuid4(),
         event_id=event_id or uuid.uuid4(),
         name="Planning",
+        due_date=date(2030, 6, 1),
     )
 
 
@@ -299,7 +300,7 @@ def test_create_checklist_saves_new_checklist_and_dispatches_checklist_created(
     repos["event"].get_by_id.return_value = _event(event_id, planner_id)
 
     result = checklist_handlers.create_checklist(
-        CreateChecklistCommand(event_id=event_id, actor_id=planner_id, name="Setup")
+        CreateChecklistCommand(event_id=event_id, actor_id=planner_id, name="Setup", due_date=date(2030, 6, 1))
     )
 
     saved = repos["checklist"].save.call_args.args[0]
@@ -309,11 +310,12 @@ def test_create_checklist_saves_new_checklist_and_dispatches_checklist_created(
     assert result.id == saved.id
     assert result.name == "Setup"
 
-    dispatched = repos["dispatcher"].dispatch.call_args.args[0]
-    assert repos["dispatcher"].method_calls == [call.dispatch(dispatched)]
-    assert isinstance(dispatched, ChecklistCreated)
-    assert dispatched.checklist_id == saved.id
-    assert dispatched.event_id == event_id
+    # Two dispatches: ChecklistCreated + ChecklistCategoryDetermined
+    assert repos["dispatcher"].dispatch.call_count == 2
+    first_dispatched = repos["dispatcher"].dispatch.call_args_list[0].args[0]
+    assert isinstance(first_dispatched, ChecklistCreated)
+    assert first_dispatched.checklist_id == saved.id
+    assert first_dispatched.event_id == event_id
 
 
 def test_add_checklist_item_lists_existing_items_saves_next_order_and_dispatches_no_event(

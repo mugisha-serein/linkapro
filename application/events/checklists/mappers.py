@@ -12,6 +12,12 @@ def to_checklist_dto(c: Checklist) -> ChecklistDTO:
         priority=c.priority.value,
         assigned_to=c.assigned_to,
         category=c.category.value,
+        status=c.status.value,
+        completed_at=c.completed_at,
+        completed_by=str(c.completed_by) if c.completed_by else None,
+        is_deleted=c.is_deleted,
+        created_at=c.created_at,
+        updated_at=c.updated_at,
     )
 
 
