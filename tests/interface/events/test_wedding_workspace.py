@@ -243,7 +243,7 @@ def test_wedding_event_creation_rolls_back_when_workspace_clone_fails(
         )
 
     monkeypatch.setattr(
-        "interface.events.views.events.generate_event_workspace", clone_failure
+        "interface.events.workspace_service.generate_event_workspace", clone_failure
     )
     response = client.post(
         reverse("event-list"),

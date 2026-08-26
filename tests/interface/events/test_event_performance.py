@@ -95,7 +95,7 @@ class TestEventListPerformance:
         api_client.force_authenticate(user=planner)
 
         with CaptureQueriesContext(connection) as ctx:
-            resp = api_client.get(reverse("event-list") + "?status=draft")
+            resp = api_client.get(reverse("event-list") + "?status=active")
 
         assert resp.status_code == 200
         query_count = len(ctx)

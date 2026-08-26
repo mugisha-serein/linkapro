@@ -112,7 +112,7 @@ class TestDeletedEventRetrieval:
         api_client.delete(reverse("event-detail", args=[event.id]))
         response = api_client.get(reverse("event-detail", args=[event.id]))
         assert response.status_code == 200
-        assert response.data["status"] == "draft"
+        assert response.data["status"] == "active"
 
     def test_deleted_event_not_accessible_via_bulk_transition(self, api_client, planner, event):
         api_client.force_authenticate(user=planner)

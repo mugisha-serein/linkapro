@@ -9,7 +9,6 @@ from application.events.checklists.commands import (
     CreateChecklistCommand,
 )
 from application.events.event.commands import (
-    ActivateEventCommand,
     ArchiveEventCommand,
     CancelEventCommand,
     CloneEventCommand,
@@ -154,13 +153,6 @@ class UpdateEventSerializer(serializers.Serializer):
 
 
 # ── Lifecycle serializers ────────────────────────────────────────
-
-
-class ActivateEventSerializer(serializers.Serializer):
-    """No input required — the event_id comes from the URL."""
-
-    def to_command(self, event_id, actor_id):
-        return ActivateEventCommand(event_id=event_id, actor_id=actor_id)
 
 
 class CompleteEventSerializer(serializers.Serializer):

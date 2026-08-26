@@ -27,7 +27,7 @@ def planner():
 
 @pytest.fixture
 def event(planner):
-    return create_event(planner=planner, name="Original Name", status="draft")
+    return create_event(planner=planner, name="Original Name", status="active")
 
 
 # ---------------------------------------------------------------------------

@@ -162,7 +162,8 @@ class TestListMyEventsDtoMapping:
         types = [e.event_type for e in result]
         assert types == ["wedding", "travel", "corporate", "other"]
 
-    def test_status_draft_maps_correctly(self, handler, repos):
+    def test_status_active_maps_as_default(self, handler, repos):
+        """New events are ACTIVE by default — verify the DTO reflects that."""
         event_repo, _ = repos
         planner = uuid.uuid4()
         event_repo.list_by_planner.return_value = [
@@ -171,7 +172,7 @@ class TestListMyEventsDtoMapping:
 
         result = handler.list_my_events(actor_id=planner)
 
-        assert result[0].status == "draft"
+        assert result[0].status == "active"
 
     def test_status_active_maps_correctly(self, handler, repos):
         event_repo, _ = repos

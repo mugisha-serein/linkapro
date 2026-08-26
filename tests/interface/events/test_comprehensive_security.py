@@ -215,18 +215,8 @@ class TestDuplicateOperations:
 class TestInvalidStateTransitions:
     """Invalid event status transitions must be rejected by the domain."""
 
-    def test_draft_to_completed_rejected(self, api_client, owner, event):
-        """Cannot skip ACTIVE and go directly from DRAFT to COMPLETED."""
-        api_client.force_authenticate(user=owner)
-        resp = api_client.post(
-            reverse("event-status-transition", args=[event.id]),
-            {"status": "completed"},
-            format="json",
-        )
-        assert resp.status_code == 400
-
-    def test_draft_to_archived_rejected(self, api_client, owner, event):
-        """Cannot go directly from DRAFT to ARCHIVED."""
+    def test_active_to_archived_rejected(self, api_client, owner, event):
+        """Cannot skip COMPLETED and go directly from ACTIVE to ARCHIVED."""
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-status-transition", args=[event.id]),
@@ -235,19 +225,12 @@ class TestInvalidStateTransitions:
         )
         assert resp.status_code == 400
 
-    def test_active_to_draft_rejected(self, api_client, owner, event):
-        """Cannot go backwards from ACTIVE to DRAFT."""
+    def test_invalid_status_string_rejected(self, api_client, owner, event):
+        """Invalid status strings must be rejected."""
         api_client.force_authenticate(user=owner)
-        # First activate
-        api_client.post(
-            reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
-            format="json",
-        )
-        # Then try to go back to draft
         resp = api_client.post(
             reverse("event-status-transition", args=[event.id]),
-            {"status": "draft"},
+            {"status": "nonexistent"},
             format="json",
         )
         assert resp.status_code == 400
@@ -310,7 +293,7 @@ class TestUnauthorizedStatusChanges:
         api_client.force_authenticate(user=co_planner)
         resp = api_client.post(
             reverse("event-status-transition", args=[collaborator_event.id]),
-            {"status": "active"},
+            {"status": "completed"},
             format="json",
         )
         # Co-planners are allowed to transition status via application layer
@@ -332,13 +315,13 @@ class TestUnauthorizedStatusChanges:
         api_client.force_authenticate(user=attacker)
         resp = api_client.post(
             reverse("event-bulk-status-transition"),
-            {"event_ids": [str(event.id)], "status": "active"},
+            {"event_ids": [str(event.id)], "status": "completed"},
             format="json",
         )
         assert resp.status_code == 200
         # The event should NOT have been transitioned
         event.refresh_from_db()
-        assert event.status == "draft"
+        assert event.status == "active"
 
 
 # ═══════════════════════════════════════════════════════════════════════════

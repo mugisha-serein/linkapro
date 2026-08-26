@@ -30,17 +30,6 @@ def planner():
 
 
 class TestValidTransitions:
-    def test_draft_to_active(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
-        api_client.force_authenticate(user=planner)
-        response = api_client.post(
-            reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
-            format="json",
-        )
-        assert response.status_code == 200
-        assert response.data["status"] == "active"
-
     def test_active_to_completed(self, api_client, planner):
         event = create_event(planner=planner, status="active")
         api_client.force_authenticate(user=planner)
@@ -63,8 +52,8 @@ class TestValidTransitions:
         assert response.status_code == 200
         assert response.data["status"] == "archived"
 
-    def test_draft_to_cancelled(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
+    def test_active_to_cancelled(self, api_client, planner):
+        event = create_event(planner=planner, status="active")
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-status-transition", args=[event.id]),
@@ -74,17 +63,6 @@ class TestValidTransitions:
         assert response.status_code == 200
         assert response.data["status"] == "cancelled"
 
-    def test_active_to_cancelled_returns_400(self, api_client, planner):
-        """ACTIVE → CANCELLED is NOT allowed. Only DRAFT → CANCELLED."""
-        event = create_event(planner=planner, status="active")
-        api_client.force_authenticate(user=planner)
-        response = api_client.post(
-            reverse("event-status-transition", args=[event.id]),
-            {"status": "cancelled"},
-            format="json",
-        )
-        assert response.status_code == 400
-
 
 # ---------------------------------------------------------------------------
 # Invalid transitions
@@ -92,18 +70,8 @@ class TestValidTransitions:
 
 
 class TestInvalidTransitions:
-    def test_draft_to_completed_returns_400(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
-        api_client.force_authenticate(user=planner)
-        response = api_client.post(
-            reverse("event-status-transition", args=[event.id]),
-            {"status": "completed"},
-            format="json",
-        )
-        assert response.status_code == 400
-
-    def test_draft_to_archived_returns_400(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
+    def test_active_to_archived_returns_400(self, api_client, planner):
+        event = create_event(planner=planner, status="active")
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-status-transition", args=[event.id]),
@@ -133,7 +101,7 @@ class TestInvalidTransitions:
         assert response.status_code == 400
 
     def test_invalid_status_value_returns_400(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
+        event = create_event(planner=planner, status="active")
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-status-transition", args=[event.id]),
@@ -150,7 +118,7 @@ class TestInvalidTransitions:
 
 class TestTransitionOwnership:
     def test_cannot_transition_other_users_event(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
+        event = create_event(planner=planner, status="active")
         other_user = create_user(role="planner")
         api_client.force_authenticate(user=other_user)
         response = api_client.post(
@@ -181,7 +149,7 @@ class TestBulkTransition:
 
     def test_bulk_transition_partial_failure(self, api_client, planner):
         e1 = create_event(planner=planner, status="completed")
-        e2 = create_event(planner=planner, status="draft")
+        e2 = create_event(planner=planner, status="active")
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-bulk-status-transition"),
