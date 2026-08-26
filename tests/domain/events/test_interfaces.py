@@ -43,7 +43,7 @@ def _event() -> Event:
 
 
 def _checklist() -> Checklist:
-    return Checklist(id=uuid.uuid4(), event_id=uuid.uuid4(), name="Planning")
+    return Checklist(id=uuid.uuid4(), event_id=uuid.uuid4(), name="Planning", due_date=date(2030, 6, 1))
 
 
 def _checklist_item() -> ChecklistItem:
@@ -104,7 +104,9 @@ CONTRACTS = [
         repository=IChecklistRepository,
         methods={
             "get_by_id": ([("checklist_id", uuid.UUID)], Checklist | None),
+            "get_by_id_include_deleted": ([("checklist_id", uuid.UUID)], Checklist | None),
             "list_by_event": ([("event_id", uuid.UUID)], list[Checklist]),
+            "list_pending_overdue": ([("as_of_date", date)], list[Checklist]),
             "save": ([("checklist", Checklist)], Checklist),
             "delete": ([("checklist_id", uuid.UUID)], type(None)),
         },

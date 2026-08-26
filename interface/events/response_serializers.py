@@ -53,6 +53,12 @@ def serialize_checklist_dto(dto):
         "priority": getattr(dto, "priority", "medium"),
         "assigned_to": getattr(dto, "assigned_to", None),
         "category": getattr(dto, "category", "other"),
+        "status": getattr(dto, "status", "pending"),
+        "completed_at": (
+            dto.completed_at.isoformat() if getattr(dto, "completed_at", None) else None
+        ),
+        "completed_by": str(dto.completed_by) if getattr(dto, "completed_by", None) else None,
+        "is_deleted": getattr(dto, "is_deleted", False),
         "created_at": getattr(dto, "created_at", None) and dto.created_at.isoformat(),
         "updated_at": getattr(dto, "updated_at", None) and dto.updated_at.isoformat(),
     }

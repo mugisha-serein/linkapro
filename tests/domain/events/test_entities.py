@@ -239,6 +239,7 @@ class TestChecklist:
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
             name="Before",
+            due_date=date(2030, 4, 1),
         )
         frozen_time = datetime(2025, 4, 1, 10, 0, 0, tzinfo=UTC)
 
@@ -254,6 +255,7 @@ class TestChecklist:
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
             name="Before",
+            due_date=date(2030, 4, 1),
         )
 
         with pytest.raises(InvalidChecklistItem, match="must not be blank"):
@@ -268,6 +270,7 @@ class TestChecklist:
                 id=uuid.uuid4(),
                 event_id=uuid.uuid4(),
                 name="",
+                due_date=date(2030, 4, 1),
             )
 
     def test_constructor_rejects_whitespace_only_name(self):
@@ -276,6 +279,7 @@ class TestChecklist:
                 id=uuid.uuid4(),
                 event_id=uuid.uuid4(),
                 name="   ",
+                due_date=date(2030, 4, 1),
             )
 
 

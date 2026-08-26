@@ -845,10 +845,10 @@ class TestSubResourceFuzz:
 
     def test_checklist_item_empty_description(self, api_client, planner, event):
         api_client.force_authenticate(user=planner)
-        # First create a checklist
+        # First create a checklist (due_date is now required)
         resp = api_client.post(
             reverse("event-checklists", args=[event.id]),
-            {"name": "Test"},
+            {"name": "Test", "due_date": "2030-06-01"},
             format="json",
         )
         checklist_id = resp.data["id"]
