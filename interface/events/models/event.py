@@ -142,6 +142,11 @@ class EventVendorAssignment(models.Model):
 
 
 class Checklist(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        OVERDUE = "overdue", "Overdue"
+        COMPLETED = "completed", "Completed"
+
     class Priority(models.TextChoices):
         LOW = "low"
         MEDIUM = "medium"
@@ -163,10 +168,23 @@ class Checklist(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="checklists")
     name = models.CharField(max_length=200)
-    due_date = models.DateField(blank=True, null=True)
+    due_date = models.DateField()
     priority = models.CharField(max_length=20, choices=Priority.choices, default=Priority.MEDIUM)
     assigned_to = models.CharField(max_length=200, blank=True, null=True)
     category = models.CharField(max_length=30, choices=Category.choices, default=Category.OTHER)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+        db_index=True,
+    )
+    completed_at = models.DateTimeField(null=True, blank=True)
+    completed_by = models.ForeignKey(
+        "identity.User", on_delete=models.SET_NULL, null=True, blank=True,
+        related_name="completed_checklists",
+    )
+    is_deleted = models.BooleanField(default=False, db_index=True)
+    deleted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -174,6 +192,8 @@ class Checklist(models.Model):
         indexes = [
             models.Index(fields=["event", "priority"]),
             models.Index(fields=["due_date"]),
+            models.Index(fields=["status", "due_date"]),
+            models.Index(fields=["event", "is_deleted"]),
         ]
 
     def __str__(self):

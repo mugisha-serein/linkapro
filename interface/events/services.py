@@ -194,6 +194,12 @@ class _EventCommandFacade:
     def create_checklist(self, cmd):
         return self._checklist.create_checklist(cmd)
 
+    def complete_checklist(self, cmd):
+        return self._checklist.complete_checklist(cmd)
+
+    def update_checklist(self, cmd):
+        return self._checklist.update_checklist(cmd)
+
     def add_checklist_item(self, cmd):
         return self._checklist.add_checklist_item(cmd)
 

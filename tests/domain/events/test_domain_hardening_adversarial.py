@@ -240,14 +240,14 @@ class TestRsvpEnumBypass:
 class TestBlankNameRejection:
     def test_checklist_blank_name(self):
         with pytest.raises(InvalidChecklistItem, match="must not be blank"):
-            Checklist(id=_uid(), event_id=_uid(), name="")
+            Checklist(id=_uid(), event_id=_uid(), name="", due_date=date(2030, 6, 1))
 
     def test_checklist_whitespace_name(self):
         with pytest.raises(InvalidChecklistItem, match="must not be blank"):
-            Checklist(id=_uid(), event_id=_uid(), name="   ")
+            Checklist(id=_uid(), event_id=_uid(), name="   ", due_date=date(2030, 6, 1))
 
     def test_checklist_rename_blank(self):
-        c = Checklist(id=_uid(), event_id=_uid(), name="Valid")
+        c = Checklist(id=_uid(), event_id=_uid(), name="Valid", due_date=date(2030, 6, 1))
         with pytest.raises(InvalidChecklistItem, match="must not be blank"):
             c.rename("")
         assert c.name == "Valid"

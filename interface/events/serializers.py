@@ -214,10 +214,50 @@ class TransitionEventStatusSerializer(serializers.Serializer):
 
 class CreateChecklistSerializer(serializers.Serializer):
     name = serializers.CharField(max_length=200)
+    due_date = serializers.DateField(required=True)
+    priority = serializers.ChoiceField(
+        choices=[("low", "low"), ("medium", "medium"), ("high", "high"), ("critical", "critical")],
+        default="medium",
+        required=False,
+    )
+    assigned_to = serializers.CharField(max_length=200, required=False, allow_blank=True, allow_null=True)
+    category = serializers.ChoiceField(
+        choices=[
+            ("venue", "venue"), ("catering", "catering"), ("photography", "photography"),
+            ("decor", "decor"), ("entertainment", "entertainment"),
+            ("transportation", "transportation"), ("guest_management", "guest_management"),
+            ("finance", "finance"), ("logistics", "logistics"), ("other", "other"),
+        ],
+        required=False,
+        allow_blank=True,
+        allow_null=True,
+    )
+
+    # Reject protected fields
+    PROTECTED_FIELDS = frozenset({"id", "event_id", "planner_id", "owner_id", "status",
+                                   "is_deleted", "completed_at", "completed_by",
+                                   "created_at", "updated_at"})
+
+    def validate(self, attrs):
+        # Strip protected fields from input
+        for field in self.PROTECTED_FIELDS:
+            attrs.pop(field, None)
+        # Category: None/empty means system resolves
+        category = attrs.get("category")
+        if not category:
+            attrs["category"] = None
+        return attrs
 
     def to_command(self, event_id, actor_id):
+        data = self.validated_data
         return CreateChecklistCommand(
-            event_id=event_id, actor_id=actor_id, name=self.validated_data["name"]
+            event_id=event_id,
+            actor_id=actor_id,
+            name=data["name"],
+            due_date=data["due_date"],
+            priority=data.get("priority", "medium"),
+            assigned_to=data.get("assigned_to") or None,
+            category=data.get("category"),
         )
 
 

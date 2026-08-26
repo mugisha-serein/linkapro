@@ -505,6 +505,15 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasks.event_auto_complete.complete_due_events_task",
         "schedule": crontab(minute="*/5"),  # Every 5 minutes
     },
+    # ── Checklist schedules ─────────────────────────────────────
+    "detect-overdue-checklists": {
+        "task": "tasks.checklist_overdue.detect_overdue_checklists",
+        "schedule": crontab(minute="*/5"),  # Every 5 minutes
+    },
+    "schedule-checklist-reminders": {
+        "task": "tasks.checklist_reminders.schedule_checklist_reminders",
+        "schedule": crontab(minute="0", hour="*/2"),  # Every 2 hours
+    },
 }
 
 

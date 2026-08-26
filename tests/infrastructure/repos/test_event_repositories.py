@@ -148,6 +148,7 @@ class TestDjangoChecklistRepository:
             id=uuid.uuid4(),
             event_id=event.id,
             name="To Do",
+            due_date=date(2030, 6, 1),
         )
         saved = repo.save(checklist)
         assert saved.name == "To Do"
@@ -163,7 +164,7 @@ class TestDjangoChecklistRepository:
             planner=user, name="Event", event_type="wedding", event_date="2025-01-01"
         )
         repo = ChecklistRepository()
-        checklist = Checklist(id=uuid.uuid4(), event_id=event.id, name="To Do")
+        checklist = Checklist(id=uuid.uuid4(), event_id=event.id, name="To Do", due_date=date(2030, 6, 1))
         repo.save(checklist)
         repo.delete(checklist.id)
         assert repo.get_by_id(checklist.id) is None
@@ -179,7 +180,7 @@ class TestDjangoChecklistItemRepository:
         )
         from interface.events.models import Checklist as DjangoChecklist
 
-        checklist = DjangoChecklist.objects.create(event=event, name="Checklist")
+        checklist = DjangoChecklist.objects.create(event=event, name="Checklist", due_date=date(2030, 6, 1))
         repo = ChecklistItemRepository()
         item = ChecklistItem(
             id=uuid.uuid4(),
@@ -205,7 +206,7 @@ class TestDjangoChecklistItemRepository:
         )
         from interface.events.models import Checklist as DjangoChecklist
 
-        checklist = DjangoChecklist.objects.create(event=event, name="Checklist")
+        checklist = DjangoChecklist.objects.create(event=event, name="Checklist", due_date=date(2030, 6, 1))
         repo = ChecklistItemRepository()
         repo.save(
             ChecklistItem(
