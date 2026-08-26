@@ -501,6 +501,10 @@ CELERY_BEAT_SCHEDULE = {
         "task": "tasks.event_domain_events.retry_due_event_domain_events_task",
         "schedule": crontab(minute="*/2"),  # Every 2 minutes
     },
+    "complete-due-events": {
+        "task": "tasks.event_auto_complete.complete_due_events_task",
+        "schedule": crontab(minute="*/5"),  # Every 5 minutes
+    },
 }
 
 

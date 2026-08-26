@@ -62,7 +62,7 @@ def make_event():
             "event_date": "2030-12-25",
             "country": "Rwanda",
             "currency": "RWF",
-            "status": "draft",
+            "status": "active",
         }
         defaults.update(kwargs)
         return Event.objects.create(planner=planner, **defaults)
@@ -75,32 +75,32 @@ def make_event():
 # ---------------------------------------------------------------------------
 class TestEventStatusFilter:
     def test_filter_by_single_status(self, api_client, planner, make_event):
-        make_event(planner, name="Draft 1", status="draft")
         make_event(planner, name="Active 1", status="active")
-        make_event(planner, name="Draft 2", status="draft")
-
-        api_client.force_authenticate(user=planner)
-        resp = api_client.get(reverse("event-list") + "?status=draft")
-
-        assert resp.status_code == 200
-        assert len(resp.data) == 2
-        assert all(e["status"] == "draft" for e in resp.data)
-
-    def test_filter_by_multiple_statuses(self, api_client, planner, make_event):
-        make_event(planner, name="Draft 1", status="draft")
-        make_event(planner, name="Active 1", status="active")
+        make_event(planner, name="Active 2", status="active")
         make_event(planner, name="Completed 1", status="completed")
 
         api_client.force_authenticate(user=planner)
-        resp = api_client.get(reverse("event-list") + "?status=draft,active")
+        resp = api_client.get(reverse("event-list") + "?status=active")
 
         assert resp.status_code == 200
         assert len(resp.data) == 2
-        assert {e["status"] for e in resp.data} == {"draft", "active"}
+        assert all(e["status"] == "active" for e in resp.data)
+
+    def test_filter_by_multiple_statuses(self, api_client, planner, make_event):
+        make_event(planner, name="Active 1", status="active")
+        make_event(planner, name="Active 2", status="active")
+        make_event(planner, name="Completed 1", status="completed")
+
+        api_client.force_authenticate(user=planner)
+        resp = api_client.get(reverse("event-list") + "?status=active,completed")
+
+        assert resp.status_code == 200
+        assert len(resp.data) == 3
+        assert {e["status"] for e in resp.data} == {"active", "completed"}
 
     def test_no_filter_returns_all(self, api_client, planner, make_event):
-        make_event(planner, status="draft")
         make_event(planner, status="active")
+        make_event(planner, status="completed")
 
         api_client.force_authenticate(user=planner)
         resp = api_client.get(reverse("event-list"))
@@ -116,7 +116,7 @@ class TestEventStatusFilter:
         assert "Invalid status filter" in resp.data["status"]
 
     def test_filter_excludes_deleted(self, api_client, planner, make_event):
-        make_event(planner, status="draft")
+        make_event(planner, status="active")
         e = make_event(planner, status="active")
         e.is_deleted = True
         e.save()
@@ -125,7 +125,7 @@ class TestEventStatusFilter:
         resp = api_client.get(reverse("event-list") + "?status=active")
 
         assert resp.status_code == 200
-        assert len(resp.data) == 0
+        assert len(resp.data) == 1
 
 
 # ---------------------------------------------------------------------------
@@ -150,7 +150,7 @@ class TestBulkStatusTransition:
         assert Event.objects.get(id=e2.id).status == "archived"
 
     def test_bulk_with_invalid_transition(self, api_client, planner, make_event):
-        e1 = make_event(planner, name="E1", status="draft")
+        e1 = make_event(planner, name="E1", status="active")
         e2 = make_event(planner, name="E2", status="completed")
 
         api_client.force_authenticate(user=planner)
@@ -186,7 +186,7 @@ class TestBulkStatusTransition:
         assert resp.status_code == 400
 
     def test_bulk_invalid_status(self, api_client, planner, make_event):
-        e = make_event(planner, status="draft")
+        e = make_event(planner, status="active")
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-bulk-status-transition"),

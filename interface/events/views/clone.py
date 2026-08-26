@@ -68,7 +68,7 @@ class EventCloneView(APIView):
                 total_budget=source.total_budget,
                 currency=source.currency,
                 country=source.country,
-                status=Event.Status.DRAFT,
+                status=Event.Status.ACTIVE,
             )
 
             for cl in Checklist.objects.filter(event=source):

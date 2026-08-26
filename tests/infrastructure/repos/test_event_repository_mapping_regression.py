@@ -119,16 +119,16 @@ class TestToDomainMapping:
         domain = repo._to_domain(django_event)
         assert domain.event_type is EventType.OTHER
 
-    def test_status_draft(self, repo, planner_a):
+    def test_status_active_as_default(self, repo, planner_a):
         django_event = DjangoEvent.objects.create(
             planner=planner_a,
             name="Event",
             event_type="wedding",
             event_date=date(2030, 6, 1),
-            status="draft",
+            status="active",
         )
         domain = repo._to_domain(django_event)
-        assert domain.status is EventStatus.DRAFT
+        assert domain.status is EventStatus.ACTIVE
 
     def test_status_active(self, repo, planner_a):
         django_event = DjangoEvent.objects.create(
@@ -313,10 +313,10 @@ class TestListByPlannerRegression:
     def test_event_status_mapped_correctly_in_list(self, repo, planner_a):
         DjangoEvent.objects.create(
             planner=planner_a,
-            name="Draft",
+            name="Completed",
             event_type="wedding",
             event_date=date(2030, 6, 1),
-            status="draft",
+            status="completed",
         )
         DjangoEvent.objects.create(
             planner=planner_a,
@@ -327,5 +327,5 @@ class TestListByPlannerRegression:
         )
         events = repo.list_by_planner(planner_a.id)
         by_name = {e.name: e.status for e in events}
-        assert by_name["Draft"] is EventStatus.DRAFT
+        assert by_name["Completed"] is EventStatus.COMPLETED
         assert by_name["Active"] is EventStatus.ACTIVE

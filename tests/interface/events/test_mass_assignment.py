@@ -76,7 +76,7 @@ class TestEventMassAssignment:
         elif field == "id":
             assert str(event["id"]) != value
         elif field == "status":
-            assert event["status"] == "draft"  # default, not attacker's value
+            assert event["status"] == "active"  # default, not attacker's value
         elif field == "is_deleted":
             assert event.get("is_deleted") in (False, None)
         elif field == "created_at":
@@ -105,7 +105,7 @@ class TestEventMassAssignment:
         if field == "planner_id":
             assert str(resp.data["planner_id"]) == str(owner.id)
         elif field == "status":
-            assert resp.data["status"] == "draft"
+            assert resp.data["status"] == "active"
         elif field == "is_deleted":
             assert resp.data.get("is_deleted") in (False, None)
 

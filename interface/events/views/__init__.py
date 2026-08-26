@@ -25,7 +25,6 @@ from interface.events.views.events import (
     ChecklistItemListCreateView,
     ChecklistListCreateView,
     DashboardSummaryView,
-    EventActivateView,
     EventArchiveView,
     EventBulkStatusTransitionView,
     EventCancelView,
@@ -87,7 +86,6 @@ __all__ = [
     "DashboardSummaryView",
     # workspace
     "EventActivityView",
-    "EventActivateView",
     "EventArchiveView",
     "EventBudgetItemDetailView",
     "EventBudgetItemListView",

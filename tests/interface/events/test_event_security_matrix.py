@@ -133,7 +133,7 @@ class TestAuthorization:
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
+            {"status": "completed"},
             format="json",
         )
         assert resp.status_code == 200
@@ -142,7 +142,7 @@ class TestAuthorization:
         api_client.force_authenticate(user=attacker)
         resp = api_client.post(
             reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
+            {"status": "completed"},
             format="json",
         )
         assert resp.status_code == 404
@@ -209,7 +209,7 @@ class TestMassAssignment:
             format="json",
         )
         assert resp.status_code == 201
-        assert resp.data["status"] == "draft"
+        assert resp.data["status"] == "active"
 
     @pytest.mark.parametrize("field,value", [
         ("is_deleted", True),

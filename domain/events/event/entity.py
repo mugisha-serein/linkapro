@@ -1,16 +1,14 @@
 """Event aggregate — the authoritative gatekeeper for all event invariants.
 
-Design principles
------------------
-* The Event entity is the **single source of truth** for lifecycle rules,
-  identity invariants, and mutation guards.
-* Security-sensitive fields (``planner_id``, ``is_deleted``, ``status``)
-  cannot be set directly from application code — use the explicit domain
-  operations instead.
-* Every public mutation validates preconditions **before** applying changes.
-* Terminal states (archived, cancelled) are immutable except through
-  explicitly permitted operations (e.g. ``restore`` for cancelled events
-  is *not* permitted — once cancelled, always cancelled).
+No DRAFT status exists. All events are created as ACTIVE.
+
+Lifecycle:
+    ACTIVE → COMPLETED   (automatic when event_date has passed, or manual)
+    ACTIVE → CANCELLED
+    ACTIVE → DELETED     (soft delete)
+    COMPLETED → ARCHIVED
+
+Terminal states: CANCELLED, ARCHIVED
 """
 
 import uuid
@@ -76,12 +74,6 @@ class EventUpdated:
 
 
 @dataclass(frozen=True)
-class EventActivated:
-    event_id: uuid.UUID
-    occurred_at: datetime
-
-
-@dataclass(frozen=True)
 class EventCompleted:
     event_id: uuid.UUID
     occurred_at: datetime
@@ -126,10 +118,7 @@ EventBudgetInput = Money | Decimal | int | str | float
 class Event(AggregateRoot):
     """Main event entity owned by a planner.
 
-    All mutations go through explicit domain operations.  Direct attribute
-    assignment on security-sensitive fields (``planner_id``, ``status``,
-    ``is_deleted``, ``event_type``, ``created_at``) raises
-    ``UnauthorizedMutation`` after construction.
+    All events are created as ACTIVE. No DRAFT status exists.
     """
 
     id: uuid.UUID
@@ -145,12 +134,11 @@ class Event(AggregateRoot):
     created_at: datetime = field(default_factory=utc_now)
     updated_at: datetime = field(default_factory=utc_now)
     is_deleted: bool = False
-    status: EventStatus = EventStatus.DRAFT
+    status: EventStatus = EventStatus.ACTIVE
 
     # ── Construction ───────────────────────────────────────────────
 
     def __post_init__(self) -> None:
-        # Validate all invariants before marking as constructed.
         self._validate_planner_id(self.planner_id)
         self._validate_event_type(self.event_type)
         self.total_budget = self._coerce_money(self.total_budget)
@@ -162,24 +150,12 @@ class Event(AggregateRoot):
         self._validate_datetime_tz(self.created_at, "created_at")
         self._validate_datetime_tz(self.updated_at, "updated_at")
         self._validate_event_date(self.event_date)
-        # Mark construction as complete — __setattr__ guards activate now.
         object.__setattr__(self, "_constructed", True)
 
     def __setattr__(self, name: str, value: object) -> None:
-        """Prevent direct mutation of security-sensitive fields.
-
-        During construction (before ``__post_init__`` runs), all attribute
-        assignments are allowed so the dataclass ``__init__`` can populate
-        fields.  After construction, guarded fields can only be changed
-        through explicit domain operations.
-        """
-        # Allow unrestricted assignment during construction and for
-        # non-guarded fields (e.g. name, venue, total_budget, _events).
         if not getattr(self, "_constructed", False) or name not in _GUARDED_FIELDS:
             super().__setattr__(name, value)
             return
-
-        # Post-construction: enforce guards per field category.
         if name in _IMMUTABLE_AFTER_CREATE:
             raise UnauthorizedMutation(
                 f"Cannot directly set '{name}'. "
@@ -202,7 +178,6 @@ class Event(AggregateRoot):
             )
 
     def __init_subclass__(cls, **kwargs: Any) -> None:
-        """Guard against subclass __setattr__ bypass."""
         super().__init_subclass__(**kwargs)
         _original_setattr = Event.__setattr__
         if "__setattr__" not in cls.__dict__:
@@ -221,16 +196,11 @@ class Event(AggregateRoot):
         country: str | None = None,
         currency: str | None = None,
         expected_guests: int = 0,
-        total_budget: EventBudgetInput = Money(0),  # noqa: B008 - Money is an immutable value object
+        total_budget: EventBudgetInput = Money(0),
     ) -> "Event":
-        """Factory method — the only sanctioned way to create an Event.
-
-        Records an ``EventCreated`` domain event for downstream observers.
-        """
-        # Business rule: events cannot be created for past dates.
+        """Factory method — creates an ACTIVE event."""
         cls._validate_event_date(event_date)
         cls._validate_event_date_not_in_past(event_date)
-        # Coerce to Money before construction so the dataclass field type is satisfied.
         budget = Money(str(total_budget)) if isinstance(total_budget, float) else Money(total_budget) if not isinstance(total_budget, Money) else total_budget
         event = cls(
             id=id,
@@ -243,6 +213,7 @@ class Event(AggregateRoot):
             currency=currency,
             expected_guests=expected_guests,
             total_budget=budget,
+            status=EventStatus.ACTIVE,
         )
         event._record_event(
             EventCreated(
@@ -254,11 +225,7 @@ class Event(AggregateRoot):
     # ── Lifecycle operations ───────────────────────────────────────
 
     def transition_status(self, target: EventStatus) -> None:
-        """Transition to a new lifecycle status.
-
-        Validates the transition against the state machine, then applies it.
-        This is the **only** sanctioned way to change ``status``.
-        """
+        """Transition to a new lifecycle status."""
         self._assert_not_deleted("transition status")
         if self.status in _TERMINAL_STATUSES:
             raise EventInTerminalState(
@@ -269,29 +236,22 @@ class Event(AggregateRoot):
         object.__setattr__(self, "status", target)
         self.updated_at = utc_now()
 
-    def activate(self) -> None:
-        """Convenience: transition to ACTIVE. Only DRAFT → ACTIVE is valid."""
-        self.transition_status(EventStatus.ACTIVE)
-        self._record_event(
-            EventActivated(event_id=self.id, occurred_at=utc_now())
-        )
-
     def complete(self) -> None:
-        """Convenience: transition to COMPLETED. Only ACTIVE → COMPLETED is valid."""
+        """Transition ACTIVE → COMPLETED."""
         self.transition_status(EventStatus.COMPLETED)
         self._record_event(
             EventCompleted(event_id=self.id, occurred_at=utc_now())
         )
 
     def cancel(self) -> None:
-        """Convenience: transition to CANCELLED. Only DRAFT → CANCELLED is valid."""
+        """Transition ACTIVE → CANCELLED."""
         self.transition_status(EventStatus.CANCELLED)
         self._record_event(
             EventCancelled(event_id=self.id, occurred_at=utc_now())
         )
 
     def archive(self) -> None:
-        """Convenience: transition to ARCHIVED. Only COMPLETED → ARCHIVED is valid."""
+        """Transition COMPLETED → ARCHIVED."""
         self.transition_status(EventStatus.ARCHIVED)
         self._record_event(
             EventArchived(event_id=self.id, occurred_at=utc_now())
@@ -310,12 +270,10 @@ class Event(AggregateRoot):
         expected_guests: int | None = None,
         total_budget: EventBudgetInput | None = None,
     ) -> None:
-        """Apply attribute changes — rejected when the event is in a terminal status
-        or soft-deleted."""
+        """Apply attribute changes — rejected when terminal or deleted."""
         self._assert_not_terminal("update details")
         self._assert_not_deleted("update details")
 
-        # Validate all new values before applying any changes.
         if name is not None:
             self._validate_name(name)
         if event_type is not None:
@@ -331,10 +289,6 @@ class Event(AggregateRoot):
         if venue is not None:
             self._validate_venue(venue)
 
-        # All validations passed — apply changes atomically.
-        # Use object.__setattr__ for guarded fields to bypass our own
-        # __setattr__ protection.  This is intentional: update_details
-        # is the sanctioned mutation path.
         if name is not None:
             self.name = name
         if event_type is not None:
@@ -357,17 +311,16 @@ class Event(AggregateRoot):
         )
 
     def soft_delete(self) -> None:
-        """Mark this event as soft-deleted.
+        """Soft-delete an ACTIVE event.
 
-        Only DRAFT events that are not already deleted can be soft-deleted.
-        ACTIVE, COMPLETED, CANCELLED, and ARCHIVED events cannot be deleted.
+        Only ACTIVE events that are not already deleted can be soft-deleted.
         """
         if self.is_deleted:
             raise EventAlreadyDeleted(f"Event '{self.name}' is already deleted.")
-        if self.status != EventStatus.DRAFT:
+        if self.status != EventStatus.ACTIVE:
             raise InvalidStatusTransition(
                 f"Cannot delete a {self.status.value} event. "
-                "Only draft events can be deleted."
+                "Only active events can be deleted."
             )
         object.__setattr__(self, "is_deleted", True)
         self.updated_at = utc_now()
@@ -376,18 +329,15 @@ class Event(AggregateRoot):
         )
 
     def restore(self) -> None:
-        """Restore a soft-deleted event.
-
-        Only deleted DRAFT events can be restored.
-        """
+        """Restore a soft-deleted ACTIVE event."""
         if not self.is_deleted:
             raise EventNotDeleted(
                 f"Event '{self.name}' is not deleted — nothing to restore."
             )
-        if self.status != EventStatus.DRAFT:
+        if self.status != EventStatus.ACTIVE:
             raise InvalidStatusTransition(
                 f"Cannot restore a deleted {self.status.value} event. "
-                "Only deleted draft events can be restored."
+                "Only deleted active events can be restored."
             )
         object.__setattr__(self, "is_deleted", False)
         self.updated_at = utc_now()
@@ -405,30 +355,10 @@ class Event(AggregateRoot):
         name: str | None = None,
         event_date: date | None = None,
     ) -> "Event":
-        """Create a new DRAFT Event by cloning business details from source.
-
-        The clone gets:
-        - New UUID
-        - New owner (planner_id)
-        - DRAFT status
-        - is_deleted=False
-        - Business details (name, type, date, venue, guests, budget, country, currency)
-        - Fresh timestamps
-
-        The clone does NOT inherit:
-        - source id
-        - source planner_id / ownership
-        - source status
-        - source is_deleted
-        - source created_at / updated_at
-        - invitation tokens, RSVP responses, collaborators, audit history
-
-        The new event_date must be validated (not in the past).
-        """
+        """Create a new ACTIVE Event by cloning business details from source."""
         clone_name = name or f"{source.name} (Copy)"
         clone_date = event_date or source.event_date
 
-        # Validate the clone's date is not in the past.
         cls._validate_event_date(clone_date)
         cls._validate_event_date_not_in_past(clone_date)
 
@@ -443,6 +373,7 @@ class Event(AggregateRoot):
             currency=source.currency,
             expected_guests=source.expected_guests,
             total_budget=source.total_budget,
+            status=EventStatus.ACTIVE,
         )
         clone._record_event(
             EventCloned(
@@ -462,13 +393,6 @@ class Event(AggregateRoot):
         return self.status not in _TERMINAL_STATUSES and not self.is_deleted
 
     def budget_utilization(self, lines: list[Any] | None = None) -> Decimal:
-        """Return the sum of estimated costs for the given budget lines.
-
-        Callers can compare this against ``total_budget.amount`` to surface
-        overspend warnings — the domain intentionally returns a value rather
-        than enforcing a hard block, because legitimate over-budget entries
-        may exist.
-        """
         if not lines:
             return Decimal(0)
         total = Decimal(0)
@@ -480,15 +404,13 @@ class Event(AggregateRoot):
     # ── Internal guards ────────────────────────────────────────────
 
     def _assert_not_terminal(self, operation: str) -> None:
-        """Raise if the event is in a terminal status."""
         if self.status in _TERMINAL_STATUSES:
             raise EventInTerminalState(
                 f"Cannot {operation} a {self.status.value} event. "
-                "Only draft, active, or completed events can be modified."
+                "Terminal events cannot be modified."
             )
 
     def _assert_not_deleted(self, operation: str) -> None:
-        """Raise if the event is soft-deleted."""
         if self.is_deleted:
             raise InvalidEventState(
                 f"Cannot {operation} a deleted event. Restore the event first."
@@ -521,12 +443,6 @@ class Event(AggregateRoot):
 
     @staticmethod
     def _validate_event_date_not_in_past(event_date: date) -> None:
-        """Business rule: events cannot be created for past dates.
-
-        This check is enforced only during creation and updates, NOT during
-        hydration from the database, so existing events with historical dates
-        can still be loaded.
-        """
         today = utc_now().date()
         if event_date < today:
             raise InvalidEventDate(

@@ -141,7 +141,7 @@ class TestSoftDeletePolicy:
 
 
 class TestEventStatusMapping:
-    def test_draft_status_in_response(self, api_client):
+    def test_active_status_in_response(self, api_client):
         planner = create_user(role="planner")
         event = create_event(planner=planner)
 
@@ -149,11 +149,11 @@ class TestEventStatusMapping:
         response = api_client.get(reverse("event-detail", args=[event.id]))
 
         assert response.status_code == 200
-        assert response.data["status"] == "draft"
+        assert response.data["status"] == "active"
 
     def test_all_valid_statuses_map_correctly(self, api_client):
         planner = create_user(role="planner")
-        for status in ("draft", "active", "completed", "archived", "cancelled"):
+        for status in ("active", "completed", "archived", "cancelled"):
             event = create_event(
                 planner=planner, name=f"Event {status}"
             )
