@@ -21,6 +21,7 @@ from interface.events.views.collaborators import (
 from interface.events.views.events import (
     BudgetLineDetailView,
     BudgetLineListCreateView,
+    ChecklistCompleteView,
     ChecklistItemDetailView,
     ChecklistItemListCreateView,
     ChecklistListCreateView,
@@ -80,6 +81,7 @@ __all__ = [
     # events
     "BudgetLineDetailView",
     "BudgetLineListCreateView",
+    "ChecklistCompleteView",
     "ChecklistItemDetailView",
     "ChecklistItemListCreateView",
     "ChecklistListCreateView",

@@ -7,7 +7,6 @@ from application.events.checklists.mappers import (
 )
 from application.events.shared.authorization import (
     AuthorizationError,
-    require_owner_or_co_planner,
 )
 from domain.events.checklists.interfaces import (
     IChecklistItemRepository,
@@ -39,6 +38,8 @@ class ChecklistQueryHandlers:
         checklist = self.checklist_repo.get_by_id(checklist_id)
         if not checklist:
             return None
+        if checklist.is_deleted:
+            return None
         if actor_id is not None and self.event_repo is not None:
             self._require_read_access(checklist.event_id, actor_id)
         return to_checklist_dto(checklist)
@@ -58,6 +59,8 @@ class ChecklistQueryHandlers:
     ) -> list[ChecklistItemDTO]:
         checklist = self.checklist_repo.get_by_id(checklist_id)
         if not checklist:
+            return []
+        if checklist.is_deleted:
             return []
         if actor_id is not None and self.event_repo is not None:
             self._require_read_access(checklist.event_id, actor_id)

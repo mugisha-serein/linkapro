@@ -21,6 +21,7 @@ from interface.events.models.audit import (
     EventDomainEventOutbox,
     NotificationPreference,
 )
+from interface.events.models.checklist_reminder import ChecklistReminder
 from interface.events.models.event import (
     BudgetLine,
     Checklist,
@@ -59,6 +60,7 @@ __all__ = [
     "BudgetLine",
     "Checklist",
     "ChecklistItem",
+    "ChecklistReminder",
     "Event",
     "EventActivityLog",
     "EventBudgetItem",

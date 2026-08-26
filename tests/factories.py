@@ -54,7 +54,10 @@ def create_event(**kwargs):
 def create_checklist(**kwargs):
     if "event" not in kwargs:
         kwargs["event"] = create_event()
-    defaults = {"name": "Test Checklist"}
+    defaults = {
+        "name": "Test Checklist",
+        "due_date": django_timezone.now().date() + django_timezone.timedelta(days=14),
+    }
     defaults.update(kwargs)
     return Checklist.objects.create(**defaults)
 

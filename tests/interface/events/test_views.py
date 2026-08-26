@@ -90,7 +90,7 @@ class TestEventViews:
             event_type="wedding",
             event_date="2030-01-01",
         )
-        event.checklists.create(name="Venue checklist")
+        event.checklists.create(name="Venue checklist", due_date="2030-06-01")
         self.client.force_authenticate(user=user)
         url = reverse("event-checklists", kwargs={"event_id": event.id})
         response = self.client.get(url)

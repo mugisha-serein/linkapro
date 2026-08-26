@@ -357,6 +357,7 @@ class TestCrossEventIsolation:
             id=uuid.uuid4(),
             event_id=event_a.id,
             name="Checklist A",
+            due_date=date(2030, 6, 1),
         )
         repo.save(checklist)
 
