@@ -175,7 +175,7 @@ class TestChecklistStatusTransitions:
         assert c.status == ChecklistStatus.PENDING
 
     def test_overdue_stays_overdue_on_past_due_date(self):
-        """When an OVERDUE checklist gets another past due_date → stays OVERDUE."""
+        """When an OVERDUE checklist gets a past due_date → rejected, stays OVERDUE."""
         c = Checklist(
             id=uuid.uuid4(),
             event_id=uuid.uuid4(),
@@ -185,7 +185,8 @@ class TestChecklistStatusTransitions:
             _from_database=True,
         )
         past_date = utc_now().date() - timedelta(days=5)
-        c.update_metadata(due_date=past_date)
+        with pytest.raises(InvalidChecklistDueDate):
+            c.update_metadata(due_date=past_date)
         assert c.status == ChecklistStatus.OVERDUE
 
     def test_mark_overdue_idempotent(self):

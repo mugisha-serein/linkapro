@@ -1,12 +1,13 @@
 from django.urls import path
 
 from .views import (
-    BudgetLineDetailView,
-    BudgetLineListCreateView,
-    ChecklistCompleteView,
-    ChecklistItemDetailView,
-    ChecklistItemListCreateView,
-    ChecklistListCreateView,
+        BudgetLineDetailView,
+        BudgetLineListCreateView,
+        ChecklistCompleteView,
+        ChecklistDetailView,
+        ChecklistItemDetailView,
+        ChecklistItemListCreateView,
+        ChecklistListCreateView,
     DashboardSummaryView,
     EventActivityView,
     EventArchiveView,
@@ -229,6 +230,11 @@ urlpatterns = [
         name="event-checklists",
     ),
     path(
+        "<uuid:event_id>/checklists/<uuid:checklist_id>/",
+        ChecklistDetailView.as_view(),
+        name="checklist-detail",
+    ),
+    path(
         "<uuid:event_id>/checklists/<uuid:checklist_id>/complete/",
         ChecklistCompleteView.as_view(),
         name="checklist-complete",
@@ -236,7 +242,7 @@ urlpatterns = [
     path(
         "checklists/<uuid:checklist_id>/",
         ChecklistItemDetailView.as_view(),
-        name="checklist-detail",
+        name="checklist-item-list",
     ),
     path(
         "<uuid:event_id>/budget-lines/",

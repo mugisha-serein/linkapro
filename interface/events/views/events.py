@@ -506,6 +506,34 @@ class ChecklistItemDetailView(APIView):
         return Response(serialize_checklist_item_dto(saved))
 
 
+class ChecklistDetailView(APIView):
+    """PATCH to update checklist details (name, due_date, priority, assigned_to, category).
+
+    Only unfinished (PENDING/OVERDUE) checklists can be edited.
+    COMPLETED checklists reject all edits.
+    """
+    permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
+
+    def patch(self, request, event_id, checklist_id):
+        from interface.events.serializers import UpdateChecklistSerializer
+
+        serializer = UpdateChecklistSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            with get_unit_of_work() as uow:
+                cmd = serializer.to_command(
+                    checklist_id=checklist_id,
+                    event_id=event_id,
+                    actor_id=request.user.id,
+                )
+                command_handlers = get_command_handlers()
+                checklist = command_handlers.update_checklist(cmd)
+                uow.commit()
+        except _CHECKLIST_DOMAIN_ERRORS as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+        return Response(serialize_checklist_dto(checklist))
+
+
 class ChecklistCompleteView(APIView):
     """POST to mark a checklist as completed."""
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]

@@ -141,12 +141,19 @@ class Checklist:
 
         if due_date is not None:
             self._validate_due_date(due_date, creation=False)
+            # Reject past dates on user edits (domain is authoritative)
+            today = utc_now().date()
+            if due_date < today:
+                raise InvalidChecklistDueDate(
+                    f"Due date {due_date.isoformat()} is in the past. "
+                    f"The earliest allowed date is {today.isoformat()} (today)."
+                )
             self.due_date = due_date
             changed = True
-            # OVERDUE → PENDING when due_date is moved to a future date
+            # OVERDUE → PENDING when due_date is moved to today or future
             if (
                 self.status == ChecklistStatus.OVERDUE
-                and due_date >= utc_now().date()
+                and due_date >= today
             ):
                 validate_checklist_transition(
                     self.status, ChecklistStatus.PENDING
