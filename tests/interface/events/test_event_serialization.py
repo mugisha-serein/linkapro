@@ -77,7 +77,7 @@ class TestEventResponseFormat:
     def test_status_is_string(self, api_client, planner, event):
         api_client.force_authenticate(user=planner)
         response = api_client.get(reverse("event-detail", args=[event.id]))
-        assert response.data["status"] == "draft"
+        assert response.data["status"] == "active"
 
     def test_total_budget_is_string(self, api_client, planner, event):
         api_client.force_authenticate(user=planner)

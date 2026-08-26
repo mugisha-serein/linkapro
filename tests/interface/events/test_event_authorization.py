@@ -201,7 +201,7 @@ class TestMassAssignment:
             format="json",
         )
         assert response.status_code == 201
-        assert response.data["status"] == "draft"
+        assert response.data["status"] == "active"
 
     def test_cannot_set_is_deleted_on_update(self, api_client, owner, owner_event):
         api_client.force_authenticate(user=owner)
@@ -223,4 +223,4 @@ class TestMassAssignment:
         )
         assert response.status_code == 200
         owner_event.refresh_from_db()
-        assert owner_event.status == "draft"
+        assert owner_event.status == "active"

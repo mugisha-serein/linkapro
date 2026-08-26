@@ -188,7 +188,7 @@ class TestTransitionStatusErrors:
 
         h, repo, _ = handler
         planner = uuid.uuid4()
-        event = _event(planner_id=planner, status=EventStatus.DRAFT)
+        event = _event(planner_id=planner, status=EventStatus.ACTIVE)
         repo.get_by_id.return_value = event
 
         with pytest.raises((EventInTerminalState, InvalidStatusTransition)):
@@ -197,7 +197,7 @@ class TestTransitionStatusErrors:
                     event_id=event.id, actor_id=planner, target_status="archived"
                 )
             )
-        assert event.status is EventStatus.DRAFT
+        assert event.status is EventStatus.ACTIVE
 
 
 class TestDeleteEventErrors:

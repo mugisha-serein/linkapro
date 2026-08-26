@@ -88,7 +88,7 @@ class TestMassAssignmentProtection:
         )
         if response.status_code == 201:
             event = DjangoEvent.objects.get(id=response.data["id"])
-            assert event.status == "draft"
+            assert event.status == "active"
 
     def test_is_deleted_ignored(self, api_client, planner):
         api_client.force_authenticate(user=planner)
@@ -345,21 +345,21 @@ class TestCreateResponseStructure:
         assert data["venue"] == "Kigali Arena"
         assert data["expected_guests"] == 200
         assert data["total_budget"] == "50000.00"
-        assert data["status"] == "draft"
+        assert data["status"] == "active"
 
-    def test_created_event_starts_as_draft(self, api_client, planner):
+    def test_created_event_starts_as_active(self, api_client, planner):
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-list"),
             {
-                "name": "Draft Test",
+                "name": "Active Test",
                 "event_type": "wedding",
                 "event_date": "2030-01-01",
             },
             format="json",
         )
         assert response.status_code == 201
-        assert response.data["status"] == "draft"
+        assert response.data["status"] == "active"
 
     def test_created_event_not_deleted(self, api_client, planner):
         api_client.force_authenticate(user=planner)

@@ -59,7 +59,7 @@ class TestEventEnumConversion:
             role="planner",
         )
 
-    def _save_django(self, user, status="draft"):
+    def _save_django(self, user, status="active"):
         return DjangoEvent.objects.create(
             planner=user,
             name="Test",
@@ -67,13 +67,6 @@ class TestEventEnumConversion:
             event_date="2025-06-15",
             status=status,
         )
-
-    def test_draft_roundtrip(self):
-        user = self._user()
-        django = self._save_django(user, "draft")
-        repo = EventRepository()
-        domain = repo.get_by_id(django.id)
-        assert domain.status is EventStatus.DRAFT
 
     def test_active_roundtrip(self):
         user = self._user()

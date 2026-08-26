@@ -323,11 +323,11 @@ class TestTransitionStatusAuthorization:
 
         h.transition_status(
             TransitionEventStatusCommand(
-                event_id=event.id, actor_id=planner, target_status="active"
+                event_id=event.id, actor_id=planner, target_status="completed"
             )
         )
 
-        assert event.status is EventStatus.ACTIVE
+        assert event.status is EventStatus.COMPLETED
 
     def test_different_planner_cannot_transition_event(self, cmd_handlers):
         h, repo, _, _ = cmd_handlers
@@ -343,7 +343,7 @@ class TestTransitionStatusAuthorization:
                 )
             )
 
-        assert event.status is EventStatus.DRAFT
+        assert event.status is EventStatus.ACTIVE
         repo.save.assert_not_called()
 
     def test_failed_transition_leaves_status_unchanged(self, cmd_handlers):
@@ -360,7 +360,7 @@ class TestTransitionStatusAuthorization:
                 )
             )
 
-        assert event.status is EventStatus.DRAFT
+        assert event.status is EventStatus.ACTIVE
 
     def test_transition_rejects_nonexistent_event(self, cmd_handlers):
         h, repo, _, _ = cmd_handlers
@@ -412,7 +412,7 @@ class TestDeleteEventAuthorization:
             h.delete_event(DeleteEventCommand(event_id=event.id, actor_id=attacker))
 
         assert event.is_deleted is False
-        assert event.status is EventStatus.DRAFT
+        assert event.status is EventStatus.ACTIVE
 
     def test_delete_rejects_nonexistent_event(self, cmd_handlers):
         h, repo, _, _ = cmd_handlers
@@ -464,10 +464,10 @@ class TestCoPlannerAccess:
 
         h.transition_status(
             TransitionEventStatusCommand(
-                event_id=event.id, actor_id=co_planner_id, target_status="active"
+                event_id=event.id, actor_id=co_planner_id, target_status="completed"
             )
         )
-        assert event.status is EventStatus.ACTIVE
+        assert event.status is EventStatus.COMPLETED
 
     def test_co_planner_cannot_delete(self, cmd_handlers):
         """Delete is owner-only."""

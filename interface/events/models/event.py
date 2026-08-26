@@ -10,38 +10,24 @@ from interface.identity.models import User
 
 
 class EventTypeConfig(models.Model):
-    """Admin-managed event types. Only admins can create, update, or deactivate these."""
+    """Admin-managed event types."""
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    code = models.SlugField(
-        max_length=50,
-        unique=True,
-        help_text="Unique identifier for the event type (e.g. 'wedding', 'corporate').",
-    )
-    label = models.CharField(
-        max_length=100,
-        help_text="Human-readable display name.",
-    )
+    code = models.SlugField(max_length=50, unique=True)
+    label = models.CharField(max_length=100)
     description = models.TextField(blank=True, default="")
-    is_active = models.BooleanField(
-        default=True,
-        db_index=True,
-        help_text="Inactive types cannot be selected when creating events.",
-    )
+    is_active = models.BooleanField(default=True, db_index=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         ordering = ["code"]
-        verbose_name = "Event Type"
-        verbose_name_plural = "Event Types"
 
     def __str__(self):
         return self.label
 
     @classmethod
     def active_codes(cls):
-        """Return a set of all active event-type codes."""
         return set(
             cls.objects.filter(is_active=True).values_list("code", flat=True)
         )
@@ -49,7 +35,6 @@ class EventTypeConfig(models.Model):
 
 class Event(models.Model):
     class Status(models.TextChoices):
-        DRAFT = "draft", "Draft"
         ACTIVE = "active", "Active"
         COMPLETED = "completed", "Completed"
         ARCHIVED = "archived", "Archived"
@@ -66,7 +51,6 @@ class Event(models.Model):
     currency = models.CharField(
         max_length=3,
         default=getattr(django_settings, "DEFAULT_CURRENCY", "RWF"),
-        help_text="ISO 4217 currency code for budget amounts.",
     )
     country = models.CharField(
         max_length=100,
@@ -75,15 +59,12 @@ class Event(models.Model):
     status = models.CharField(
         max_length=20,
         choices=Status.choices,
-        default=Status.DRAFT,
+        default=Status.ACTIVE,
         db_index=True,
     )
     is_deleted = models.BooleanField(default=False, db_index=True)
     deleted_at = models.DateTimeField(null=True, blank=True)
-    template_version = models.PositiveIntegerField(
-        default=0,
-        help_text="Version of the EventTemplate used to generate the workspace. 0 = no workspace generated yet.",
-    )
+    template_version = models.PositiveIntegerField(default=0)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -97,46 +78,20 @@ class Event(models.Model):
 
 
 class EventCollaborator(models.Model):
-    """Grants role-based access to an event for users other than the owner.
-
-    Roles:
-        ``owner``      — the original planner (implicit, not stored as a
-                         collaborator row but enforced via ``Event.planner``).
-        ``co_planner`` — full read/write access to the event workspace.
-        ``vendor_read`` — read-only access to the event workspace; the
-                         ``vendor_profile`` FK links the collaborator to
-                         their vendor profile for scoping.
-    """
-
     class Role(models.TextChoices):
         CO_PLANNER = "co_planner", "Co-planner"
         VENDOR_READ = "vendor_read", "Vendor (read-only)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(
-        Event, on_delete=models.CASCADE, related_name="collaborators"
-    )
-    user = models.ForeignKey(
-        User, on_delete=models.CASCADE, related_name="event_collaborations"
-    )
-    role = models.CharField(
-        max_length=20, choices=Role.choices, default=Role.CO_PLANNER
-    )
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="collaborators")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="event_collaborations")
+    role = models.CharField(max_length=20, choices=Role.choices, default=Role.CO_PLANNER)
     vendor_profile = models.ForeignKey(
-        "vendors.VendorProfile",
-        on_delete=models.SET_NULL,
-        blank=True,
-        null=True,
+        "vendors.VendorProfile", on_delete=models.SET_NULL, blank=True, null=True,
         related_name="event_collaborations",
     )
-    invited_by = models.ForeignKey(
-        User, on_delete=models.SET_NULL, null=True, related_name="event_invitations"
-    )
-    is_active = models.BooleanField(
-        default=True,
-        db_index=True,
-        help_text="Soft-delete flag. Inactive collaborators are excluded from normal queries.",
-    )
+    invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="event_invitations")
+    is_active = models.BooleanField(default=True, db_index=True)
     removed_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -144,8 +99,7 @@ class EventCollaborator(models.Model):
     class Meta:
         constraints = [
             models.UniqueConstraint(
-                fields=["event", "user"],
-                name="unique_event_collaborator",
+                fields=["event", "user"], name="unique_event_collaborator",
                 condition=models.Q(is_active=True),
             ),
         ]
@@ -167,26 +121,16 @@ class EventVendorAssignment(models.Model):
         REJECTED = "rejected"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(
-        Event, on_delete=models.CASCADE, related_name="vendor_assignments"
-    )
-    vendor = models.ForeignKey(
-        "vendors.VendorProfile",
-        on_delete=models.CASCADE,
-        related_name="event_assignments",
-    )
-    status = models.CharField(
-        max_length=20, choices=Status.choices, default=Status.SHORTLISTED
-    )
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="vendor_assignments")
+    vendor = models.ForeignKey("vendors.VendorProfile", on_delete=models.CASCADE, related_name="event_assignments")
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.SHORTLISTED)
     notes = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
         constraints = [
-            models.UniqueConstraint(
-                fields=["event", "vendor"], name="unique_event_vendor_assignment"
-            ),
+            models.UniqueConstraint(fields=["event", "vendor"], name="unique_event_vendor_assignment"),
         ]
         indexes = [
             models.Index(fields=["event", "status"]),
@@ -217,18 +161,12 @@ class Checklist(models.Model):
         OTHER = "other"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(
-        Event, on_delete=models.CASCADE, related_name="checklists"
-    )
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="checklists")
     name = models.CharField(max_length=200)
     due_date = models.DateField(blank=True, null=True)
-    priority = models.CharField(
-        max_length=20, choices=Priority.choices, default=Priority.MEDIUM
-    )
+    priority = models.CharField(max_length=20, choices=Priority.choices, default=Priority.MEDIUM)
     assigned_to = models.CharField(max_length=200, blank=True, null=True)
-    category = models.CharField(
-        max_length=30, choices=Category.choices, default=Category.OTHER
-    )
+    category = models.CharField(max_length=30, choices=Category.choices, default=Category.OTHER)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -250,13 +188,9 @@ class ChecklistItem(models.Model):
         BLOCKED = "blocked"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    checklist = models.ForeignKey(
-        Checklist, on_delete=models.CASCADE, related_name="items"
-    )
+    checklist = models.ForeignKey(Checklist, on_delete=models.CASCADE, related_name="items")
     description = models.TextField()
-    status = models.CharField(
-        max_length=20, choices=Status.choices, default=Status.PENDING
-    )
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.PENDING)
     due_date = models.DateField(blank=True, null=True)
     assigned_to = models.CharField(max_length=200, blank=True, null=True)
     order = models.PositiveIntegerField(default=0)
@@ -282,21 +216,12 @@ class BudgetLine(models.Model):
         OTHER = "other"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(
-        Event, on_delete=models.CASCADE, related_name="budget_lines"
-    )
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="budget_lines")
     category = models.CharField(max_length=20, choices=Category.choices)
     description = models.CharField(max_length=300)
     estimated_cost = models.DecimalField(max_digits=12, decimal_places=2)
-    actual_cost = models.DecimalField(
-        max_digits=12, decimal_places=2, blank=True, null=True
-    )
-    currency = models.CharField(
-        max_length=3,
-        default="",
-        blank=True,
-        help_text="ISO 4217 code. Empty means inherit from parent event.",
-    )
+    actual_cost = models.DecimalField(max_digits=12, decimal_places=2, blank=True, null=True)
+    currency = models.CharField(max_length=3, default="", blank=True)
     notes = models.TextField(blank=True, null=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
@@ -307,9 +232,7 @@ class BudgetLine(models.Model):
 
 class TimelineBlock(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    event = models.ForeignKey(
-        Event, on_delete=models.CASCADE, related_name="timeline_blocks"
-    )
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="timeline_blocks")
     title = models.CharField(max_length=200)
     start_time = models.DateTimeField()
     end_time = models.DateTimeField()

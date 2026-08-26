@@ -26,7 +26,7 @@ def planner():
 
 @pytest.fixture
 def event(planner):
-    return create_event(planner=planner, name="Test Event", status="draft")
+    return create_event(planner=planner, name="Test Event", status="active")
 
 
 # ---------------------------------------------------------------------------
@@ -59,7 +59,7 @@ class TestListEvents:
         assert len(response.data) == 1
 
     def test_list_status_filter(self, api_client, planner, event):
-        create_event(planner=planner, status="active")
+        create_event(planner=planner, status="completed")
         api_client.force_authenticate(user=planner)
         response = api_client.get(reverse("event-list") + "?status=active")
         assert response.status_code == 200

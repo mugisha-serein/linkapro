@@ -102,7 +102,7 @@ class TestValidationErrors:
 
 class TestDomainErrors:
     def test_invalid_transition_returns_400(self, api_client, planner):
-        event = create_event(planner=planner, status="draft")
+        event = create_event(planner=planner, status="archived")
         api_client.force_authenticate(user=planner)
         response = api_client.post(
             reverse("event-status-transition", args=[event.id]),

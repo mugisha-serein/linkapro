@@ -7,7 +7,6 @@ from .views import (
     ChecklistItemListCreateView,
     ChecklistListCreateView,
     DashboardSummaryView,
-    EventActivateView,
     EventActivityView,
     EventArchiveView,
     EventBudgetItemDetailView,
@@ -85,11 +84,6 @@ urlpatterns = [
     ),
     path("<uuid:event_id>/", EventDetailView.as_view(), name="event-detail"),
     # ── Dedicated lifecycle endpoints ──────────────────────────────
-    path(
-        "<uuid:event_id>/activate/",
-        EventActivateView.as_view(),
-        name="event-activate",
-    ),
     path(
         "<uuid:event_id>/complete/",
         EventCompleteView.as_view(),

@@ -741,7 +741,7 @@ class TestTransitionFuzz:
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-status-transition", args=[event.id]),
-            {"status": ["draft", "active"]},
+            {"status": ["completed", "active"]},
             format="json",
         )
         assert resp.status_code == 400
@@ -961,12 +961,7 @@ class TestEdgeCases:
 
     def test_transition_then_immediate_delete(self, api_client, planner, event):
         api_client.force_authenticate(user=planner)
-        resp = api_client.post(
-            reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
-            format="json",
-        )
-        assert resp.status_code == 200
+        # Event is already ACTIVE — just delete it directly
         resp = api_client.delete(reverse("event-detail", args=[event.id]))
         assert resp.status_code == 204
         _safe(resp)
@@ -976,17 +971,17 @@ class TestEdgeCases:
         # First transition should succeed
         resp1 = api_client.post(
             reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
+            {"status": "completed"},
             format="json",
         )
         assert resp1.status_code == 200
-        # Second transition to same status — already active
+        # Second transition to same status — already completed
         resp2 = api_client.post(
             reverse("event-status-transition", args=[event.id]),
-            {"status": "active"},
+            {"status": "completed"},
             format="json",
         )
-        # Domain should reject (already active) — must not crash
+        # Domain should reject (already completed) — must not crash
         assert resp2.status_code in (400, 200)
         _safe(resp2)
 

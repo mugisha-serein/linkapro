@@ -46,7 +46,7 @@ class TestCreateEventHappyPath:
         assert response.status_code == 201
         assert response.data["name"] == "My Wedding"
         assert response.data["event_type"] == "wedding"
-        assert response.data["status"] == "draft"
+        assert response.data["status"] == "active"
         assert response.data["planner_id"] == str(planner.id)
 
     def test_create_event_with_all_fields(self, api_client, planner):

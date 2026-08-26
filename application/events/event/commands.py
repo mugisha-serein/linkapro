@@ -1,8 +1,6 @@
 """Commands for the event aggregate.
 
-Every mutation command requires actor_id for authorization.
-Client-controlled fields like planner_id, owner_id, status, is_deleted
-are never accepted.
+No DRAFT status exists. All events are created as ACTIVE.
 """
 
 import uuid
@@ -13,7 +11,7 @@ from decimal import Decimal
 
 @dataclass(frozen=True)
 class CreateEventCommand:
-    """Create an event.  Ownership is derived from actor_id."""
+    """Create an event. Creates an ACTIVE event immediately."""
 
     actor_id: uuid.UUID
     name: str
@@ -43,16 +41,8 @@ class UpdateEventCommand:
 # ── Lifecycle commands ──────────────────────────────────────────────
 
 @dataclass(frozen=True)
-class ActivateEventCommand:
-    """Transition event from DRAFT → ACTIVE."""
-
-    event_id: uuid.UUID
-    actor_id: uuid.UUID
-
-
-@dataclass(frozen=True)
 class CompleteEventCommand:
-    """Transition event from ACTIVE → COMPLETED."""
+    """Transition ACTIVE → COMPLETED."""
 
     event_id: uuid.UUID
     actor_id: uuid.UUID
@@ -60,7 +50,7 @@ class CompleteEventCommand:
 
 @dataclass(frozen=True)
 class CancelEventCommand:
-    """Transition event from DRAFT → CANCELLED."""
+    """Transition ACTIVE → CANCELLED."""
 
     event_id: uuid.UUID
     actor_id: uuid.UUID
@@ -68,7 +58,7 @@ class CancelEventCommand:
 
 @dataclass(frozen=True)
 class ArchiveEventCommand:
-    """Transition event from COMPLETED → ARCHIVED."""
+    """Transition COMPLETED → ARCHIVED."""
 
     event_id: uuid.UUID
     actor_id: uuid.UUID
@@ -76,7 +66,7 @@ class ArchiveEventCommand:
 
 @dataclass(frozen=True)
 class DeleteEventCommand:
-    """Soft-delete a DRAFT event."""
+    """Soft-delete an ACTIVE event."""
 
     event_id: uuid.UUID
     actor_id: uuid.UUID
@@ -84,7 +74,7 @@ class DeleteEventCommand:
 
 @dataclass(frozen=True)
 class RestoreEventCommand:
-    """Restore a soft-deleted DRAFT event."""
+    """Restore a soft-deleted ACTIVE event."""
 
     event_id: uuid.UUID
     actor_id: uuid.UUID
@@ -92,7 +82,7 @@ class RestoreEventCommand:
 
 @dataclass(frozen=True)
 class CloneEventCommand:
-    """Clone an event into a new DRAFT event."""
+    """Clone an event into a new ACTIVE event."""
 
     event_id: uuid.UUID
     actor_id: uuid.UUID
