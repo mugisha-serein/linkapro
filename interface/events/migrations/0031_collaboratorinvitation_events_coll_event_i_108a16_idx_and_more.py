@@ -4,6 +4,20 @@ from django.conf import settings
 from django.db import migrations, models
 
 
+def migrate_legacy_vendor_read_role(apps, schema_editor):
+    """Map legacy 'vendor_read' role to 'vendor' before constraints are added.
+
+    Earlier migrations (0011, 0027) used 'vendor_read' as the vendor role value.
+    The new CHECK constraint only allows 'co_planner' and 'vendor', so any
+    existing 'vendor_read' rows must be migrated first.
+    """
+    EventCollaborator = apps.get_model('events', 'EventCollaborator')
+    EventCollaborator.objects.filter(role='vendor_read').update(role='vendor')
+
+    CollaboratorInvitation = apps.get_model('events', 'CollaboratorInvitation')
+    CollaboratorInvitation.objects.filter(role='vendor_read').update(role='vendor')
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -13,6 +27,10 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        migrations.RunPython(
+            migrate_legacy_vendor_read_role,
+            reverse_code=migrations.RunPython.noop,
+        ),
         migrations.AddIndex(
             model_name='collaboratorinvitation',
             index=models.Index(fields=['event', 'inviter_id'], name='events_coll_event_i_108a16_idx'),
