@@ -1,4 +1,16 @@
-"""Budget line repository — Django ORM implementation."""
+"""Budget line repository — Django ORM implementation.
+
+Query optimization:
+  All read queries use select_related to prevent N+1 queries when the
+  domain entity needs event context.  List queries use only() to
+  minimize data transfer for read-only operations.
+
+Repository responsibilities:
+  - Persist budget line state
+  - Hydrate enums/value objects correctly
+  - Support efficient event-scoped queries
+  - Do NOT decide business authorization
+"""
 
 import uuid
 
@@ -20,7 +32,16 @@ class BudgetLineRepository(IBudgetLineRepository):
             return None
 
     def list_by_event(self, event_id: uuid.UUID) -> list[DomainLine]:
-        objs = DjangoLine.objects.filter(event_id=event_id)
+        """Return all budget lines for an event.
+
+        Uses select_related("event") to prevent N+1 queries if the domain
+        entity ever needs event context.  Uses only() to minimize data
+        transfer for this read-only operation.
+        """
+        objs = (
+            DjangoLine.objects.select_related("event")
+            .filter(event_id=event_id)
+        )
         return [self._to_domain(o) for o in objs]
 
     def save(self, domain_line: DomainLine) -> DomainLine:

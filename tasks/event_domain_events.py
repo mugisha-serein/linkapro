@@ -122,9 +122,13 @@ def publish_event_domain_event(event_id: str | uuid.UUID) -> bool:
 def _consume_event(outbox_event: EventDomainEventOutbox) -> None:
     """Execute side-effects for a published domain event.
 
-    Currently this is a no-op placeholder.  When notification templates
-    or projection rebuilds are added for event domain events, they will
-    be dispatched here.
+    Notification flow:
+      Domain event → outbox → this function → send_email_task → Resend
+
+    Notification failures are logged but do NOT corrupt invitation/
+    collaboration state.  The outbox row is still marked PUBLISHED
+    because the domain state change (invitation/collaboration) was
+    already committed in the UoW.
     """
     logger.info(
         "event_domain_event_consumed",
@@ -132,6 +136,131 @@ def _consume_event(outbox_event: EventDomainEventOutbox) -> None:
             "outbox_id": str(outbox_event.id),
             "event_type": outbox_event.event_type,
             "aggregate_id": str(outbox_event.aggregate_id),
+        },
+    )
+
+    # Dispatch notifications for collaboration invitation events.
+    _dispatch_invitation_notifications(outbox_event)
+
+
+def _dispatch_invitation_notifications(outbox_event: EventDomainEventOutbox) -> None:
+    """Dispatch email notifications for collaboration invitation events.
+
+    Notification failure is caught and logged — it does NOT re-raise,
+    so the outbox row is still marked PUBLISHED.  The domain state
+    change (invitation/collaboration) was already committed in the UoW.
+    """
+    event_type = outbox_event.event_type
+    payload = outbox_event.payload or {}
+
+    # Map event types to email templates.
+    _NOTIFICATION_MAP = {
+        "CollaborationInvitationSent": "collaborator_invited",
+        "CollaborationInvitationResent": "collaborator_invited",
+    }
+
+    template = _NOTIFICATION_MAP.get(event_type)
+    if template is None:
+        return
+
+    try:
+        _send_invitation_email(outbox_event, template, payload)
+    except Exception:
+        # Notification failure must NOT corrupt state.
+        # Log and continue — the outbox row will still be marked PUBLISHED.
+        logger.warning(
+            "invitation_notification_failed",
+            extra={
+                "outbox_id": str(outbox_event.id),
+                "event_type": event_type,
+                "aggregate_id": str(outbox_event.aggregate_id),
+            },
+            exc_info=True,
+        )
+
+
+def _send_invitation_email(
+    outbox_event: EventDomainEventOutbox,
+    template: str,
+    payload: dict,
+) -> None:
+    """Send an invitation email via the existing notification infrastructure.
+
+    Uses the existing `send_email_task` Celery task, which retries
+    with backoff.  This function is called from `_consume_event`
+    inside the outbox processing task.
+    """
+    from interface.events.models.collaboration import (
+        CollaboratorInvitation as DjangoInvitation,
+    )
+
+    invitation_id = payload.get("invitation_id")
+    if not invitation_id:
+        logger.warning(
+            "invitation_notification_missing_invitation_id",
+            extra={"outbox_id": str(outbox_event.id)},
+        )
+        return
+
+    # Load the invitation to get recipient details.
+    try:
+        invitation = DjangoInvitation.objects.select_related(
+            "event", "inviter", "invitee"
+        ).get(id=invitation_id)
+    except DjangoInvitation.DoesNotExist:
+        logger.warning(
+            "invitation_notification_invitation_not_found",
+            extra={
+                "outbox_id": str(outbox_event.id),
+                "invitation_id": str(invitation_id),
+            },
+        )
+        return
+
+    invitee_email = invitation.invitee.email
+    if not invitee_email:
+        logger.warning(
+            "invitation_notification_no_invitee_email",
+            extra={
+                "outbox_id": str(outbox_event.id),
+                "invitation_id": str(invitation_id),
+            },
+        )
+        return
+
+    # Build notification context.
+    role_display = invitation.get_role_display() if hasattr(invitation, 'get_role_display') else invitation.role
+
+    def _display_name(user):
+        """Build a display name from first_name/last_name, fallback to email."""
+        parts = [user.first_name, user.last_name]
+        name = " ".join(p for p in parts if p).strip()
+        return name or user.email
+
+    context = {
+        "invitee_name": _display_name(invitation.invitee),
+        "inviter_name": _display_name(invitation.inviter),
+        "event_name": invitation.event.name,
+        "event_date": str(invitation.event.event_date),
+        "role_display": role_display,
+    }
+
+    # Send via existing notification infrastructure.
+    from tasks.notifications import send_email_task
+
+    send_email_task.delay(
+        to=invitee_email,
+        template=template,
+        context=context,
+    )
+
+    logger.info(
+        "invitation_notification_enqueued",
+        extra={
+            "outbox_id": str(outbox_event.id),
+            "event_type": outbox_event.event_type,
+            "template": template,
+            "invitee_email": invitee_email,
         },
     )
 

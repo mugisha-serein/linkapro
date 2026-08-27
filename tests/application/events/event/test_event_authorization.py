@@ -8,7 +8,7 @@ Authorization matrix:
     Get Event          ✅        ✅ (read)     ❌
     List Events        ✅        N/A (scoped)  ❌
     Update Event       ✅        ✅ (write)    ❌
-    Transition Event   ✅        ✅ (write)    ❌
+    Transition Event   ✅        ❌ (owner)    ❌
     Delete Event       ✅        ❌ (owner)    ❌
 """
 
@@ -336,7 +336,7 @@ class TestTransitionStatusAuthorization:
         event = _event(planner_id=owner)
         repo.get_by_id.return_value = event
 
-        with pytest.raises(AuthorizationError, match="permission"):
+        with pytest.raises(AuthorizationError, match="owner"):
             h.transition_status(
                 TransitionEventStatusCommand(
                     event_id=event.id, actor_id=attacker, target_status="active"
@@ -451,23 +451,24 @@ class TestCoPlannerAccess:
         assert result.name == "Co-planner update"
         repo.save.assert_called_once()
 
-    def test_co_planner_can_transition(self, cmd_handlers):
+    def test_co_planner_cannot_transition(self, cmd_handlers):
+        """Transition is owner-only.  Co-planners cannot change lifecycle."""
         h, repo, _, collab_repo = cmd_handlers
         owner = uuid.uuid4()
         co_planner_id = uuid.uuid4()
         event = _event(planner_id=owner)
         repo.get_by_id.return_value = event
-        repo.save.side_effect = lambda e: e
         collab_repo.get_by_event_and_user.return_value = _co_planner_collab(
             event.id, co_planner_id
         )
 
-        h.transition_status(
-            TransitionEventStatusCommand(
-                event_id=event.id, actor_id=co_planner_id, target_status="completed"
+        with pytest.raises(AuthorizationError, match="owner"):
+            h.transition_status(
+                TransitionEventStatusCommand(
+                    event_id=event.id, actor_id=co_planner_id, target_status="completed"
+                )
             )
-        )
-        assert event.status is EventStatus.COMPLETED
+        assert event.status is EventStatus.ACTIVE
 
     def test_co_planner_cannot_delete(self, cmd_handlers):
         """Delete is owner-only."""

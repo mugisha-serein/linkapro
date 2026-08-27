@@ -20,7 +20,7 @@ class InvitationDTO:
     reminder_count: int
     max_reminders: int
     last_reminder_at: datetime | None
-    token_expires_at: datetime
+    token_expires_at: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -30,3 +30,30 @@ class RsvpResultDTO:
     invitation_id: uuid.UUID
     response: str
     status: str
+
+
+@dataclass(frozen=True)
+class RsvpSummaryDTO:
+    """Aggregate RSVP statistics for an event."""
+
+    total_guests: int
+    accepted: int
+    declined: int
+    maybe: int
+    pending: int
+    response_rate: float
+    invitations_sent: int
+    reminders_sent: int
+
+
+@dataclass(frozen=True)
+class InvitationStatusDTO:
+    """Lightweight invitation status for a single guest."""
+
+    id: uuid.UUID
+    status: str
+    sent_at: datetime | None
+    last_reminder_at: datetime | None
+    reminder_count: int
+    max_reminders: int
+    opened_at: datetime | None

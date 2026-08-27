@@ -61,6 +61,7 @@ app.conf.update(
         "tasks.activity_log_cleanup",
         "tasks.checklist_overdue",
         "tasks.checklist_reminders",
+        "tasks.collaboration_expiration",
         "tasks.document_domain_events",
         "tasks.document_tasks",
         "tasks.email_tasks",

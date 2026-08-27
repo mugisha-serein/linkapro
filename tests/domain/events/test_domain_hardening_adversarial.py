@@ -24,8 +24,8 @@ from decimal import Decimal
 import pytest
 
 from domain.events.collaboration.events import (
-    CollaboratorInvited,
-    CollaboratorRemoved,
+    CollaborationReactivated,
+    CollaborationRemoved,
     CollaboratorRoleChanged,
 )
 from domain.events.collaboration.entity import (
@@ -95,25 +95,28 @@ def _uid():
 
 class TestCollaboratorInvitedImmutability:
     def test_is_frozen(self):
-        e = CollaboratorInvited(
+        e = CollaborationReactivated(
             event_id=_uid(), user_id=_uid(), role="co_planner",
-            invited_by_id=_uid(), occurred_at=_now(),
+            invited_by_id=_uid(), collaboration_id=_uid(),
+            occurred_at=_now(),
         )
         with pytest.raises(AttributeError):
             e.occurred_at = _now()
 
     def test_has_occurred_at(self):
         now = _now()
-        e = CollaboratorInvited(
+        e = CollaborationReactivated(
             event_id=_uid(), user_id=_uid(), role="co_planner",
-            invited_by_id=_uid(), occurred_at=now,
+            invited_by_id=_uid(), collaboration_id=_uid(),
+            occurred_at=now,
         )
         assert e.occurred_at == now
 
     def test_copy_is_independent(self):
-        e = CollaboratorInvited(
+        e = CollaborationReactivated(
             event_id=_uid(), user_id=_uid(), role="co_planner",
-            invited_by_id=_uid(), occurred_at=_now(),
+            invited_by_id=_uid(), collaboration_id=_uid(),
+            occurred_at=_now(),
         )
         c = copy.copy(e)
         assert c == e
@@ -122,7 +125,7 @@ class TestCollaboratorInvitedImmutability:
 
 class TestCollaboratorRemovedImmutability:
     def test_is_frozen(self):
-        e = CollaboratorRemoved(
+        e = CollaborationRemoved(
             event_id=_uid(), user_id=_uid(), removed_by_id=_uid(),
             occurred_at=_now(),
         )
@@ -358,12 +361,12 @@ class TestCollaboratorStateGuards:
     def test_change_role_on_inactive_raises(self):
         c = self._collab(False)
         with pytest.raises(CannotModifyInactiveCollaborator):
-            c.change_role(CollaboratorRole.VENDOR_READ)
+            c.change_role(CollaboratorRole.VENDOR)
 
     def test_change_role_on_active_succeeds(self):
         c = self._collab(True)
-        c.change_role(CollaboratorRole.VENDOR_READ)
-        assert c.role == CollaboratorRole.VENDOR_READ
+        c.change_role(CollaboratorRole.VENDOR)
+        assert c.role == CollaboratorRole.VENDOR
 
     def test_change_role_invalid_role_rejected(self):
         c = self._collab(True)
@@ -688,5 +691,5 @@ class TestCrossAggregateMutationPrevention:
             role=CollaboratorRole.CO_PLANNER, invited_by_id=_uid(),
         )
         orig = c.event_id
-        c.change_role(CollaboratorRole.VENDOR_READ)
+        c.change_role(CollaboratorRole.VENDOR)
         assert c.event_id == orig

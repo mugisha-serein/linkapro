@@ -424,8 +424,8 @@ EMAIL_VERIFICATION_CODE_HASH_KEY = os.environ.get(
 # Celery & Redis
 # ---------------------------------------------------------------------------
 REDIS_URL = get_redis_url()
-CELERY_BROKER_URL = REDIS_URL
-CELERY_RESULT_BACKEND = CELERY_BROKER_URL
+CELERY_BROKER_URL = os.getenv("CELERY_BROKER_URL", "")
+CELERY_RESULT_BACKEND = os.getenv("CELERY_RESULT_BACKEND", "")
 MARKETPLACE_PROJECTION_OUTBOX_RETRY_BATCH_SIZE = _positive_int_env(
     "MARKETPLACE_PROJECTION_OUTBOX_RETRY_BATCH_SIZE", "25"
 )

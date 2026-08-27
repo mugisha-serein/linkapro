@@ -19,13 +19,12 @@ from domain.events.collaboration import (
     Collaborator,
     CollaboratorAlreadyExists,
     CollaboratorError,
-    CollaboratorInvited,
     CollaboratorNotFound,
-    CollaboratorRemoved,
     CollaboratorRepository,
     CollaboratorRole,
     CollaboratorRoleChanged,
     InvalidCollaborator,
+    CollaborationRemoved,
 )
 
 # ── Event aggregate ──
@@ -108,9 +107,8 @@ __all__ = [
     "Collaborator",
     "CollaboratorAlreadyExists",
     "CollaboratorError",
-    "CollaboratorInvited",
     "CollaboratorNotFound",
-    "CollaboratorRemoved",
+    "CollaborationRemoved",
     "CollaboratorRepository",
     "CollaboratorRole",
     "CollaboratorRoleChanged",

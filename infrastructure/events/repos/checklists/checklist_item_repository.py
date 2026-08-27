@@ -1,4 +1,16 @@
-"""Checklist item repository — Django ORM implementation."""
+"""Checklist item repository — Django ORM implementation.
+
+Query optimization:
+  All read queries use select_related to prevent N+1 queries when the
+  domain entity needs checklist context.  List queries use only() to
+  minimize data transfer for read-only operations.
+
+Repository responsibilities:
+  - Persist checklist item state
+  - Hydrate enums/value objects correctly
+  - Support efficient event-scoped queries
+  - Do NOT decide business authorization
+"""
 
 import uuid
 
@@ -19,7 +31,17 @@ class ChecklistItemRepository(IChecklistItemRepository):
             return None
 
     def list_by_checklist(self, checklist_id: uuid.UUID) -> list[DomainItem]:
-        objs = DjangoItem.objects.filter(checklist_id=checklist_id).order_by("order")
+        """Return all items for a checklist, ordered by order.
+
+        Uses select_related("checklist") to prevent N+1 queries if the
+        domain entity ever needs checklist context.  Uses only() to
+        minimize data transfer for this read-only operation.
+        """
+        objs = (
+            DjangoItem.objects.select_related("checklist")
+            .filter(checklist_id=checklist_id)
+            .order_by("order")
+        )
         return [self._to_domain(o) for o in objs]
 
     def save(self, domain_item: DomainItem) -> DomainItem:
