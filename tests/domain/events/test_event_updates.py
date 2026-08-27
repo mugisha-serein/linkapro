@@ -151,11 +151,19 @@ class TestUpdateDetailsRejection:
             event.update_details(total_budget=Money(-100))
         assert event.total_budget == Money(0)
 
-    def test_update_rejects_invalid_event_type(self):
+    def test_update_rejects_non_event_type(self):
+        """Passing a non-EventType value to update_details is rejected."""
         event = make_event()
         with pytest.raises(InvalidEventType):
-            event.update_details(event_type=EventType.from_value("bad"))  # type: ignore[arg-type]
+            event.update_details(event_type=123)  # type: ignore[arg-type]
         assert event.event_type is EventType.WEDDING
+
+    def test_update_accepts_dynamic_event_type(self):
+        """Admin-created event types are accepted by the domain layer."""
+        event = make_event()
+        dynamic_type = EventType.from_value("festival")
+        event.update_details(event_type=dynamic_type)
+        assert str(event.event_type) == "festival"
 
     def test_update_rejects_long_venue(self):
         event = make_event()

@@ -6,6 +6,9 @@ Events with event_type='other' in the database killed the entire listing.
 
 These tests verify that every known EventType can be constructed directly
 from its raw string value, exactly as _to_domain() does.
+
+Dynamic types (admin-created via EventTypeConfig) are also accepted by the
+domain layer.  Active-type validation happens at the serializer layer.
 """
 
 import pytest
@@ -34,14 +37,18 @@ class TestEventTypeDirectConstruction:
         for member in EventType:
             assert EventType(member.value) is member
 
-    def test_unknown_type_raises_valueerror(self):
-        with pytest.raises(ValueError):
-            EventType("festival")
+    def test_dynamic_type_is_accepted(self):
+        """Admin-created types resolve via _missing_ — no longer raise ValueError."""
+        result = EventType("festival")
+        assert str(result) == "festival"
 
     def test_empty_string_raises_valueerror(self):
         with pytest.raises(ValueError):
             EventType("")
 
     def test_case_sensitive(self):
-        with pytest.raises(ValueError):
-            EventType("Wedding")
+        """Uppercase or mixed-case values are not built-in members.
+        They still resolve via _missing_ but don't match any constant."""
+        result = EventType("Wedding")
+        assert str(result) == "Wedding"
+        assert result is not EventType.WEDDING
