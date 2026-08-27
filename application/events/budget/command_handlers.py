@@ -39,14 +39,14 @@ class BudgetCommandHandlers:
         self.collaborator_repo = collaborator_repo
 
     def add_budget_line(self, cmd: AddBudgetLineCommand) -> BudgetLineDTO:
+        """Add a budget line.  OWNER only."""
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise ValueError("Event not found")
-        require_write_access_for_event(
+        require_owner_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
-            collaborator_repo=self.collaborator_repo,
         )
 
         line = BudgetLine(
@@ -78,11 +78,10 @@ class BudgetCommandHandlers:
             raise AuthorizationError(
                 "Budget line does not belong to this event."
             )
-        require_write_access_for_event(
+        require_owner_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
-            collaborator_repo=self.collaborator_repo,
         )
 
         if cmd.estimated_cost is not None:

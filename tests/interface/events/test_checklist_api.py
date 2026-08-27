@@ -104,6 +104,7 @@ class TestChecklistCreationAPI:
         assert resp.status_code == status.HTTP_400_BAD_REQUEST
 
     def test_protected_fields_rejected(self, api_client, planner, event):
+        """Protected fields must be rejected with 400."""
         api_client.force_authenticate(user=planner)
         resp = api_client.post(
             reverse("event-checklists", args=[event.id]),
@@ -116,10 +117,7 @@ class TestChecklistCreationAPI:
             },
             format="json",
         )
-        # Should succeed but ignore protected fields
-        assert resp.status_code == status.HTTP_201_CREATED
-        assert resp.data["status"] == "pending"
-        assert resp.data["is_deleted"] is False
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
 
 
 @pytest.mark.django_db

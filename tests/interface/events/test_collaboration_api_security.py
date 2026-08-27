@@ -167,7 +167,7 @@ class TestCollaboratorRoleChange:
         api_client.force_authenticate(user=other)
         resp = api_client.patch(
             reverse("event-collaborator-detail", args=[event.id, collab_id]),
-            {"role": "vendor_read"},
+            {"role": "vendor"},
             format="json",
         )
         assert resp.status_code in (403, 404)

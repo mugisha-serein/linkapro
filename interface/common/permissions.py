@@ -38,9 +38,9 @@ class IsEventOwner(BasePermission):
     ``request.event``, and returns ``True`` when the user is:
 
     * The event planner (owner), **or**
-    * A collaborator with ``co_planner`` or ``vendor_read`` role.
+    * A collaborator with ``co_planner`` or ``vendor`` role.
 
-    For ``vendor_read`` collaborators the permission is granted but the
+    For ``vendor`` collaborators the permission is granted but the
     view may further restrict write operations.
 
     When the event does not exist or the user is not authorized, a 404
@@ -121,8 +121,10 @@ class IsEventOwner(BasePermission):
     def _is_collaborator(event_id, user_id):
         from interface.events.models import EventCollaborator
 
+        # Only ACTIVE collaborators grant access.
+        # Removed/soft-deleted collaborators get NO access.
         return EventCollaborator.objects.filter(
-            event_id=event_id, user_id=user_id
+            event_id=event_id, user_id=user_id, is_active=True
         ).exists()
 
     @staticmethod
@@ -130,7 +132,7 @@ class IsEventOwner(BasePermission):
         from interface.events.models import EventCollaborator
 
         return EventCollaborator.objects.filter(
-            event_id=event_id, user_id=user_id
+            event_id=event_id, user_id=user_id, is_active=True
         ).first()
 
 
@@ -269,15 +271,149 @@ def _attach_and_verify_event(request, event_id, user):
         request.event_role = "owner"
         return True
 
-    # Collaborator check — consistent with IsEventOwner
+    # Collaborator check — only ACTIVE collaborators grant access.
+    # Removed/soft-deleted collaborators get NO access.
     if EventCollaborator.objects.filter(
-        event_id=event_id, user_id=user.id
+        event_id=event_id, user_id=user.id, is_active=True
     ).exists():
         request.event = event
         collab = EventCollaborator.objects.filter(
-            event_id=event_id, user_id=user.id
+            event_id=event_id, user_id=user.id, is_active=True
         ).first()
         request.event_role = collab.role if collab else "co_planner"
         return True
 
     raise Http404
+
+
+def _verify_event_matches_resource(request, event_id_from_url, resource_event_id):
+    """Verify that a sub-resource belongs to the event in the URL.
+
+    Prevents event UUID swapping: changing the event_id in the URL
+    to access a resource that belongs to a different event.
+
+    Raises ``Http404`` if the resource does not belong to the
+    specified event.
+    """
+    from django.http import Http404
+
+    if str(event_id_from_url) != str(resource_event_id):
+        raise Http404
+
+
+class IsEventCollaborator(BasePermission):
+    """Verify the user can READ the event (owner or any active collaborator).
+
+    This is a READ-ONLY permission.  Write operations must use
+    ``CanWriteEvent`` instead.
+
+    Interface permissions are early protection — the application
+    authorization layer is authoritative and must always run.
+    This permission must NEVER grant more authority than the
+    application policy.
+    """
+
+    message = "You do not have access to this event."
+
+    def has_permission(self, request, view):
+        from django.http import Http404
+
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return False
+
+        event_id = view.kwargs.get("event_id")
+        if event_id is None:
+            if not hasattr(request, "event") or request.event is None:
+                raise Http404
+            return True
+
+        event = IsEventOwner._fetch_event(event_id)
+        if event is None:
+            raise Http404
+
+        # Owner check
+        if str(event.planner_id) == str(user.id):
+            request.event = event
+            request.event_role = "owner"
+            return True
+
+        # Collaborator check — only ACTIVE collaborators grant access.
+        if IsEventOwner._is_collaborator(event.id, user.id):
+            request.event = event
+            collab = IsEventOwner._get_collaborator(event.id, user.id)
+            request.event_role = collab.role if collab else "co_planner"
+            return True
+
+        raise Http404
+
+
+class CanWriteEvent(BasePermission):
+    """Verify the user can WRITE to the event (owner or co_planner only).
+
+    Vendors are DENIED — they have read-only access via the vendor portal.
+
+    This is the interface-level write gate.  The application authorization
+    layer (require_capability) is authoritative and must always run.
+    This permission must NEVER grant more authority than the application
+    policy.
+    """
+
+    message = "You do not have permission to modify this event."
+    enforce_writable = True
+
+    def has_permission(self, request, view):
+        from django.http import Http404
+
+        user = getattr(request, "user", None)
+        if not user or not user.is_authenticated:
+            return False
+
+        event_id = view.kwargs.get("event_id")
+        if event_id is None:
+            if not hasattr(request, "event") or request.event is None:
+                raise Http404
+            # If event is already attached, check role.
+            event_role = getattr(request, "event_role", None)
+            if event_role == "owner":
+                return True
+            if event_role in ("co_planner",):
+                return True
+            # Vendor or unknown role → denied for writes.
+            return False
+
+        event = IsEventOwner._fetch_event(event_id)
+        if event is None:
+            raise Http404
+
+        # Owner check — owner can always write.
+        if str(event.planner_id) == str(user.id):
+            request.event = event
+            request.event_role = "owner"
+            self._check_writable(request, event)
+            return True
+
+        # Collaborator check — only co_planner can write.
+        if IsEventOwner._is_collaborator(event.id, user.id):
+            collab = IsEventOwner._get_collaborator(event.id, user.id)
+            if collab and collab.role == "co_planner":
+                request.event = event
+                request.event_role = collab.role
+                self._check_writable(request, event)
+                return True
+            # Vendor collaborators → denied for writes.
+            raise Http404
+
+        raise Http404
+
+    def _check_writable(self, request, event):
+        """Raise PermissionDenied if the event is terminal and the request is a write."""
+        if not self.enforce_writable:
+            return
+        if request.method in ("GET", "HEAD", "OPTIONS"):
+            return
+        terminal = {"archived", "cancelled"}
+        if event.status in terminal:
+            from rest_framework.exceptions import PermissionDenied
+
+            raise PermissionDenied(f"Event is '{event.status}' and cannot be modified.")

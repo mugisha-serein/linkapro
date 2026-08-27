@@ -38,11 +38,11 @@ class TimelineCommandHandlers:
         self.collaborator_repo = collaborator_repo
 
     def add_timeline_block(self, cmd: AddTimelineBlockCommand) -> TimelineBlockDTO:
-        require_write_access_for_event(
+        """Add a timeline block.  OWNER only."""
+        require_owner_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
-            collaborator_repo=self.collaborator_repo,
         )
 
         existing = self.timeline_repo.list_by_event(cmd.event_id)
@@ -74,11 +74,10 @@ class TimelineCommandHandlers:
             raise AuthorizationError(
                 "Timeline block does not belong to this event."
             )
-        require_write_access_for_event(
+        require_owner_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
-            collaborator_repo=self.collaborator_repo,
         )
 
         # Apply changes through domain methods where invariants exist.

@@ -10,6 +10,7 @@ Models are organized into four submodules:
                     EventBudgetItemTemplate, EventVendorRequirementTemplate,
                     EventQuestionTemplate
 - ``guests``     — GuestEntry, GuestInvitation
+- ``collaboration`` — CollaboratorInvitation
 - ``audit``      — EventActivityLog, NotificationPreference, EventDomainEventOutbox
 
 All models are re-exported here so existing ``from interface.events.models
@@ -22,6 +23,7 @@ from interface.events.models.audit import (
     NotificationPreference,
 )
 from interface.events.models.checklist_reminder import ChecklistReminder
+from interface.events.models.collaboration import CollaboratorInvitation
 from interface.events.models.event import (
     BudgetLine,
     Checklist,
@@ -61,6 +63,7 @@ __all__ = [
     "Checklist",
     "ChecklistItem",
     "ChecklistReminder",
+    "CollaboratorInvitation",
     "Event",
     "EventActivityLog",
     "EventBudgetItem",
