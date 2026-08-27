@@ -1,6 +1,7 @@
 from rest_framework import serializers
 
 from interface.events.models import EventCollaborator
+from interface.events.models.collaboration import CollaboratorInvitation
 
 
 class EventCollaboratorSerializer(serializers.ModelSerializer):
@@ -25,7 +26,11 @@ class EventCollaboratorSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-        read_only_fields = ["id", "event_id", "invited_by", "created_at", "updated_at"]
+        read_only_fields = [
+            "id", "event_id", "invited_by",
+            "role", "vendor_profile",
+            "created_at", "updated_at",
+        ]
 
     def get_user_name(self, obj):
         parts = filter(None, (obj.user.first_name, obj.user.last_name))
@@ -41,5 +46,47 @@ class InviteCollaboratorSerializer(serializers.Serializer):
     vendor_profile_id = serializers.UUIDField(
         required=False,
         allow_null=True,
-        help_text="Required for vendor_read role",
+        help_text="Required for vendor role",
     )
+
+
+class CollaboratorInvitationSerializer(serializers.ModelSerializer):
+    """Read-only serializer for collaboration invitations."""
+
+    inviter_email = serializers.EmailField(source="inviter.email", read_only=True)
+    invitee_email = serializers.EmailField(source="invitee.email", read_only=True)
+
+    class Meta:
+        model = CollaboratorInvitation
+        fields = [
+            "id",
+            "event_id",
+            "inviter",
+            "inviter_email",
+            "invitee",
+            "invitee_email",
+            "role",
+            "vendor_profile",
+            "status",
+            "expires_at",
+            "accepted_at",
+            "declined_at",
+            "revoked_at",
+            "created_at",
+            "updated_at",
+        ]
+        read_only_fields = [
+            "id",
+            "event_id",
+            "inviter",
+            "invitee",
+            "role",
+            "vendor_profile",
+            "status",
+            "expires_at",
+            "accepted_at",
+            "declined_at",
+            "revoked_at",
+            "created_at",
+            "updated_at",
+        ]

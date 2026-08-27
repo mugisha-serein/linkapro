@@ -207,7 +207,7 @@ class TestVendorPortal:
         EventCollaborator.objects.create(
             event=event,
             user=vendor_user,
-            role=EventCollaborator.Role.VENDOR_READ,
+            role=EventCollaborator.Role.VENDOR,
             vendor_profile=vendor_profile,
             invited_by=planner,
         )
@@ -237,7 +237,7 @@ class TestVendorPortal:
         EventCollaborator.objects.create(
             event=event,
             user=vendor_user,
-            role=EventCollaborator.Role.VENDOR_READ,
+            role=EventCollaborator.Role.VENDOR,
             vendor_profile=vendor_profile,
             invited_by=planner,
         )
@@ -264,7 +264,7 @@ class TestVendorPortal:
             EventCollaborator.objects.create(
                 event=event,
                 user=vendor_user,
-                role=EventCollaborator.Role.VENDOR_READ,
+                role=EventCollaborator.Role.VENDOR,
                 vendor_profile=vendor_profile,
                 invited_by=planner,
             )

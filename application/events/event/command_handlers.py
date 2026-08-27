@@ -100,8 +100,15 @@ class EventCommandHandlers:
     # ── Complete ──────────────────────────────────────────────────
 
     def complete_event(self, cmd: CompleteEventCommand) -> EventDTO:
-        """Complete an ACTIVE event → COMPLETED."""
-        event = self._load_and_authorize_write(cmd.event_id, cmd.actor_id)
+        """Complete an ACTIVE event → COMPLETED.  OWNER only."""
+        require_owner_for_event(
+            event_repo=self.event_repo,
+            event_id=cmd.event_id,
+            actor_id=cmd.actor_id,
+        )
+        event = self.event_repo.get_by_id(cmd.event_id)
+        if not event:
+            raise EventNotFound("Event not found")
         event.complete()
         saved = self.event_repo.save(event)
         self._dispatch_events(event)
@@ -110,8 +117,15 @@ class EventCommandHandlers:
     # ── Cancel ────────────────────────────────────────────────────
 
     def cancel_event(self, cmd: CancelEventCommand) -> EventDTO:
-        """Cancel an ACTIVE event → CANCELLED."""
-        event = self._load_and_authorize_write(cmd.event_id, cmd.actor_id)
+        """Cancel an ACTIVE event → CANCELLED.  OWNER only."""
+        require_owner_for_event(
+            event_repo=self.event_repo,
+            event_id=cmd.event_id,
+            actor_id=cmd.actor_id,
+        )
+        event = self.event_repo.get_by_id(cmd.event_id)
+        if not event:
+            raise EventNotFound("Event not found")
         event.cancel()
         saved = self.event_repo.save(event)
         self._dispatch_events(event)
@@ -120,8 +134,15 @@ class EventCommandHandlers:
     # ── Archive ───────────────────────────────────────────────────
 
     def archive_event(self, cmd: ArchiveEventCommand) -> EventDTO:
-        """Archive a COMPLETED event → ARCHIVED."""
-        event = self._load_and_authorize_write(cmd.event_id, cmd.actor_id)
+        """Archive a COMPLETED event → ARCHIVED.  OWNER only."""
+        require_owner_for_event(
+            event_repo=self.event_repo,
+            event_id=cmd.event_id,
+            actor_id=cmd.actor_id,
+        )
+        event = self.event_repo.get_by_id(cmd.event_id)
+        if not event:
+            raise EventNotFound("Event not found")
         event.archive()
         saved = self.event_repo.save(event)
         self._dispatch_events(event)
@@ -188,8 +209,15 @@ class EventCommandHandlers:
     # ── Legacy generic transition (bulk-status compat) ─────────────
 
     def transition_status(self, cmd: TransitionEventStatusCommand) -> EventDTO:
-        """Generic status transition — kept for bulk-status endpoint compatibility."""
-        event = self._load_and_authorize_write(cmd.event_id, cmd.actor_id)
+        """Generic status transition — OWNER only."""
+        require_owner_for_event(
+            event_repo=self.event_repo,
+            event_id=cmd.event_id,
+            actor_id=cmd.actor_id,
+        )
+        event = self.event_repo.get_by_id(cmd.event_id)
+        if not event:
+            raise EventNotFound("Event not found")
 
         try:
             target = EventStatus(cmd.target_status)

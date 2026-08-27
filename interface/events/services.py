@@ -3,11 +3,13 @@ from application.events.budget.query_handlers import BudgetQueryHandlers
 from application.events.checklists.command_handlers import ChecklistCommandHandlers
 from application.events.checklists.query_handlers import ChecklistQueryHandlers
 from application.events.collaboration.command_handlers import CollaborationCommandHandlers
+from application.events.collaboration.query_handlers import CollaborationQueryHandlers
 from application.events.event.command_handlers import EventCommandHandlers
 from application.events.event.query_handlers import EventQueryHandlers
 from application.events.guests.command_handlers import GuestCommandHandlers
 from application.events.guests.query_handlers import GuestQueryHandlers
 from application.events.invitation.command_handlers import InvitationCommandHandlers
+from application.events.invitation.query_handlers import InvitationQueryHandlers
 from application.events.shared.transaction import EventUnitOfWorkImpl
 from application.events.timeline.command_handlers import TimelineCommandHandlers
 from application.events.timeline.query_handlers import TimelineQueryHandlers
@@ -18,6 +20,9 @@ from infrastructure.events.repos.checklists.checklist_item_repository import (
 )
 from infrastructure.events.repos.checklists.checklist_repository import (
     ChecklistRepository,
+)
+from infrastructure.events.repos.collaboration.collaborator_invitation_repository import (
+    CollaboratorInvitationRepository,
 )
 from infrastructure.events.repos.collaboration.collaborator_repository import (
     CollaboratorRepository,
@@ -39,6 +44,10 @@ def _get_event_repo():
 
 def _get_collaborator_repo():
     return CollaboratorRepository()
+
+
+def _get_collaborator_invitation_repo():
+    return CollaboratorInvitationRepository()
 
 
 def get_event_command_handlers():
@@ -127,11 +136,28 @@ def get_invitation_command_handlers():
     )
 
 
+def get_invitation_query_handlers():
+    return InvitationQueryHandlers(
+        invitation_repo=InvitationRepository(),
+        event_repo=_get_event_repo(),
+        collaborator_repo=_get_collaborator_repo(),
+        guest_repo=GuestEntryRepository(),
+    )
+
+
 def get_collaboration_command_handlers():
     return CollaborationCommandHandlers(
         collaborator_repo=_get_collaborator_repo(),
+        invitation_repo=_get_collaborator_invitation_repo(),
         event_repo=_get_event_repo(),
         event_dispatcher=EventDispatcher(),
+    )
+
+
+def get_collaboration_query_handlers():
+    return CollaborationQueryHandlers(
+        collaborator_repo=_get_collaborator_repo(),
+        invitation_repo=_get_collaborator_invitation_repo(),
     )
 
 

@@ -28,6 +28,18 @@ _OUTBOX_EVENT_TYPES = frozenset(
         "BudgetLineAdded",
         "GuestAdded",
         "TimelineBlockAdded",
+        # Collaboration invitation lifecycle
+        "CollaborationInvitationSent",
+        "CollaborationInvitationAccepted",
+        "CollaborationInvitationDeclined",
+        "CollaborationInvitationRevoked",
+        "CollaborationInvitationExpired",
+        "CollaborationInvitationResent",
+        # Collaboration lifecycle
+        "CollaborationActivated",
+        "CollaborationReactivated",
+        "CollaborationRemoved",
+        "CollaboratorRoleChanged",
     }
 )
 

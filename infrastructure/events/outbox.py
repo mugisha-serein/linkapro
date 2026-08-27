@@ -1,4 +1,19 @@
-"""Outbox dispatcher for event-planning domain events."""
+"""Outbox dispatcher for event-planning domain events.
+
+Durable outbox publication: domain events are inserted into
+``EventDomainEventOutbox`` inside the CURRENT transaction (the caller's
+UoW).  After the outermost transaction commits, a Celery task is
+scheduled via ``transaction.on_commit`` to consume the outbox row.
+
+IMPORTANT: This dispatcher must NOT wrap its writes in a nested
+``transaction.atomic()``.  The caller's UoW already provides the
+atomic context.  Nested atomic blocks create inner savepoints whose
+``on_commit`` callbacks fire prematurely — before the outer transaction
+commits.
+
+Idempotency: ``idempotency_key`` ensures the same domain event cannot
+be inserted twice — duplicate dispatches are silently ignored.
+"""
 
 from __future__ import annotations
 
@@ -27,6 +42,16 @@ class EventOutboxDispatcher:
     """
 
     def dispatch(self, event) -> None:
+        """Insert a domain event into the outbox within the current transaction.
+
+        The caller's UoW (``EventUnitOfWorkImpl``) provides the atomic
+        context.  This method writes directly into that transaction —
+        no nested ``atomic()`` block.
+
+        The ``transaction.on_commit`` callback is registered on the
+        OUTERMOST transaction (the UoW), so the Celery task is only
+        scheduled after the entire UoW commits successfully.
+        """
         payload = _event_payload(event)
 
         # event_id: unique identifier for this specific domain event instance.
@@ -50,16 +75,16 @@ class EventOutboxDispatcher:
         # Build idempotency key from event identity.
         idempotency_key = f"{type(event).__name__}:{event_uuid}:{occurred_at}"
 
+        # Write directly into the caller's transaction (no nested atomic).
         try:
-            with transaction.atomic():
-                outbox = EventDomainEventOutbox.objects.create(
-                    event_id=event_uuid,
-                    aggregate_id=aggregate_id,
-                    event_type=type(event).__name__,
-                    occurred_at=occurred_at,
-                    payload=payload,
-                    idempotency_key=idempotency_key,
-                )
+            outbox = EventDomainEventOutbox.objects.create(
+                event_id=event_uuid,
+                aggregate_id=aggregate_id,
+                event_type=type(event).__name__,
+                occurred_at=occurred_at,
+                payload=payload,
+                idempotency_key=idempotency_key,
+            )
         except IntegrityError:
             # Duplicate idempotency_key — safe to ignore.
             logger.debug(
@@ -71,6 +96,9 @@ class EventOutboxDispatcher:
             )
             return
 
+        # Register on_commit on the CURRENT (outermost) transaction.
+        # This ensures the Celery task is only scheduled after the
+        # entire UoW commits — not after a nested savepoint.
         transaction.on_commit(lambda outbox_id=outbox.id: _schedule(outbox_id))
 
 

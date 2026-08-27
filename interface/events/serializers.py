@@ -3,6 +3,65 @@ from decimal import Decimal
 from django.conf import settings as django_settings
 from rest_framework import serializers
 
+
+# ── Mass assignment protection ──────────────────────────────────────
+#
+# Fields that must NEVER be accepted from client input.  These are
+# server-derived (request.user.id, URL params, auto-generated).
+#
+# Every write serializer MUST either:
+#   1. Inherit from ProtectedFieldsMixin, or
+#   2. Define its own PROTECTED_FIELDS and validate against them.
+
+def _reject_protected_fields(validated_data, initial_data, protected_fields):
+    """Check for protected fields in the raw request data.
+
+    Raises ValidationError if any protected field is present.
+    This prevents mass assignment attacks where a client sends
+    fields like inviter_id, planner_id, status, etc.
+    """
+    violations = protected_fields & set(initial_data.keys())
+    if violations:
+        raise serializers.ValidationError(
+            {field: ["This field cannot be set by the client."]
+             for field in sorted(violations)}
+        )
+
+
+# Global set of fields that are NEVER accepted from client input.
+PROTECTED_FIELDS = frozenset({
+    # Ownership and identity
+    "inviter_id",
+    "planner_id",
+    "owner_id",
+    "event_id",          # derived from URL
+    "user_id",           # derived from authenticated user
+    "invitee_id",        # derived from email lookup
+    # Status (server-managed lifecycle)
+    "status",
+    "is_active",
+    "collaboration_status",
+    # Timestamps (server-managed)
+    "accepted_at",
+    "declined_at",
+    "revoked_at",
+    "created_at",
+    "updated_at",
+    "activated_at",
+    "removed_at",
+    "completed_at",
+    # Security
+    "token",
+    "token_hash",
+    "rsvp_token",
+    # Internal IDs
+    "id",
+    "uuid",
+    # Soft delete
+    "is_deleted",
+    "deleted_at",
+})
+
 from application.events.budget.commands import AddBudgetLineCommand
 from application.events.checklists.commands import (
     AddChecklistItemCommand,
@@ -233,15 +292,10 @@ class CreateChecklistSerializer(serializers.Serializer):
         allow_null=True,
     )
 
-    # Reject protected fields
-    PROTECTED_FIELDS = frozenset({"id", "event_id", "planner_id", "owner_id", "status",
-                                   "is_deleted", "completed_at", "completed_by",
-                                   "created_at", "updated_at"})
+    PROTECTED_FIELDS = PROTECTED_FIELDS
 
     def validate(self, attrs):
-        # Strip protected fields from input
-        for field in self.PROTECTED_FIELDS:
-            attrs.pop(field, None)
+        _reject_protected_fields(attrs, self.initial_data, self.PROTECTED_FIELDS)
         # Category: None/empty means system resolves
         category = attrs.get("category")
         if not category:
@@ -306,19 +360,10 @@ class UpdateChecklistSerializer(serializers.Serializer):
         allow_null=True,
     )
 
-    PROTECTED_FIELDS = frozenset({
-        "id", "event_id", "planner_id", "owner_id", "status",
-        "is_deleted", "completed_at", "completed_by",
-        "created_at", "updated_at",
-    })
+    PROTECTED_FIELDS = PROTECTED_FIELDS
 
     def validate(self, attrs):
-        # Reject any protected fields sneaked into the payload
-        for field in self.PROTECTED_FIELDS:
-            if field in self.initial_data:
-                raise serializers.ValidationError(
-                    {field: ["This field cannot be updated."]}
-                )
+        _reject_protected_fields(attrs, self.initial_data, self.PROTECTED_FIELDS)
         # Category: None/empty means system re-resolves
         category = attrs.get("category")
         if not category:
@@ -349,6 +394,12 @@ class UpdateChecklistItemSerializer(serializers.Serializer):
     assigned_to = serializers.CharField(
         required=False, allow_blank=True, allow_null=True
     )
+
+    PROTECTED_FIELDS = PROTECTED_FIELDS
+
+    def validate(self, attrs):
+        _reject_protected_fields(attrs, self.initial_data, self.PROTECTED_FIELDS)
+        return attrs
 
 
 class AddBudgetLineSerializer(serializers.Serializer):
@@ -428,6 +479,12 @@ class UpdateGuestSerializer(serializers.Serializer):
     )
     notes = serializers.CharField(required=False, allow_blank=True, allow_null=True)
 
+    PROTECTED_FIELDS = PROTECTED_FIELDS
+
+    def validate(self, attrs):
+        _reject_protected_fields(attrs, self.initial_data, self.PROTECTED_FIELDS)
+        return attrs
+
 
 class AddTimelineBlockSerializer(serializers.Serializer):
     title = serializers.CharField(max_length=200)
@@ -462,6 +519,12 @@ class UpdateTimelineBlockSerializer(serializers.Serializer):
         max_length=300, required=False, allow_blank=True, allow_null=True
     )
     order = serializers.IntegerField(min_value=0, required=False)
+
+    PROTECTED_FIELDS = PROTECTED_FIELDS
+
+    def validate(self, attrs):
+        _reject_protected_fields(attrs, self.initial_data, self.PROTECTED_FIELDS)
+        return attrs
 
 
 class AddEventVendorAssignmentSerializer(serializers.Serializer):
