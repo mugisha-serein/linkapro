@@ -25,7 +25,7 @@ class EventQueryHandlers:
     def get_event(self, event_id: uuid.UUID, actor_id: uuid.UUID) -> EventDTO:
         """Load an event and verify the actor is authorized to view it.
 
-        Owners and co_planners can view. vendor_read collaborators can also view.
+        Owners and co_planners can view. vendor collaborators can also view.
         """
         event = self.event_repo.get_by_id(event_id)
         if event is None:
@@ -43,7 +43,7 @@ class EventQueryHandlers:
         return [to_event_dto(e) for e in events]
 
     def _authorize_read(self, actor_id: uuid.UUID, event) -> None:
-        """Verify the actor can read the event (owner, co_planner, or vendor_read)."""
+        """Verify the actor can read the event (owner, co_planner, or vendor)."""
         actor_role = None
         if self.collaborator_repo is not None:
             collab = self.collaborator_repo.get_by_event_and_user(

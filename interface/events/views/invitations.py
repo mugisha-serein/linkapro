@@ -28,9 +28,9 @@ from domain.events.invitation.errors import (
     ReminderCooldownNotMet,
 )
 from interface.common.permissions import IsEventOwner, IsPlanner
-from interface.events.models import GuestEntry, GuestInvitation
 from interface.events.services import (
     get_invitation_command_handlers,
+    get_invitation_query_handlers,
     get_unit_of_work,
 )
 
@@ -164,26 +164,25 @@ class GuestRsvpSummaryView(APIView):
         event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guests = GuestEntry.objects.filter(event=event)
-        total = guests.count()
-        responded = guests.exclude(rsvp_status=GuestEntry.RSVPStatus.PENDING).count()
-        accepted = guests.filter(rsvp_status=GuestEntry.RSVPStatus.ACCEPTED).count()
-        declined = guests.filter(rsvp_status=GuestEntry.RSVPStatus.DECLINED).count()
-        maybe = guests.filter(rsvp_status=GuestEntry.RSVPStatus.MAYBE).count()
-        pending = total - responded
-        invitations = GuestInvitation.objects.filter(guest__event=event)
-        invited = invitations.exclude(status=GuestInvitation.Status.NOT_SENT).count()
-        reminders_sent = sum(i.reminder_count for i in invitations)
+
+        try:
+            handlers = get_invitation_query_handlers()
+            summary = handlers.get_rsvp_summary(
+                event.id, actor_id=request.user.id
+            )
+        except AuthorizationError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+
         return Response(
             {
-                "total_guests": total,
-                "accepted": accepted,
-                "declined": declined,
-                "maybe": maybe,
-                "pending": pending,
-                "response_rate": round((responded / total * 100), 1) if total else 0,
-                "invitations_sent": invited,
-                "reminders_sent": reminders_sent,
+                "total_guests": summary.total_guests,
+                "accepted": summary.accepted,
+                "declined": summary.declined,
+                "maybe": summary.maybe,
+                "pending": summary.pending,
+                "response_rate": summary.response_rate,
+                "invitations_sent": summary.invitations_sent,
+                "reminders_sent": summary.reminders_sent,
             },
             status=status.HTTP_200_OK,
         )
@@ -196,30 +195,32 @@ class GuestInvitationStatusView(APIView):
         event = getattr(request, "event", None)
         if not event:
             return Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
-        guest = GuestEntry.objects.filter(id=guest_id, event=event).first()
-        if not guest:
-            return Response({"error": "Guest not found"}, status=status.HTTP_404_NOT_FOUND)
-        invitation = GuestInvitation.objects.filter(guest=guest).first()
-        if not invitation:
+
+        try:
+            handlers = get_invitation_query_handlers()
+            dto = handlers.get_invitation_status(
+                event.id, guest_id, actor_id=request.user.id
+            )
+        except AuthorizationError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_403_FORBIDDEN)
+
+        if not dto:
             return Response(
-                {"status": GuestInvitation.Status.NOT_SENT, "reminder_count": 0},
+                {"status": "not_sent", "reminder_count": 0},
                 status=status.HTTP_200_OK,
             )
+
         return Response(
             {
-                "id": str(invitation.id),
-                "status": invitation.status,
-                "sent_at": invitation.sent_at.isoformat()
-                if invitation.sent_at
+                "id": str(dto.id),
+                "status": dto.status,
+                "sent_at": dto.sent_at.isoformat() if dto.sent_at else None,
+                "last_reminder_at": dto.last_reminder_at.isoformat()
+                if dto.last_reminder_at
                 else None,
-                "last_reminder_at": invitation.last_reminder_at.isoformat()
-                if invitation.last_reminder_at
-                else None,
-                "reminder_count": invitation.reminder_count,
-                "max_reminders": invitation.max_reminders,
-                "opened_at": invitation.opened_at.isoformat()
-                if invitation.opened_at
-                else None,
+                "reminder_count": dto.reminder_count,
+                "max_reminders": dto.max_reminders,
+                "opened_at": dto.opened_at.isoformat() if dto.opened_at else None,
             },
             status=status.HTTP_200_OK,
         )

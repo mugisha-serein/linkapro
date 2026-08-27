@@ -19,6 +19,15 @@ def set_existing_checklists_to_pending(apps, schema_editor):
     Checklist.objects.filter(status__isnull=True).update(status="pending")
 
 
+def backfill_due_date(apps, schema_editor):
+    """Backfill NULL due_date values using the related event's event_date."""
+    Checklist = apps.get_model("events", "Checklist")
+    # Use the related event's event_date as the fallback for NULL due_dates
+    for checklist in Checklist.objects.filter(due_date__isnull=True).select_related("event"):
+        checklist.due_date = checklist.event.event_date
+        checklist.save(update_fields=["due_date"])
+
+
 class Migration(migrations.Migration):
 
     dependencies = [
@@ -63,6 +72,8 @@ class Migration(migrations.Migration):
             name="deleted_at",
             field=models.DateTimeField(blank=True, null=True),
         ),
+        # Backfill any NULL due_date values before enforcing NOT NULL
+        migrations.RunPython(backfill_due_date, migrations.RunPython.noop),
         # Ensure due_date is NOT NULL (existing data already has values)
         migrations.AlterField(
             model_name="checklist",

@@ -8,7 +8,7 @@ Every mutating command enforces:
 
 from application.events.shared.authorization import (
     AuthorizationError,
-    require_write_access_for_event,
+    require_owner_for_event,
 )
 from application.events.workspace.commands import (
     AssignTaskCommand,
@@ -70,8 +70,9 @@ class WorkspaceCommandHandlers:
         self.event_repo = event_repo
         self.event_dispatcher = event_dispatcher
 
-    def _require_write(self, event_id, actor_id):
-        require_write_access_for_event(
+    def _require_owner(self, event_id, actor_id):
+        """Workspace mutations are OWNER only."""
+        require_owner_for_event(
             event_repo=self.event_repo,
             event_id=event_id,
             actor_id=actor_id,
@@ -85,7 +86,7 @@ class WorkspaceCommandHandlers:
             )
 
     def transition_stage_status(self, cmd: TransitionStageStatusCommand) -> StageDTO:
-        self._require_write(cmd.event_id, cmd.actor_id)
+        self._require_owner(cmd.event_id, cmd.actor_id)
 
         stage = self.stage_repo.get_by_id(cmd.stage_id)
         if not stage or stage.event_id != cmd.event_id:
@@ -109,7 +110,7 @@ class WorkspaceCommandHandlers:
         return to_stage_dto(saved)
 
     def transition_task_status(self, cmd: TransitionTaskStatusCommand) -> TaskDTO:
-        self._require_write(cmd.event_id, cmd.actor_id)
+        self._require_owner(cmd.event_id, cmd.actor_id)
 
         task = self.task_repo.get_by_id(cmd.task_id)
         if not task or task.event_id != cmd.event_id:
@@ -133,7 +134,7 @@ class WorkspaceCommandHandlers:
         return to_task_dto(saved)
 
     def assign_task(self, cmd: AssignTaskCommand) -> TaskDTO:
-        self._require_write(cmd.event_id, cmd.actor_id)
+        self._require_owner(cmd.event_id, cmd.actor_id)
 
         task = self.task_repo.get_by_id(cmd.task_id)
         if not task or task.event_id != cmd.event_id:
@@ -155,7 +156,7 @@ class WorkspaceCommandHandlers:
     def transition_budget_item_status(
         self, cmd: TransitionBudgetItemStatusCommand
     ) -> BudgetItemDTO:
-        self._require_write(cmd.event_id, cmd.actor_id)
+        self._require_owner(cmd.event_id, cmd.actor_id)
 
         item = self.budget_item_repo.get_by_id(cmd.item_id)
         if not item or item.event_id != cmd.event_id:
@@ -181,7 +182,7 @@ class WorkspaceCommandHandlers:
     def transition_vendor_requirement_status(
         self, cmd: TransitionVendorRequirementStatusCommand
     ) -> BudgetItemDTO:
-        self._require_write(cmd.event_id, cmd.actor_id)
+        self._require_owner(cmd.event_id, cmd.actor_id)
 
         req = self.vendor_req_repo.get_by_id(cmd.requirement_id)
         if not req or req.event_id != cmd.event_id:

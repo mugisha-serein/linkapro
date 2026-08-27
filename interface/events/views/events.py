@@ -36,10 +36,12 @@ from interface.common.api_responses import api_error
 from interface.common.permissions import (
     IsBudgetLineOwner,
     IsChecklistItemOwner,
+    IsEventCollaborator,
     IsEventOwner,
     IsGuestOwner,
     IsPlanner,
     IsTimelineBlockOwner,
+    CanWriteEvent,
 )
 from interface.events.response_serializers import (
     _vendors_counts_for_events,
@@ -88,8 +90,11 @@ from ..services import get_command_handlers, get_query_handlers, get_unit_of_wor
 
 _NOT_FOUND_RESPONSE = Response({"error": "Not found"}, status=status.HTTP_404_NOT_FOUND)
 
+from application.events.shared.authorization import AuthorizationError
+
 # Domain errors that map to 400 responses.
 _DOMAIN_ERRORS = (
+    AuthorizationError,
     InvalidEventDetails,
     EventNotFound,
     UnauthorizedMutation,
@@ -164,6 +169,7 @@ class EventListCreateView(APIView):
 
 
 class EventDetailView(APIView):
+    # READ: any collaborator can view.  WRITE: owner or co_planner only.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get(self, request, event_id):
@@ -396,7 +402,6 @@ class DashboardSummaryView(APIView):
 
 
 # Checklist domain errors that map to 400 responses.
-from application.events.shared.authorization import AuthorizationError
 from domain.events.checklists.errors import (
     ChecklistCompletedError,
     ChecklistNotDeletable,
@@ -418,6 +423,7 @@ _CHECKLIST_DOMAIN_ERRORS = (
 
 
 class ChecklistListCreateView(APIView):
+    # READ: any collaborator.  WRITE: owner or co_planner.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get(self, request, event_id):
@@ -561,6 +567,7 @@ class ChecklistCompleteView(APIView):
 
 
 class BudgetLineListCreateView(APIView):
+    # READ: any collaborator.  WRITE: owner or co_planner.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get(self, request, event_id):
@@ -579,6 +586,7 @@ class BudgetLineListCreateView(APIView):
                 line = command_handlers.add_budget_line(cmd)
                 uow.commit()
         except (
+            AuthorizationError,
             InvalidEventDetails,
             EventNotFound,
             UnauthorizedMutation,
@@ -616,6 +624,7 @@ class BudgetLineDetailView(APIView):
                 updated = command_handlers.update_budget_line(cmd)
                 uow.commit()
         except (
+            AuthorizationError,
             InvalidEventDetails,
             EventNotFound,
             UnauthorizedMutation,
@@ -633,6 +642,7 @@ class BudgetLineDetailView(APIView):
 
 
 class GuestListCreateView(APIView):
+    # READ: any collaborator.  WRITE: owner or co_planner.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get(self, request, event_id):
@@ -723,6 +733,7 @@ class GuestDetailView(APIView):
 
 
 class TimelineBlockListCreateView(APIView):
+    # READ: any collaborator.  WRITE: owner or co_planner.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get(self, request, event_id):
@@ -740,6 +751,7 @@ class TimelineBlockListCreateView(APIView):
                 block = command_handlers.add_timeline_block(cmd)
                 uow.commit()
         except (
+            AuthorizationError,
             InvalidEventDetails,
             EventNotFound,
             UnauthorizedMutation,
@@ -781,6 +793,7 @@ class TimelineBlockDetailView(APIView):
                 updated = command_handlers.update_timeline_block(cmd)
                 uow.commit()
         except (
+            AuthorizationError,
             InvalidEventDetails,
             EventNotFound,
             UnauthorizedMutation,
@@ -797,6 +810,7 @@ class TimelineBlockDetailView(APIView):
 
 
 class EventVendorAssignmentListCreateView(APIView):
+    # READ: any collaborator.  WRITE: owner or co_planner.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def get(self, request, event_id):
@@ -843,6 +857,7 @@ class EventVendorAssignmentListCreateView(APIView):
 
 
 class EventVendorAssignmentDetailView(APIView):
+    # READ: any collaborator.  WRITE: owner or co_planner.
     permission_classes = [IsAuthenticated, IsPlanner, IsEventOwner]
 
     def _get_assignment(self, event_id, assignment_id):

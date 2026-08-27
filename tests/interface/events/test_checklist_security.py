@@ -94,9 +94,10 @@ class TestCrossEventChecklistAccess:
 
 
 class TestMassAssignmentProtection:
-    """Protected fields must not be settable via client input."""
+    """Protected fields must be rejected with 400 when sent by client."""
 
-    def test_status_cannot_be_set_on_create(self, api_client, owner, event):
+    def test_status_rejected_on_create(self, api_client, owner, event):
+        """Sending 'status' must be rejected with 400."""
         api_client.force_authenticate(user=owner)
         resp = api_client.post(
             reverse("event-checklists", args=[event.id]),
@@ -108,11 +109,10 @@ class TestMassAssignmentProtection:
             },
             format="json",
         )
-        assert resp.status_code == status.HTTP_201_CREATED
-        assert resp.data["status"] == "pending"
-        assert resp.data["is_deleted"] is False
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
 
-    def test_id_cannot_be_set_on_create(self, api_client, owner, event):
+    def test_id_rejected_on_create(self, api_client, owner, event):
+        """Sending 'id' must be rejected with 400."""
         api_client.force_authenticate(user=owner)
         fake_id = str(uuid.uuid4())
         resp = api_client.post(
@@ -124,8 +124,7 @@ class TestMassAssignmentProtection:
             },
             format="json",
         )
-        assert resp.status_code == status.HTTP_201_CREATED
-        assert resp.data["id"] != fake_id
+        assert resp.status_code == status.HTTP_400_BAD_REQUEST
 
 
 class TestCompletedChecklistImmutability:

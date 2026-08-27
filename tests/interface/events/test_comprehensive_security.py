@@ -289,16 +289,15 @@ class TestUnauthorizedStatusChanges:
     def test_co_planner_cannot_transition_status(
         self, api_client, owner, co_planner, collaborator_event
     ):
-        """Co-planners can read/write but cannot change event lifecycle status."""
+        """Co-planners cannot change event lifecycle status.  OWNER only."""
         api_client.force_authenticate(user=co_planner)
         resp = api_client.post(
             reverse("event-status-transition", args=[collaborator_event.id]),
             {"status": "completed"},
             format="json",
         )
-        # Co-planners are allowed to transition status via application layer
-        # (require_owner_or_co_planner). This is by design.
-        assert resp.status_code in (200, 403)
+        # AuthorizationError is caught by the view and returned as 400
+        assert resp.status_code in (400, 403)
 
     def test_attacker_cannot_transition_status(self, api_client, attacker, event):
         """Unauthenticated/attacker cannot change event status."""
@@ -484,8 +483,8 @@ class TestCollaboratorPermissions:
         )
         assert resp.status_code == 201
 
-    def test_co_planner_can_manage_budget(self, api_client, co_planner, collaborator_event):
-        """Co-planners can manage budget lines on events they collaborate on."""
+    def test_co_planner_cannot_manage_budget(self, api_client, co_planner, collaborator_event):
+        """Co-planners cannot modify budget.  OWNER only."""
         api_client.force_authenticate(user=co_planner)
         resp = api_client.post(
             reverse("event-budget-lines", args=[collaborator_event.id]),
@@ -496,7 +495,8 @@ class TestCollaboratorPermissions:
             },
             format="json",
         )
-        assert resp.status_code == 201
+        # AuthorizationError is caught by the view and returned as 400
+        assert resp.status_code in (400, 403)
 
     def test_non_collaborator_cannot_access(self, api_client, attacker, collaborator_event):
         """Users who are not collaborators cannot access the event."""

@@ -80,7 +80,7 @@ class Event(models.Model):
 class EventCollaborator(models.Model):
     class Role(models.TextChoices):
         CO_PLANNER = "co_planner", "Co-planner"
-        VENDOR_READ = "vendor_read", "Vendor (read-only)"
+        VENDOR = "vendor", "Vendor (read-only)"
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name="collaborators")
@@ -93,6 +93,10 @@ class EventCollaborator(models.Model):
     invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, related_name="event_invitations")
     is_active = models.BooleanField(default=True, db_index=True)
     removed_at = models.DateTimeField(null=True, blank=True)
+    activated_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the collaboration was accepted/activated.",
+    )
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -102,10 +106,15 @@ class EventCollaborator(models.Model):
                 fields=["event", "user"], name="unique_event_collaborator",
                 condition=models.Q(is_active=True),
             ),
+            models.CheckConstraint(
+                condition=models.Q(role__in=["co_planner", "vendor"]),
+                name="valid_collaborator_role",
+            ),
         ]
         indexes = [
             models.Index(fields=["event", "role", "is_active"]),
             models.Index(fields=["user"]),
+            models.Index(fields=["event", "is_active"]),
         ]
 
     def __str__(self):

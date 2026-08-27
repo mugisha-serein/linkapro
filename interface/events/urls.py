@@ -8,6 +8,10 @@ from .views import (
         ChecklistItemDetailView,
         ChecklistItemListCreateView,
         ChecklistListCreateView,
+    CollaborationInvitationAcceptView,
+    CollaborationInvitationCancelView,
+    CollaborationInvitationDeclineView,
+    CollaborationInvitationResendView,
     DashboardSummaryView,
     EventActivityView,
     EventArchiveView,
@@ -54,6 +58,7 @@ from .views import (
     TimelineBlockListCreateView,
     VendorPortalEventDetailView,
     VendorPortalEventListView,
+    VendorPortalEventTimelineView,
     WorkspaceUpgradeStatusView,
     WorkspaceUpgradeView,
 )
@@ -132,6 +137,27 @@ urlpatterns = [
         "<uuid:event_id>/collaborators/<uuid:collaborator_id>/",
         EventCollaboratorDetailView.as_view(),
         name="event-collaborator-detail",
+    ),
+    # ── Collaboration invitations (separate from collaboration) ───
+    path(
+        "<uuid:event_id>/invitations/<uuid:invitation_id>/accept/",
+        CollaborationInvitationAcceptView.as_view(),
+        name="collab-invitation-accept",
+    ),
+    path(
+        "<uuid:event_id>/invitations/<uuid:invitation_id>/decline/",
+        CollaborationInvitationDeclineView.as_view(),
+        name="collab-invitation-decline",
+    ),
+    path(
+        "<uuid:event_id>/invitations/<uuid:invitation_id>/cancel/",
+        CollaborationInvitationCancelView.as_view(),
+        name="collab-invitation-cancel",
+    ),
+    path(
+        "<uuid:event_id>/invitations/<uuid:invitation_id>/resend/",
+        CollaborationInvitationResendView.as_view(),
+        name="collab-invitation-resend",
     ),
     path(
         "<uuid:event_id>/workspace/stages/<uuid:stage_id>/",
@@ -317,7 +343,7 @@ urlpatterns = [
         GuestInvitationStatusView.as_view(),
         name="guest-invitation-status",
     ),
-    # Vendor portal
+    # Vendor portal (read-only)
     path(
         "vendor-portal/events/",
         VendorPortalEventListView.as_view(),
@@ -327,5 +353,10 @@ urlpatterns = [
         "vendor-portal/events/<uuid:event_id>/",
         VendorPortalEventDetailView.as_view(),
         name="vendor-portal-event-detail",
+    ),
+    path(
+        "vendor-portal/events/<uuid:event_id>/timeline/",
+        VendorPortalEventTimelineView.as_view(),
+        name="vendor-portal-event-timeline",
     ),
 ]

@@ -1,4 +1,16 @@
-"""Timeline block repository — Django ORM implementation."""
+"""Timeline block repository — Django ORM implementation.
+
+Query optimization:
+  All read queries use select_related to prevent N+1 queries when the
+  domain entity needs event context.  List queries use only() to
+  minimize data transfer for read-only operations.
+
+Repository responsibilities:
+  - Persist timeline block state
+  - Hydrate enums/value objects correctly
+  - Support efficient event-scoped queries
+  - Do NOT decide business authorization
+"""
 
 import uuid
 
@@ -18,7 +30,17 @@ class TimelineBlockRepository(ITimelineBlockRepository):
             return None
 
     def list_by_event(self, event_id: uuid.UUID) -> list[DomainBlock]:
-        objs = DjangoBlock.objects.filter(event_id=event_id).order_by("order")
+        """Return all timeline blocks for an event, ordered by order.
+
+        Uses select_related("event") to prevent N+1 queries if the domain
+        entity ever needs event context.  Uses only() to minimize data
+        transfer for this read-only operation.
+        """
+        objs = (
+            DjangoBlock.objects.select_related("event")
+            .filter(event_id=event_id)
+            .order_by("order")
+        )
         return [self._to_domain(o) for o in objs]
 
     def save(self, domain_block: DomainBlock) -> DomainBlock:

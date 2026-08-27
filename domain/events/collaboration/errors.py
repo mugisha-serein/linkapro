@@ -27,3 +27,20 @@ class CollaboratorNotFound(CollaboratorError):
 
 class CannotModifyOwner(CollaboratorError):
     """Raised when trying to modify the event owner's role or remove them."""
+
+
+class OwnershipTransferAttempt(CollaboratorError):
+    """Raised when an operation attempts to transfer event ownership.
+
+    Ownership is determined by Event.planner_id and is NEVER a
+    collaboration role.  A collaboration must NEVER transfer ownership.
+    """
+
+
+class EventNotActiveForInvitations(CollaboratorError):
+    """Raised when trying to create an invitation for a non-active event.
+
+    Only ACTIVE events may create new collaboration invitations.
+    Do not allow invitations to deleted, cancelled, completed,
+    or archived events.
+    """
