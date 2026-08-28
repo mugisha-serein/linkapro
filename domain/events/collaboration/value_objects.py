@@ -87,8 +87,11 @@ class Capability(str, Enum):
 
     # Write access — sub-resources
     MANAGE_CHECKLIST = "manage_checklist"
+    EDIT_CHECKLISTS = "edit_checklists"
     MANAGE_GUESTS = "manage_guests"
+    EDIT_GUESTS = "edit_guests"
     MANAGE_BUDGET = "manage_budget"
+    EDIT_BUDGET = "edit_budget"
     MANAGE_TIMELINE = "manage_timeline"
     MANAGE_WORKSPACE = "manage_workspace"
 
@@ -99,6 +102,7 @@ class Capability(str, Enum):
 
     # Collaboration management
     MANAGE_COLLABORATORS = "manage_collaborators"
+    SEND_INVITATION = "send_invitation"
 
     @classmethod
     def all_capabilities(cls) -> frozenset["Capability"]:
@@ -116,15 +120,13 @@ class Capability(str, Enum):
 ROLE_CAPABILITIES: dict[CollaboratorRole, frozenset[Capability]] = {
     CollaboratorRole.CO_PLANNER: frozenset({
         Capability.VIEW_EVENT,
-        Capability.VIEW_TIMELINE,
         Capability.EDIT_EVENT,
         Capability.MANAGE_CHECKLIST,
+        Capability.EDIT_CHECKLISTS,
         Capability.MANAGE_GUESTS,
-        Capability.MANAGE_BUDGET,
+        Capability.EDIT_GUESTS,
+        Capability.EDIT_BUDGET,
         Capability.MANAGE_TIMELINE,
-        Capability.MANAGE_WORKSPACE,
-        Capability.MANAGE_LIFECYCLE,
-        Capability.CLONE_EVENT,
     }),
     CollaboratorRole.VENDOR: frozenset({
         Capability.VIEW_EVENT,
@@ -139,7 +141,12 @@ ROLE_CAPABILITIES: dict[CollaboratorRole, frozenset[Capability]] = {
 _OWNER_ONLY_CAPABILITIES: frozenset[Capability] = frozenset({
     Capability.DELETE_EVENT,
     Capability.RESTORE_EVENT,
+    Capability.CLONE_EVENT,
     Capability.MANAGE_COLLABORATORS,
+    Capability.MANAGE_LIFECYCLE,
+    Capability.MANAGE_WORKSPACE,
+    Capability.SEND_INVITATION,
+    Capability.MANAGE_BUDGET,
 })
 
 
@@ -159,6 +166,9 @@ def actor_has_capability(
     The event owner (planner) always has ALL capabilities.
     For collaborators, capabilities are determined by the role mapping.
 
+    Defence-in-depth: owner-only capabilities are never granted to
+    collaborators, even if a role mapping is accidentally extended.
+
     Parameters
     ----------
     capability:
@@ -171,6 +181,10 @@ def actor_has_capability(
     if is_owner:
         return True
     if collaborator_role is None:
+        return False
+    # Defence-in-depth: owner-only capabilities are never granted
+    # to any collaborator role, regardless of the role mapping.
+    if capability in _OWNER_ONLY_CAPABILITIES:
         return False
     capabilities = get_role_capabilities(collaborator_role)
     return capability in capabilities

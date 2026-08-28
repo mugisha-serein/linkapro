@@ -97,15 +97,16 @@ class GuestCommandHandlers:
         return to_guest_dto(saved)
 
     def delete_guest(self, cmd: DeleteGuestCommand) -> None:
-        """Delete a guest. Only event owner can delete."""
+        """Delete a guest. OWNER or co_planner with MANAGE_GUESTS."""
         guest = self.guest_repo.get_by_id(cmd.guest_id)
         if not guest:
             raise GuestNotFound("Guest not found")
         if guest.event_id != cmd.event_id:
             raise AuthorizationError("Guest does not belong to this event.")
-        require_owner_for_event(
+        require_write_access_for_event(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
         self.guest_repo.delete(cmd.guest_id)
