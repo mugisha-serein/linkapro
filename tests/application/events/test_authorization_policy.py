@@ -87,10 +87,22 @@ class TestCapabilityEnum:
     def test_has_view_vendor_event_details(self):
         assert Capability.VIEW_VENDOR_EVENT_DETAILS.value == "view_vendor_event_details"
 
+    def test_has_edit_checklists(self):
+        assert Capability.EDIT_CHECKLISTS.value == "edit_checklists"
+
+    def test_has_edit_guests(self):
+        assert Capability.EDIT_GUESTS.value == "edit_guests"
+
+    def test_has_edit_budget(self):
+        assert Capability.EDIT_BUDGET.value == "edit_budget"
+
+    def test_has_send_invitation(self):
+        assert Capability.SEND_INVITATION.value == "send_invitation"
+
     def test_all_capabilities_returns_frozenset(self):
         all_caps = Capability.all_capabilities()
         assert isinstance(all_caps, frozenset)
-        assert len(all_caps) >= 14  # At least 14 capabilities defined
+        assert len(all_caps) >= 18  # At least 18 capabilities defined
 
     def test_is_string_enum(self):
         assert isinstance(Capability.VIEW_EVENT, str)
@@ -114,26 +126,32 @@ class TestRoleCapabilities:
     def test_co_planner_has_manage_checklist(self):
         assert Capability.MANAGE_CHECKLIST in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
+    def test_co_planner_has_edit_checklists(self):
+        assert Capability.EDIT_CHECKLISTS in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+
     def test_co_planner_has_manage_guests(self):
         assert Capability.MANAGE_GUESTS in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
-    def test_co_planner_has_manage_budget(self):
-        assert Capability.MANAGE_BUDGET in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+    def test_co_planner_has_edit_guests(self):
+        assert Capability.EDIT_GUESTS in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+
+    def test_co_planner_has_edit_budget(self):
+        assert Capability.EDIT_BUDGET in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
     def test_co_planner_has_manage_timeline(self):
         assert Capability.MANAGE_TIMELINE in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
-    def test_co_planner_has_manage_workspace(self):
-        assert Capability.MANAGE_WORKSPACE in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+    def test_co_planner_no_manage_workspace(self):
+        assert Capability.MANAGE_WORKSPACE not in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
-    def test_co_planner_has_manage_lifecycle(self):
-        assert Capability.MANAGE_LIFECYCLE in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+    def test_co_planner_no_manage_lifecycle(self):
+        assert Capability.MANAGE_LIFECYCLE not in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
-    def test_co_planner_has_clone_event(self):
-        assert Capability.CLONE_EVENT in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+    def test_co_planner_no_clone_event(self):
+        assert Capability.CLONE_EVENT not in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
-    def test_co_planner_has_view_timeline(self):
-        assert Capability.VIEW_TIMELINE in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+    def test_co_planner_no_view_timeline(self):
+        assert Capability.VIEW_TIMELINE not in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
 
     def test_co_planner_no_delete_event(self):
         assert Capability.DELETE_EVENT not in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
@@ -146,6 +164,9 @@ class TestRoleCapabilities:
 
     def test_co_planner_no_view_vendor_details(self):
         assert Capability.VIEW_VENDOR_EVENT_DETAILS not in ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]
+
+    def test_co_planner_exactly_eight_capabilities(self):
+        assert len(ROLE_CAPABILITIES[CollaboratorRole.CO_PLANNER]) == 8
 
     def test_vendor_has_view_event(self):
         assert Capability.VIEW_EVENT in ROLE_CAPABILITIES[CollaboratorRole.VENDOR]
@@ -179,6 +200,15 @@ class TestRoleCapabilities:
 
     def test_vendor_no_manage_collaborators(self):
         assert Capability.MANAGE_COLLABORATORS not in ROLE_CAPABILITIES[CollaboratorRole.VENDOR]
+
+    def test_vendor_no_edit_budget(self):
+        assert Capability.EDIT_BUDGET not in ROLE_CAPABILITIES[CollaboratorRole.VENDOR]
+
+    def test_vendor_no_edit_guests(self):
+        assert Capability.EDIT_GUESTS not in ROLE_CAPABILITIES[CollaboratorRole.VENDOR]
+
+    def test_vendor_no_edit_checklists(self):
+        assert Capability.EDIT_CHECKLISTS not in ROLE_CAPABILITIES[CollaboratorRole.VENDOR]
 
 
 # =====================================================================

@@ -8,8 +8,10 @@ Every mutating command enforces:
 
 from application.events.shared.authorization import (
     AuthorizationError,
+    require_capability,
     require_owner_for_event,
 )
+from domain.events.collaboration.value_objects import Capability
 from application.events.workspace.commands import (
     AssignTaskCommand,
     TransitionBudgetItemStatusCommand,
@@ -71,7 +73,11 @@ class WorkspaceCommandHandlers:
         self.event_dispatcher = event_dispatcher
 
     def _require_owner(self, event_id, actor_id):
-        """Workspace mutations are OWNER only."""
+        """Workspace mutations are OWNER only.
+
+        Defence-in-depth: even though MANAGE_WORKSPACE is not granted
+        to any collaborator role, we explicitly require owner status.
+        """
         require_owner_for_event(
             event_repo=self.event_repo,
             event_id=event_id,

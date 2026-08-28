@@ -21,9 +21,11 @@ from application.events.event.dtos import EventDTO
 from application.events.event.mappers import to_event_dto
 from application.events.shared.authorization import (
     AuthorizationError,
+    require_capability,
     require_owner_for_event,
     require_write_access_for_event,
 )
+from domain.events.collaboration.value_objects import Capability
 from domain.events.collaboration.interfaces import CollaboratorRepository
 from domain.events.event.entity import Event
 from domain.events.event.errors import (
@@ -126,6 +128,13 @@ class EventCommandHandlers:
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise EventNotFound("Event not found")
+        # Defence-in-depth: verify MANAGE_LIFECYCLE capability
+        require_capability(
+            capability=Capability.MANAGE_LIFECYCLE,
+            event_planner_id=event.planner_id,
+            actor_id=cmd.actor_id,
+            event_id=cmd.event_id,
+        )
         event.cancel()
         saved = self.event_repo.save(event)
         self._dispatch_events(event)
@@ -160,6 +169,13 @@ class EventCommandHandlers:
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise EventNotFound("Event not found")
+        # Defence-in-depth: verify DELETE_EVENT capability
+        require_capability(
+            capability=Capability.DELETE_EVENT,
+            event_planner_id=event.planner_id,
+            actor_id=cmd.actor_id,
+            event_id=cmd.event_id,
+        )
         event.soft_delete()
         self.event_repo.save(event)
         self._dispatch_events(event)
@@ -176,6 +192,13 @@ class EventCommandHandlers:
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise EventNotFound("Event not found")
+        # Defence-in-depth: verify RESTORE_EVENT capability
+        require_capability(
+            capability=Capability.RESTORE_EVENT,
+            event_planner_id=event.planner_id,
+            actor_id=cmd.actor_id,
+            event_id=cmd.event_id,
+        )
         event.restore()
         saved = self.event_repo.save(event)
         self._dispatch_events(event)
@@ -192,6 +215,13 @@ class EventCommandHandlers:
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+        )
+        # Defence-in-depth: verify CLONE_EVENT capability
+        require_capability(
+            capability=Capability.CLONE_EVENT,
+            event_planner_id=source.planner_id,
+            actor_id=cmd.actor_id,
+            event_id=cmd.event_id,
         )
         if source.is_deleted:
             raise EventNotFound("Source event not found")

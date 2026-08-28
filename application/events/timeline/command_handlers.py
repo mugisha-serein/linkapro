@@ -5,6 +5,7 @@ import uuid
 from application.events.shared.authorization import (
     AuthorizationError,
     require_owner_for_event,
+    require_timeline_access,
     require_write_access_for_event,
 )
 from application.events.timeline.commands import (
@@ -38,11 +39,12 @@ class TimelineCommandHandlers:
         self.collaborator_repo = collaborator_repo
 
     def add_timeline_block(self, cmd: AddTimelineBlockCommand) -> TimelineBlockDTO:
-        """Add a timeline block.  OWNER only."""
-        require_owner_for_event(
+        """Add a timeline block.  OWNER or co_planner with MANAGE_TIMELINE."""
+        require_timeline_access(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
 
         existing = self.timeline_repo.list_by_event(cmd.event_id)
@@ -74,10 +76,11 @@ class TimelineCommandHandlers:
             raise AuthorizationError(
                 "Timeline block does not belong to this event."
             )
-        require_owner_for_event(
+        require_timeline_access(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
 
         # Apply changes through domain methods where invariants exist.
@@ -100,7 +103,7 @@ class TimelineCommandHandlers:
         return to_timeline_dto(saved)
 
     def delete_timeline_block(self, cmd: DeleteTimelineBlockCommand) -> None:
-        """Delete a timeline block. Only event owner can delete."""
+        """Delete a timeline block. OWNER or co_planner with MANAGE_TIMELINE."""
         block = self.timeline_repo.get_by_id(cmd.block_id)
         if not block:
             raise TimelineBlockNotFound("Timeline block not found")
@@ -108,9 +111,10 @@ class TimelineCommandHandlers:
             raise AuthorizationError(
                 "Timeline block does not belong to this event."
             )
-        require_owner_for_event(
+        require_timeline_access(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
         self.timeline_repo.delete(cmd.block_id)

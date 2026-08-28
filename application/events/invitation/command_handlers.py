@@ -16,7 +16,7 @@ from application.events.invitation.commands import (
 )
 from application.events.invitation.dtos import InvitationDTO, RsvpResultDTO
 from application.events.invitation.mappers import to_invitation_dto
-from application.events.shared.authorization import require_owner_or_co_planner
+from application.events.shared.authorization import require_owner
 from domain.events.event.interfaces import IEventRepository
 from domain.shared.utils import utc_now
 from domain.events.guests.interfaces import IGuestEntryRepository
@@ -51,17 +51,14 @@ class InvitationCommandHandlers:
         """Send an RSVP invitation to a single guest.
 
         Enforces:
-        - Actor must be owner or co_planner
+        - Actor must be the event owner
         - Guest must have an email
         """
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise ValueError("Event not found")
 
-        require_owner_or_co_planner(
-            event_planner_id=event.planner_id,
-            actor_id=cmd.actor_id,
-        )
+        require_owner(event_planner_id=event.planner_id, actor_id=cmd.actor_id)
 
         guest = self.guest_repo.get_by_id(cmd.guest_id)
         if not guest or guest.event_id != cmd.event_id:
@@ -101,16 +98,16 @@ class InvitationCommandHandlers:
     def send_bulk_invitations(self, cmd: SendBulkInvitationsCommand) -> dict[str, int]:
         """Send invitations to all guests who haven't been invited yet.
 
+        Enforces:
+        - Actor must be the event owner
+
         Returns a summary dict with sent/skipped/failed counts.
         """
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise ValueError("Event not found")
 
-        require_owner_or_co_planner(
-            event_planner_id=event.planner_id,
-            actor_id=cmd.actor_id,
-        )
+        require_owner(event_planner_id=event.planner_id, actor_id=cmd.actor_id)
 
         guests = self.guest_repo.list_by_event(cmd.event_id)
         results = {"sent": 0, "skipped": 0, "failed": 0}
@@ -170,10 +167,7 @@ class InvitationCommandHandlers:
         if not event:
             raise ValueError("Event not found")
 
-        require_owner_or_co_planner(
-            event_planner_id=event.planner_id,
-            actor_id=cmd.actor_id,
-        )
+        require_owner(event_planner_id=event.planner_id, actor_id=cmd.actor_id)
 
         guest = self.guest_repo.get_by_id(cmd.guest_id)
         if not guest or guest.event_id != cmd.event_id:
@@ -203,10 +197,7 @@ class InvitationCommandHandlers:
         if not event:
             raise ValueError("Event not found")
 
-        require_owner_or_co_planner(
-            event_planner_id=event.planner_id,
-            actor_id=cmd.actor_id,
-        )
+        require_owner(event_planner_id=event.planner_id, actor_id=cmd.actor_id)
 
         guests = self.guest_repo.list_by_event(cmd.event_id)
         results = {"sent": 0, "skipped": 0, "failed": 0}
