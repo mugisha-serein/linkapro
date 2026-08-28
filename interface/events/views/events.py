@@ -179,8 +179,22 @@ class EventDetailView(APIView):
         return Response(serialize_event_dto(event_dto, vendors_counts))
 
     def patch(self, request, event_id):
+        from rest_framework import serializers as drf_serializers
+
         serializer = UpdateEventSerializer(data=request.data, partial=True)
-        serializer.is_valid(raise_exception=True)
+        try:
+            serializer.is_valid(raise_exception=True)
+        except drf_serializers.ValidationError as exc:
+            # Return serializer field errors in a consistent format
+            # that the frontend can parse for both message and field errors.
+            return api_error(
+                code="validation_error",
+                message="Please correct the highlighted fields and try again.",
+                field_errors=exc.detail if isinstance(exc.detail, dict) else
+                    {"non_field_errors": [str(exc.detail)]},
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
         try:
             with get_unit_of_work() as uow:
                 cmd = serializer.to_command(event_id=event_id, actor_id=request.user.id)
@@ -188,7 +202,12 @@ class EventDetailView(APIView):
                 updated = command_handlers.update_event(cmd)
                 uow.commit()
         except _DOMAIN_ERRORS as exc:
-            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+            return api_error(
+                code="validation_error",
+                message=str(exc),
+                status=status.HTTP_400_BAD_REQUEST,
+                request=request,
+            )
         vendors_counts = _vendors_counts_for_events([updated.id])
         return Response(serialize_event_dto(updated, vendors_counts))
 

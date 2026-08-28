@@ -11,6 +11,7 @@ from application.events.budget.dtos import BudgetLineDTO
 from application.events.budget.mappers import to_budget_dto
 from application.events.shared.authorization import (
     AuthorizationError,
+    require_budget_access,
     require_owner_for_event,
     require_write_access_for_event,
 )
@@ -39,14 +40,15 @@ class BudgetCommandHandlers:
         self.collaborator_repo = collaborator_repo
 
     def add_budget_line(self, cmd: AddBudgetLineCommand) -> BudgetLineDTO:
-        """Add a budget line.  OWNER only."""
+        """Add a budget line.  OWNER or co_planner with EDIT_BUDGET."""
         event = self.event_repo.get_by_id(cmd.event_id)
         if not event:
             raise ValueError("Event not found")
-        require_owner_for_event(
+        require_budget_access(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
 
         line = BudgetLine(
@@ -78,10 +80,11 @@ class BudgetCommandHandlers:
             raise AuthorizationError(
                 "Budget line does not belong to this event."
             )
-        require_owner_for_event(
+        require_budget_access(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
 
         if cmd.estimated_cost is not None:
@@ -105,9 +108,10 @@ class BudgetCommandHandlers:
             raise AuthorizationError(
                 "Budget line does not belong to this event."
             )
-        require_owner_for_event(
+        require_budget_access(
             event_repo=self.event_repo,
             event_id=cmd.event_id,
             actor_id=cmd.actor_id,
+            collaborator_repo=self.collaborator_repo,
         )
         self.budget_repo.delete(cmd.line_id)

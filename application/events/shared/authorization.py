@@ -181,8 +181,13 @@ def require_owner_or_co_planner(
 ) -> None:
     """Require the actor to be the owner or a co_planner collaborator.
 
-    Deprecated: use ``require_capability(capability=Capability.EDIT_EVENT, ...)``
-    instead.  Kept for backward compatibility during migration.
+    .. deprecated::
+        This function does NOT verify that the collaboration is ACTIVE.
+        It relies on the caller-supplied ``actor_role`` which may not
+        reflect the actual collaboration state.  Use
+        ``require_capability`` with an appropriate capability instead.
+
+    Kept for backward compatibility during migration.
     """
     if event_planner_id == actor_id:
         return
@@ -191,4 +196,58 @@ def require_owner_or_co_planner(
     raise AuthorizationError(
         "You do not have permission to perform this action. "
         "Only the event owner or a co_planner collaborator can proceed."
+    )
+
+
+def require_budget_access(
+    *,
+    event_repo: "IEventRepository",
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    collaborator_repo: "CollaboratorRepository | None" = None,
+) -> None:
+    """Verify the actor has EDIT_BUDGET capability.
+
+    Resolves the event and checks that the actor is the owner or
+    a co_planner collaborator with EDIT_BUDGET capability.
+    """
+    from domain.events.event.errors import EventNotFound
+
+    event = event_repo.get_by_id(event_id)
+    if not event:
+        raise EventNotFound("Event not found")
+
+    require_capability(
+        capability=Capability.EDIT_BUDGET,
+        event_planner_id=event.planner_id,
+        actor_id=actor_id,
+        event_id=event_id,
+        collaborator_repo=collaborator_repo,
+    )
+
+
+def require_timeline_access(
+    *,
+    event_repo: "IEventRepository",
+    event_id: uuid.UUID,
+    actor_id: uuid.UUID,
+    collaborator_repo: "CollaboratorRepository | None" = None,
+) -> None:
+    """Verify the actor has MANAGE_TIMELINE capability.
+
+    Resolves the event and checks that the actor is the owner or
+    a co_planner collaborator with MANAGE_TIMELINE capability.
+    """
+    from domain.events.event.errors import EventNotFound
+
+    event = event_repo.get_by_id(event_id)
+    if not event:
+        raise EventNotFound("Event not found")
+
+    require_capability(
+        capability=Capability.MANAGE_TIMELINE,
+        event_planner_id=event.planner_id,
+        actor_id=actor_id,
+        event_id=event_id,
+        collaborator_repo=collaborator_repo,
     )
