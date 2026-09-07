@@ -18,9 +18,11 @@ class EventQueryHandlers:
         self,
         event_repo: IEventRepository,
         collaborator_repo: CollaboratorRepository | None = None,
+        vendor_assignment_repo=None,
     ):
         self.event_repo = event_repo
         self.collaborator_repo = collaborator_repo
+        self.vendor_assignment_repo = vendor_assignment_repo
 
     def get_event(self, event_id: uuid.UUID, actor_id: uuid.UUID) -> EventDTO:
         """Load an event and verify the actor is authorized to view it.
@@ -31,7 +33,11 @@ class EventQueryHandlers:
         if event is None:
             raise EventNotFound("Event not found")
         self._authorize_read(actor_id, event)
-        return to_event_dto(event)
+        vendors_count = 0
+        if self.vendor_assignment_repo is not None:
+            counts = self.vendor_assignment_repo.count_by_events([event.id])
+            vendors_count = counts.get(event.id, 0)
+        return to_event_dto(event, vendors_count=vendors_count)
 
     def list_my_events(self, actor_id: uuid.UUID) -> list[EventDTO]:
         """List events owned by the authenticated actor.
@@ -40,7 +46,12 @@ class EventQueryHandlers:
         planner_id is accepted.  This prevents cross-owner enumeration.
         """
         events = self.event_repo.list_by_planner(actor_id)
-        return [to_event_dto(e) for e in events]
+        # Batch-compute vendor counts for all events.
+        vendors_counts = {}
+        if self.vendor_assignment_repo is not None and events:
+            event_ids = [e.id for e in events]
+            vendors_counts = self.vendor_assignment_repo.count_by_events(event_ids)
+        return [to_event_dto(e, vendors_count=vendors_counts.get(e.id, 0)) for e in events]
 
     def _authorize_read(self, actor_id: uuid.UUID, event) -> None:
         """Verify the actor can read the event (owner, co_planner, or vendor)."""

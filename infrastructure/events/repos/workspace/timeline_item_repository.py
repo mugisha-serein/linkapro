@@ -9,7 +9,7 @@ from domain.events.workspace.interfaces import (
     TimelineItemRepository as ITimelineItemRepository,
 )
 from domain.events.workspace.value_objects import TimelineItemStatus
-from interface.events.models import EventTimelineItem as DjangoTimelineItem
+from infrastructure.events.models import EventTimelineItem as DjangoTimelineItem
 
 
 class TimelineItemRepository(ITimelineItemRepository):

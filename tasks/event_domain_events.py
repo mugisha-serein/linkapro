@@ -10,7 +10,7 @@ from celery import shared_task
 from django.db import transaction
 from django.utils import timezone
 
-from interface.events.models import EventDomainEventOutbox
+from infrastructure.events.outbox_models import EventDomainEventOutbox
 
 logger = logging.getLogger(__name__)
 MAX_EVENT_ATTEMPTS = 5
@@ -190,8 +190,8 @@ def _send_invitation_email(
     with backoff.  This function is called from `_consume_event`
     inside the outbox processing task.
     """
-    from interface.events.models.collaboration import (
-        CollaboratorInvitation as DjangoInvitation,
+    from infrastructure.events.notification_adapter import (
+        load_invitation_notification_context,
     )
 
     invitation_id = payload.get("invitation_id")
@@ -202,54 +202,24 @@ def _send_invitation_email(
         )
         return
 
-    # Load the invitation to get recipient details.
-    try:
-        invitation = DjangoInvitation.objects.select_related(
-            "event", "inviter", "invitee"
-        ).get(id=invitation_id)
-    except DjangoInvitation.DoesNotExist:
-        logger.warning(
-            "invitation_notification_invitation_not_found",
-            extra={
-                "outbox_id": str(outbox_event.id),
-                "invitation_id": str(invitation_id),
-            },
-        )
+    # Load notification context through the infrastructure adapter.
+    notif_ctx = load_invitation_notification_context(invitation_id)
+    if notif_ctx is None:
         return
-
-    invitee_email = invitation.invitee.email
-    if not invitee_email:
-        logger.warning(
-            "invitation_notification_no_invitee_email",
-            extra={
-                "outbox_id": str(outbox_event.id),
-                "invitation_id": str(invitation_id),
-            },
-        )
-        return
-
-    # Build notification context.
-    role_display = invitation.get_role_display() if hasattr(invitation, 'get_role_display') else invitation.role
-
-    def _display_name(user):
-        """Build a display name from first_name/last_name, fallback to email."""
-        parts = [user.first_name, user.last_name]
-        name = " ".join(p for p in parts if p).strip()
-        return name or user.email
 
     context = {
-        "invitee_name": _display_name(invitation.invitee),
-        "inviter_name": _display_name(invitation.inviter),
-        "event_name": invitation.event.name,
-        "event_date": str(invitation.event.event_date),
-        "role_display": role_display,
+        "invitee_name": notif_ctx.invitee_name,
+        "inviter_name": notif_ctx.inviter_name,
+        "event_name": notif_ctx.event_name,
+        "event_date": notif_ctx.event_date,
+        "role_display": notif_ctx.role_display,
     }
 
     # Send via existing notification infrastructure.
     from tasks.notifications import send_email_task
 
     send_email_task.delay(
-        to=invitee_email,
+        to=notif_ctx.invitee_email,
         template=template,
         context=context,
     )
@@ -260,7 +230,7 @@ def _send_invitation_email(
             "outbox_id": str(outbox_event.id),
             "event_type": outbox_event.event_type,
             "template": template,
-            "invitee_email": invitee_email,
+            "invitee_email": notif_ctx.invitee_email,
         },
     )
 

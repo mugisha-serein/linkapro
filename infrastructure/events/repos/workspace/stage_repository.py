@@ -7,7 +7,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from domain.events.workspace.entity import EventStage
 from domain.events.workspace.interfaces import StageRepository as IStageRepository
 from domain.events.workspace.value_objects import StageStatus
-from interface.events.models import EventStage as DjangoStage
+from infrastructure.events.models import EventStage as DjangoStage
 
 
 class StageRepository(IStageRepository):

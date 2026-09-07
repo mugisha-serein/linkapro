@@ -1,22 +1,13 @@
-from django.core.exceptions import ImproperlyConfigured
 from django.core.management.base import BaseCommand, CommandError
 
 from interface.events.models import Event
-from interface.events.template_seeders.rwanda_wedding import (
-    ensure_rwanda_wedding_template,
-)
-from interface.events.workspace_service import generate_event_workspace
+from interface.events.services import _get_workspace_generator
 
 
 class Command(BaseCommand):
     help = "Generate missing Rwanda wedding workspaces for existing events."
 
     def handle(self, *args, **options):
-        try:
-            ensure_rwanda_wedding_template()
-        except ImproperlyConfigured as exc:
-            raise CommandError(str(exc)) from exc
-
         generated = 0
         skipped = 0
         failed = 0
@@ -24,17 +15,20 @@ class Command(BaseCommand):
             event_type="wedding", country__iexact="Rwanda"
         ).order_by("created_at")
 
+        workspace_gen = _get_workspace_generator()
+
         for event in events:
             if event.workspace_stages.exists():
                 skipped += 1
                 continue
             try:
-                stages = generate_event_workspace(event)
+                workspace_gen.generate_for_event(event.id)
             except Exception as exc:  # noqa: BLE001 - deliberate boundary catch
                 failed += 1
                 self.stderr.write(self.style.ERROR(f"Failed {event.id}: {exc}"))
                 continue
-            if stages:
+            # Check if stages were actually generated
+            if event.workspace_stages.exists():
                 generated += 1
             else:
                 skipped += 1

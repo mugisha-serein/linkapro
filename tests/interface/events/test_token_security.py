@@ -33,6 +33,9 @@ from interface.events.models.collaboration import (
 )
 from tests.factories import create_event, create_user
 
+# Test pepper — matches the dev fallback in the repository.
+_TEST_PEPPER = "linkapro-collab-invitation-dev-pepper"
+
 
 # ── Helpers ────────────────────────────────────────────────────────
 
@@ -61,7 +64,7 @@ def _save_to_db(invitation, event=None, inviter=None, invitee=None):
     inviter_id = inviter.id if inviter else invitation.inviter_id
     invitee_id = invitee.id if invitee else invitation.invitee_id
     if invitation.token:
-        token_to_store = hash_token(invitation.token)
+        token_to_store = hash_token(invitation.token, _TEST_PEPPER)
     else:
         token_to_store = ""
     obj = DjangoInvitation(
@@ -89,24 +92,24 @@ class TestTokenHashing(TestCase):
 
     def test_hash_is_64_hex_chars(self):
         token = secrets.token_urlsafe(32)
-        hashed = hash_token(token)
+        hashed = hash_token(token, _TEST_PEPPER)
         self.assertEqual(len(hashed), 64)
         self.assertTrue(all(c in "0123456789abcdef" for c in hashed))
 
     def test_hash_is_deterministic(self):
         token = secrets.token_urlsafe(32)
-        h1 = hash_token(token)
-        h2 = hash_token(token)
+        h1 = hash_token(token, _TEST_PEPPER)
+        h2 = hash_token(token, _TEST_PEPPER)
         self.assertEqual(h1, h2)
 
     def test_different_tokens_different_hashes(self):
         t1 = secrets.token_urlsafe(32)
         t2 = secrets.token_urlsafe(32)
-        self.assertNotEqual(hash_token(t1), hash_token(t2))
+        self.assertNotEqual(hash_token(t1, _TEST_PEPPER), hash_token(t2, _TEST_PEPPER))
 
     def test_plaintext_not_equal_to_hash(self):
         token = secrets.token_urlsafe(32)
-        self.assertNotEqual(token, hash_token(token))
+        self.assertNotEqual(token, hash_token(token, _TEST_PEPPER))
 
     def test_hashed_token_stored_in_db(self):
         """After saving, the DB should contain the hash, not plaintext."""
@@ -124,7 +127,7 @@ class TestTokenHashing(TestCase):
 
         db_obj = DjangoInvitation.objects.get(id=invitation.id)
         # DB stores the hash, not plaintext.
-        self.assertEqual(db_obj.token, hash_token(plaintext_token))
+        self.assertEqual(db_obj.token, hash_token(plaintext_token, _TEST_PEPPER))
         self.assertNotEqual(db_obj.token, plaintext_token)
 
     def test_empty_token_stored_as_is(self):
@@ -153,16 +156,18 @@ class TestTokenValidation(TestCase):
         invitation = _make_invitation()
         plaintext = invitation.token
         # Simulate DB load: hash the token.
-        invitation.token = hash_token(plaintext)
+        invitation.token = hash_token(plaintext, _TEST_PEPPER)
         object.__setattr__(invitation, "_token_is_hashed", True)
+        object.__setattr__(invitation, "_hash_pepper", _TEST_PEPPER)
 
         # Should not raise.
         invitation.validate_token(plaintext)
 
     def test_wrong_token_rejected(self):
         invitation = _make_invitation()
-        invitation.token = hash_token(invitation.token)
+        invitation.token = hash_token(invitation.token, _TEST_PEPPER)
         object.__setattr__(invitation, "_token_is_hashed", True)
+        object.__setattr__(invitation, "_hash_pepper", _TEST_PEPPER)
 
         wrong = secrets.token_urlsafe(32)
         with pytest.raises(InvalidCollaborator, match="does not match"):
@@ -170,16 +175,18 @@ class TestTokenValidation(TestCase):
 
     def test_empty_token_rejected(self):
         invitation = _make_invitation()
-        invitation.token = hash_token(invitation.token)
+        invitation.token = hash_token(invitation.token, _TEST_PEPPER)
         object.__setattr__(invitation, "_token_is_hashed", True)
+        object.__setattr__(invitation, "_hash_pepper", _TEST_PEPPER)
 
         with pytest.raises(InvalidCollaborator, match="required"):
             invitation.validate_token("")
 
     def test_short_token_rejected(self):
         invitation = _make_invitation()
-        invitation.token = hash_token(invitation.token)
+        invitation.token = hash_token(invitation.token, _TEST_PEPPER)
         object.__setattr__(invitation, "_token_is_hashed", True)
+        object.__setattr__(invitation, "_hash_pepper", _TEST_PEPPER)
 
         with pytest.raises(InvalidCollaborator, match="too short"):
             invitation.validate_token("abc")
@@ -286,7 +293,7 @@ class TestTokenInvalidationOnTransition(TestCase):
         if loaded.token.startswith("inv-"):
             db_obj.token = loaded.token
         else:
-            db_obj.token = hash_token(loaded.token)
+            db_obj.token = hash_token(loaded.token, _TEST_PEPPER)
         db_obj.save()
 
         # Verify token was invalidated.
@@ -449,7 +456,7 @@ class TestTokenHashingInRepository(TestCase):
 
         # DB should contain the hash.
         db_obj = DjangoInvitation.objects.get(id=invitation.id)
-        self.assertEqual(db_obj.token, hash_token(plaintext))
+        self.assertEqual(db_obj.token, hash_token(plaintext, _TEST_PEPPER))
         self.assertNotEqual(db_obj.token, plaintext)
 
     def test_repository_sets_token_is_hashed_on_load(self):
@@ -543,7 +550,7 @@ class TestTokenSecurityIntegration(TestCase):
 
         # 2. DB stores hash, not plaintext.
         db_obj = DjangoInvitation.objects.get(id=invitation.id)
-        self.assertEqual(db_obj.token, hash_token(original_token))
+        self.assertEqual(db_obj.token, hash_token(original_token, _TEST_PEPPER))
 
         # 3. Original token still works after load.
         loaded = repo.get_by_id(invitation.id)

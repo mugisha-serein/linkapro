@@ -18,8 +18,9 @@ class ResendEmailSender(IEmailSender):
     def __init__(self) -> None:
         self._api_key = os.getenv("RESEND_API_KEY", "").strip()
         self._from_email = os.getenv("RESEND_FROM_EMAIL", "").strip()
+        self._production = self._is_production()
 
-        if self._is_production():
+        if self._production:
             missing = [
                 name
                 for name, value in (
@@ -34,7 +35,10 @@ class ResendEmailSender(IEmailSender):
                 )
 
     def send(self, to: str, template: str, context: dict) -> None:
-        self._require_ready()
+        if not self.is_configured():
+            if self._production:
+                self._require_ready()  # raises in production
+            return  # silently skip in non-production
         rendered = self._render(template, context)
 
         import resend
@@ -48,6 +52,10 @@ class ResendEmailSender(IEmailSender):
             "text": rendered["text"],
         }
         resend.Emails.send(params)
+
+    def is_configured(self) -> bool:
+        """Return True if both API key and from-email are set."""
+        return bool(self._api_key and self._from_email)
 
     def _render(self, template: str, context: dict) -> dict[str, str]:
         template_name = self._normalize_template_name(template)

@@ -13,7 +13,7 @@ from domain.events.checklists.value_objects import (
     ChecklistPriority,
     ChecklistStatus,
 )
-from interface.events.models import Checklist as DjangoChecklist
+from infrastructure.events.models import Checklist as DjangoChecklist
 
 
 class ChecklistRepository(IChecklistRepository):

@@ -8,6 +8,9 @@ report, guest list, etc.), this module:
    picks up the job and generates the file.
 3. On completion, an ``EventDocument`` record is automatically created
    linking the generated file back to the workspace.
+
+All ORM writes go through Infrastructure — this module only orchestrates
+Application use cases and Infrastructure ports.
 """
 
 from __future__ import annotations
@@ -18,7 +21,7 @@ from django.db import transaction
 
 from application.documents.commands import RequestExportCommand
 from interface.documents.models import ExportJob
-from interface.events.models import Event, EventActivityLog, EventDocument
+from interface.events.models import Event
 
 logger = logging.getLogger(__name__)
 
@@ -39,6 +42,29 @@ _EXPORT_DOC_TYPES: dict[str, str] = {
 }
 
 
+def _log_export_activity(
+    *,
+    event_id,
+    actor_id,
+    action: str,
+    entity_type: str,
+    entity_id,
+    details: dict,
+) -> None:
+    """Log export activity through the ActivityLogPort."""
+    from infrastructure.events.activity_logger import DjangoActivityLogger
+
+    logger_inst = DjangoActivityLogger()
+    logger_inst.log(
+        event_id=event_id,
+        actor_id=actor_id,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        details=details,
+    )
+
+
 def request_workspace_export(
     *,
     event: Event,
@@ -54,7 +80,7 @@ def request_workspace_export(
     After completion the ``EventDocument`` record is created by
     :func:`link_export_to_document`.
     """
-    from application.documents.services import get_command_handlers
+    from interface.documents.services import get_command_handlers
 
     handlers = get_command_handlers()
     cmd = RequestExportCommand(
@@ -67,8 +93,9 @@ def request_workspace_export(
     # Fetch the model instance so callers can access all fields.
     job = ExportJob.objects.get(id=job_dto.id)
 
-    EventActivityLog.objects.create(
-        event=event,
+    # Log through ActivityLogPort — no direct ORM write.
+    _log_export_activity(
+        event_id=event.id,
         actor_id=user_id,
         action="export_requested",
         entity_type="export_job",
@@ -79,14 +106,14 @@ def request_workspace_export(
     return job
 
 
-def link_export_to_document(job_id) -> EventDocument | None:
+def link_export_to_document(job_id):
     """Create an ``EventDocument`` record for a completed export job.
 
     This is called after the Celery worker finishes generating the file.
     It can be invoked from a signal, a post-save hook, or a management
     command that reconciles completed exports.
 
-    Returns the created ``EventDocument``, or ``None`` if the job is
+    Returns the created ``EventDocument`` ID, or ``None`` if the job is
     not yet complete or already linked.
     """
     try:
@@ -97,9 +124,11 @@ def link_export_to_document(job_id) -> EventDocument | None:
     if job.status != ExportJob.Status.COMPLETED or not job.file_url:
         return None
 
+    from infrastructure.events.models import EventDocument as InfraEventDocument
+
     # Avoid creating duplicate links.
-    if EventDocument.objects.filter(
-        event=job.event,
+    if InfraEventDocument.objects.filter(
+        event_id=job.event_id,
         file_url=job.file_url,
     ).exists():
         return None
@@ -108,15 +137,17 @@ def link_export_to_document(job_id) -> EventDocument | None:
     doc_type = _EXPORT_DOC_TYPES.get(job.export_type, "export")
 
     with transaction.atomic():
-        doc = EventDocument.objects.create(
-            event=job.event,
+        doc = InfraEventDocument.objects.create(
+            event_id=job.event_id,
             title=title,
             document_type=doc_type,
             file_url=job.file_url,
             notes=f"Auto-generated from {job.get_export_type_display()} export.",
         )
-        EventActivityLog.objects.create(
-            event=job.event,
+        # Log through ActivityLogPort — no direct ORM write.
+        _log_export_activity(
+            event_id=job.event_id,
+            actor_id=None,
             action="export_completed",
             entity_type="event_document",
             entity_id=doc.id,

@@ -20,7 +20,7 @@ from domain.events.budget.entity import BudgetLine as DomainLine
 from domain.events.budget.interfaces import IBudgetLineRepository
 from domain.events.budget.value_objects import BudgetCategory
 from domain.events.shared.money import Money
-from interface.events.models import BudgetLine as DjangoLine
+from infrastructure.events.models import BudgetLine as DjangoLine
 
 
 class BudgetLineRepository(IBudgetLineRepository):

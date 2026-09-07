@@ -8,7 +8,7 @@ from domain.events.workspace.entity import EventQuestionAnswer
 from domain.events.workspace.interfaces import (
     QuestionAnswerRepository as IQuestionAnswerRepository,
 )
-from interface.events.models import EventQuestionAnswer as DjangoQA
+from infrastructure.events.models import EventQuestionAnswer as DjangoQA
 
 
 class QuestionAnswerRepository(IQuestionAnswerRepository):
@@ -21,6 +21,12 @@ class QuestionAnswerRepository(IQuestionAnswerRepository):
 
     def list_by_stage(self, stage_id: uuid.UUID) -> list[EventQuestionAnswer]:
         objs = DjangoQA.objects.filter(stage_id=stage_id).order_by("question")
+        return [self._to_domain(obj) for obj in objs]
+
+    def list_by_event(self, event_id: uuid.UUID) -> list[EventQuestionAnswer]:
+        objs = DjangoQA.objects.filter(event_id=event_id).order_by(
+            "stage__order", "question"
+        )
         return [self._to_domain(obj) for obj in objs]
 
     def save(self, qa: EventQuestionAnswer) -> EventQuestionAnswer:

@@ -21,6 +21,10 @@ from application.events.collaboration.mappers import (
     to_vendor_event_dto,
     to_vendor_timeline_block_dto,
 )
+from application.events.shared.ports import (
+    VendorEventReadPort,
+    VendorTimelineReadPort,
+)
 from domain.events.collaboration.interfaces import CollaboratorRepository
 from domain.events.collaboration.invitation_interfaces import CollaboratorInvitationRepository
 
@@ -79,9 +83,13 @@ class CollaborationQueryHandlers:
         self,
         collaborator_repo: CollaboratorRepository,
         invitation_repo: CollaboratorInvitationRepository | None = None,
+        vendor_event_reader: VendorEventReadPort | None = None,
+        vendor_timeline_reader: VendorTimelineReadPort | None = None,
     ):
         self.collaborator_repo = collaborator_repo
         self.invitation_repo = invitation_repo
+        self.vendor_event_reader = vendor_event_reader
+        self.vendor_timeline_reader = vendor_timeline_reader
 
     def list_collaborators(
         self, event_id: uuid.UUID, include_inactive: bool = False
@@ -134,6 +142,22 @@ class CollaborationQueryHandlers:
     # ── Vendor-safe queries ─────────────────────────────────────────
     # These return ONLY vendor-safe DTOs.  They NEVER expose budget,
     # planner identity, guest data, checklist data, or workspace data.
+    #
+    # Authorization uses the domain CollaboratorRepository — never
+    # Infrastructure models.  Data retrieval uses injected read ports.
+
+    def _is_active_vendor(self, event_id: uuid.UUID, user_id: uuid.UUID) -> bool:
+        """Check if user is an active vendor collaborator on the event.
+
+        Uses the domain CollaboratorRepository — not Infrastructure models.
+        """
+        collab = self.collaborator_repo.get_by_event_and_user(event_id, user_id)
+        if collab is None:
+            return False
+        if not collab.is_active:
+            return False
+        from domain.events.collaboration.value_objects import CollaboratorRole
+        return collab.role == CollaboratorRole.VENDOR
 
     def get_vendor_visible_event(
         self, event_id: uuid.UUID, user_id: uuid.UUID
@@ -143,23 +167,19 @@ class CollaborationQueryHandlers:
         Returns event basic details visible to a vendor collaborator.
         Authorization: user must be an active vendor collaborator.
         """
-        from interface.events.models import Event, EventCollaborator
-
-        # Verify vendor access.
-        if not EventCollaborator.objects.filter(
-            event_id=event_id,
-            user_id=user_id,
-            role__in=[EventCollaborator.Role.VENDOR, "vendor_read"],
-            is_active=True,
-        ).exists():
+        # 1. Authorize — uses domain repository, not Infrastructure.
+        if not self._is_active_vendor(event_id, user_id):
             return None
 
-        try:
-            event = Event.objects.get(id=event_id, is_deleted=False)
-        except Event.DoesNotExist:
+        # 2. Read — through injected port.
+        if self.vendor_event_reader is None:
+            return None
+        event_data = self.vendor_event_reader.get_vendor_visible_event(event_id)
+        if event_data is None:
             return None
 
-        return to_vendor_event_dto(event)
+        # 3. Map to vendor-safe DTO.
+        return to_vendor_event_dto(event_data)
 
     def get_vendor_visible_timeline(
         self, event_id: uuid.UUID, user_id: uuid.UUID
@@ -169,24 +189,16 @@ class CollaborationQueryHandlers:
         Returns vendor-visible timeline blocks for an event.
         Authorization: user must be an active vendor collaborator.
         """
-        from interface.events.models import EventCollaborator, TimelineBlock
-
-        # Verify vendor access.
-        if not EventCollaborator.objects.filter(
-            event_id=event_id,
-            user_id=user_id,
-            role__in=[EventCollaborator.Role.VENDOR, "vendor_read"],
-            is_active=True,
-        ).exists():
+        # 1. Authorize — uses domain repository, not Infrastructure.
+        if not self._is_active_vendor(event_id, user_id):
             return []
 
-        # Verify event exists and is not deleted.
-        from interface.events.models import Event
-
-        if not Event.objects.filter(id=event_id, is_deleted=False).exists():
+        # 2. Read — through injected port.
+        if self.vendor_timeline_reader is None:
             return []
-
-        blocks = TimelineBlock.objects.filter(event_id=event_id).order_by(
-            "order", "start_time"
+        timeline_data = self.vendor_timeline_reader.get_vendor_visible_timeline(
+            event_id
         )
-        return [to_vendor_timeline_block_dto(b) for b in blocks]
+
+        # 3. Map to vendor-safe DTOs.
+        return [to_vendor_timeline_block_dto(block) for block in timeline_data]

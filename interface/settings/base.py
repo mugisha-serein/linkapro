@@ -113,6 +113,8 @@ INSTALLED_APPS = [
     "interface.vendors",
     "interface.documents.apps.DocumentsConfig",
     "interface.governance.apps.GovernanceConfig",
+    # Infrastructure persistence (owns Event-context ORM models)
+    "infrastructure.events.apps.EventsConfig",
 ]
 
 MIDDLEWARE = [
@@ -339,6 +341,9 @@ REST_FRAMEWORK = {
 # ---------------------------------------------------------------------------
 RATE_LIMIT_HASH_KEY = os.environ.get("RATE_LIMIT_HASH_KEY", "")
 MFA_REPLAY_HMAC_KEY = os.environ.get("MFA_REPLAY_HMAC_KEY", "").strip()
+COLLABORATION_INVITATION_HASH_KEY = os.environ.get(
+    "COLLABORATION_INVITATION_HASH_KEY", ""
+).strip()
 
 LOGIN_FAILURE_LOCKOUT_THRESHOLD = _positive_int_env(
     "LOGIN_FAILURE_LOCKOUT_THRESHOLD", "8"

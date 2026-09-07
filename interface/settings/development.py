@@ -12,7 +12,7 @@ import os
 from interface.common.redis_config import redis_ssl_options, redis_uses_tls
 
 from .base import *
-from .base import _configure_celery_redis, _csv_env
+from .base import _csv_env
 
 # ---------------------------------------------------------------------------
 # Core
@@ -43,7 +43,12 @@ if not os.environ.get("DATABASE_URL") and all(
 # Override with localhost Redis (production may use managed Redis). The base
 # helper keeps the broker, result backend, and TLS flags consistent.
 REDIS_URL = os.environ.get("REDIS_URL", "redis://localhost:6379/0")
-_configure_celery_redis(REDIS_URL)
+
+# Set Celery broker and result backend from REDIS_URL.
+# Note: _configure_celery_redis() from base.py modifies base.py's globals,
+# not this module's, so we set the values directly here.
+CELERY_BROKER_URL = REDIS_URL
+CELERY_RESULT_BACKEND = REDIS_URL
 
 # ---------------------------------------------------------------------------
 # Cache

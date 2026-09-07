@@ -118,6 +118,10 @@ class QuestionAnswerRepository(ABC):
         """Return all Q&As for a stage."""
 
     @abstractmethod
+    def list_by_event(self, event_id: UUID) -> list[EventQuestionAnswer]:
+        """Return all Q&As for an event, ordered."""
+
+    @abstractmethod
     def save(self, qa: EventQuestionAnswer) -> EventQuestionAnswer:
         """Persist a Q&A (create or update)."""
 

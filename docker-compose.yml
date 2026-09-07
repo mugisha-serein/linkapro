@@ -16,11 +16,15 @@ x-django-celery-env: &django-celery-env
   DJANGO_DEBUG: ${DJANGO_DEBUG}
   TOKEN_ENV: ${TOKEN_ENV}
   PASSWORD_RESET_HASH_KEY: ${PASSWORD_RESET_HASH_KEY}
+  EMAIL_VERIFICATION_CODE_HASH_KEY: ${EMAIL_VERIFICATION_CODE_HASH_KEY}
+  MFA_REPLAY_HMAC_KEY: ${MFA_REPLAY_HMAC_KEY}
   DJANGO_DATABASE_URL: postgres://${DB_USER}:${DB_PASSWORD}@db:5432/${DB_NAME}
-  REDIS_URL: ${REDIS_URL}
+  REDIS_URL: redis://redis:6379/0
   DATABASE_SSL: "false"
   FASTAPI_INTERNAL_URL: ${FASTAPI_INTERNAL_URL}
   FASTAPI_INTERNAL_SHARED_SECRET: ${FASTAPI_INTERNAL_SHARED_SECRET}
+  RESEND_API_KEY: ${RESEND_API_KEY:-}
+  RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-}
   <<: *vault-env
 
 services:
@@ -143,6 +147,45 @@ services:
       redis:
         condition: service_healthy
     restart: unless-stopped
+
+  # ── Test runner ──────────────────────────────────────────────
+  # Usage:
+  #   docker compose build linkapro-test
+  #   docker compose run --rm linkapro-test                     # full suite
+  #   docker compose run --rm linkapro-test pytest tests/identity/  # focused
+  linkapro-test:
+    build:
+      context: .
+      dockerfile: Dockerfile.django
+    container_name: linkapro_test
+    entrypoint: ["/bin/bash", "/app/scripts/docker-entrypoint-test.sh"]
+    command: []
+    volumes:
+      - .:/app
+    environment:
+      DJANGO_SETTINGS_MODULE: interface.settings.test
+      DJANGO_SECRET_KEY: test-secret-key-do-not-use-in-production
+      DJANGO_DEBUG: "true"
+      TOKEN_ENV: test
+      PASSWORD_RESET_HASH_KEY: test-password-reset-hash-key
+      EMAIL_VERIFICATION_CODE_HASH_KEY: test-email-verification-code-hash-key
+      MFA_REPLAY_HMAC_KEY: test-mfa-replay-hmac-key
+      PYTHONPATH: /app
+      VAULT_ADDR: ""
+      VAULT_ROLE_ID: ""
+      VAULT_SECRET_ID: ""
+      VAULT_TRANSIT_KEY_NAME: linkapro-encryption-kek
+      VAULT_AUTH_TIMEOUT_SECONDS: "10"
+      VAULT_REQUEST_TIMEOUT_SECONDS: "15"
+      VAULT_TOKEN_RENEWAL_MARGIN_SECONDS: "60"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    profiles:
+      - test
+    restart: "no"
 
   fastapi:
     build:

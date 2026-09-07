@@ -25,7 +25,7 @@ from infrastructure.identity.encryption.helpers import (
 )
 from infrastructure.identity.encryption.ports import IKeyProvider
 from infrastructure.identity.encryption.vault_key_provider import VaultKeyProvider
-from interface.events.models import GuestEntry as DjangoGuest
+from infrastructure.events.models import GuestEntry as DjangoGuest
 
 logger = logging.getLogger(__name__)
 

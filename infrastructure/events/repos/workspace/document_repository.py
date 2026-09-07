@@ -6,7 +6,7 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from domain.events.workspace.entity import EventDocument
 from domain.events.workspace.interfaces import DocumentRepository as IDocumentRepository
-from interface.events.models import EventDocument as DjangoDocument
+from infrastructure.events.models import EventDocument as DjangoDocument
 
 
 class DocumentRepository(IDocumentRepository):

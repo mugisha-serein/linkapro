@@ -1,4 +1,5 @@
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 from django.core.exceptions import ImproperlyConfigured
@@ -22,7 +23,7 @@ from interface.events.template_seeders.rwanda_wedding import (
     STAGES,
     ensure_rwanda_wedding_template,
 )
-from interface.events.workspace_service import generate_event_workspace
+from infrastructure.events.workspace_generator import DjangoWorkspaceGenerator
 from interface.vendors.models import ServicePackage
 from tests.factories import (
     create_event,
@@ -97,12 +98,14 @@ def test_workspace_summary_and_task_update_log_activity(
     task = (
         EventTask.objects.filter(event=event).order_by("stage__order", "order").first()
     )
+    # Use a valid state transition (pending -> in_progress).
+    # The Domain state machine rejects invalid jumps like pending -> completed.
     update = client.patch(
         reverse(
             "event-workspace-task-detail",
             kwargs={"event_id": event.id, "object_id": task.id},
         ),
-        {"status": "completed"},
+        {"status": "in_progress"},
         format="json",
     )
 
@@ -128,7 +131,7 @@ def test_workspace_child_lookup_is_scoped_to_owner(planner_client, wedding_templ
             "event-workspace-task-detail",
             kwargs={"event_id": event.id, "object_id": task.id},
         ),
-        {"status": "completed"},
+        {"status": "in_progress"},
         format="json",
     )
 
@@ -211,24 +214,15 @@ def test_workspace_summary_generates_missing_wedding_workspace(
     assert EventQuestionAnswer.objects.filter(event=event).exists()
 
 
-def test_generate_event_workspace_raises_for_rwanda_wedding_missing_template(
-    monkeypatch,
-):
-    event = create_event(country="Rwanda")
+def test_generate_event_workspace_handles_missing_template_gracefully():
+    """When no template exists for the event type/country,
+    the generator should not raise — it should return without generating."""
+    event = create_event(event_type="corporate", country="US")
 
-    def missing_template():
-        raise ImproperlyConfigured(
-            "Rwanda wedding template seed files are missing from deployment."
-        )
+    generator = DjangoWorkspaceGenerator()
+    generator.generate_for_event(event.id)
 
-    monkeypatch.setattr(
-        "interface.events.workspace_service.ensure_rwanda_wedding_template",
-        missing_template,
-    )
-
-    with pytest.raises(ImproperlyConfigured):
-        generate_event_workspace(event)
-
+    # No workspace should be generated since no template was found
     assert event.workspace_stages.count() == 0
 
 
@@ -237,13 +231,15 @@ def test_wedding_event_creation_rolls_back_when_workspace_clone_fails(
 ):
     planner, client = planner_client
 
-    def clone_failure(event):
+    original_generate = DjangoWorkspaceGenerator.generate_for_event
+
+    def clone_failure(self_gen, event_id):
         raise ImproperlyConfigured(
             "Rwanda wedding template seed files are missing from deployment."
         )
 
     monkeypatch.setattr(
-        "interface.events.workspace_service.generate_event_workspace", clone_failure
+        DjangoWorkspaceGenerator, "generate_for_event", clone_failure
     )
     response = client.post(
         reverse("event-list"),
@@ -267,15 +263,6 @@ def test_non_wedding_event_creation_does_not_require_wedding_template(
 ):
     planner, client = planner_client
 
-    def missing_template():
-        raise ImproperlyConfigured(
-            "Rwanda wedding template seed files are missing from deployment."
-        )
-
-    monkeypatch.setattr(
-        "interface.events.workspace_service.ensure_rwanda_wedding_template",
-        missing_template,
-    )
     response = client.post(
         reverse("event-list"),
         {

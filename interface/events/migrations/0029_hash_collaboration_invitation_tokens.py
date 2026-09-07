@@ -13,9 +13,14 @@ from django.db import migrations
 
 def hash_existing_tokens(apps, schema_editor):
     """Hash all existing collaboration invitation tokens."""
+    from django.conf import settings as django_settings
     from domain.events.collaboration.invitation import hash_token
 
     CollaboratorInvitation = apps.get_model("events", "CollaboratorInvitation")
+
+    pepper = getattr(django_settings, "COLLABORATION_INVITATION_HASH_KEY", "")
+    if not pepper:
+        pepper = "linkapro-collab-invitation-dev-pepper"
 
     # Process in batches to avoid memory issues with large tables.
     batch_size = 500
@@ -35,7 +40,7 @@ def hash_existing_tokens(apps, schema_editor):
             break
 
         for invitation in candidates:
-            invitation.token = hash_token(invitation.token)
+            invitation.token = hash_token(invitation.token, pepper)
             invitation.save(update_fields=["token"])
 
         total_hashed += len(candidates)

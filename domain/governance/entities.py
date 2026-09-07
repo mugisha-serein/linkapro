@@ -2,11 +2,9 @@
 
 import uuid
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import Enum
 from typing import Any
-
-from sqlalchemy import Date
 
 from domain.shared.utils import utc_now
 
@@ -70,7 +68,7 @@ class ContentFlag:
 
 @dataclass
 class PlatformMetric:
-    date: Date
+    date: date
     total_users: int = 0
     total_planners: int = 0
     total_vendors: int = 0

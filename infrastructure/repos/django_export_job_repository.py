@@ -6,7 +6,7 @@ from domain.documents.entities import ExportJob as DomainJob
 from domain.documents.entities import ExportStatus, ExportType
 from domain.documents.interfaces import IExportJobRepository
 from interface.documents.models import ExportJob as DjangoJob
-from interface.events.models import Event as DjangoEvent
+from infrastructure.events.models import Event as DjangoEvent
 from interface.identity.models import User as DjangoUser
 
 

@@ -13,7 +13,7 @@ from domain.events.event.interfaces import IEventRepository
 from domain.events.event.status import EventStatus
 from domain.events.event.value_objects import EventType
 from domain.events.shared.money import Money
-from interface.events.models import Event as DjangoEvent
+from infrastructure.events.models import Event as DjangoEvent
 
 logger = logging.getLogger(__name__)
 

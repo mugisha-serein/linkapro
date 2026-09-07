@@ -10,7 +10,7 @@ from domain.events.workspace.interfaces import (
     BudgetItemRepository as IBudgetItemRepository,
 )
 from domain.events.workspace.value_objects import BudgetItemStatus
-from interface.events.models import EventBudgetItem as DjangoBudgetItem
+from infrastructure.events.models import EventBudgetItem as DjangoBudgetItem
 
 
 class BudgetItemRepository(IBudgetItemRepository):

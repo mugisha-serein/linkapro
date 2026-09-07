@@ -9,7 +9,7 @@ from domain.events.invitation.interfaces import (
     InvitationRepository as IInvitationRepository,
 )
 from domain.events.invitation.value_objects import InvitationStatus, RsvpResponse
-from interface.events.models import GuestInvitation as DjangoInvitation
+from infrastructure.events.models import GuestInvitation as DjangoInvitation
 
 
 class InvitationRepository(IInvitationRepository):

@@ -25,7 +25,7 @@ from dataclasses import asdict, is_dataclass
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import IntegrityError, transaction
 
-from interface.events.models import EventDomainEventOutbox
+from infrastructure.events.outbox_models import EventDomainEventOutbox
 
 logger = logging.getLogger(__name__)
 

@@ -6,6 +6,10 @@ Token hashing:
   plaintext tokens are never stored and the domain entity can detect
   whether it needs to hash provided tokens during validation.
 
+  The pepper (secret string for hashing) is loaded from Django settings
+  and injected into the domain entity via ``_hash_pepper``.  The domain
+  layer must never import Django settings directly.
+
 Query optimization:
   All read queries use select_related to prevent N+1 queries when the
   domain entity needs event/inviter/invitee/vendor_profile context.
@@ -21,6 +25,7 @@ Repository responsibilities:
 
 import uuid
 
+from django.conf import settings as django_settings
 from django.core.exceptions import ObjectDoesNotExist
 from django.db import IntegrityError
 
@@ -36,7 +41,29 @@ from domain.events.collaboration.value_objects import (
     CollaboratorRole,
     InvitationStatus,
 )
-from interface.events.models.collaboration import CollaboratorInvitation as DjangoInvitation
+from infrastructure.events.models import CollaboratorInvitation as DjangoInvitation
+
+
+def _get_hash_pepper() -> str:
+    """Load the invitation token hashing pepper from Django settings.
+
+    The pepper is a secret string used as HMAC-like input to SHA-256.
+    It MUST be configured in production via COLLABORATION_INVITATION_HASH_KEY.
+
+    RaisesImproperlyConfigured if the pepper is empty in production.
+    """
+    pepper = getattr(django_settings, "COLLABORATION_INVITATION_HASH_KEY", "")
+    if not pepper:
+        # In test environments, allow a deterministic fallback.
+        # Production must always have this configured.
+        from django.core.exceptions import ImproperlyConfigured
+        environment = getattr(django_settings, "ENVIRONMENT", "development")
+        if environment == "production":
+            raise ImproperlyConfigured(
+                "COLLABORATION_INVITATION_HASH_KEY must be set in production."
+            )
+        pepper = "linkapro-collab-invitation-dev-pepper"
+    return str(pepper)
 
 # Map old DB values to current domain values for backward compatibility.
 _ROLE_MAP = {
@@ -146,8 +173,9 @@ class CollaboratorInvitationRepository(ICollaboratorInvitationRepository):
         obj.status = invitation.status.value
         # Hash the token before storage if it's plaintext.
         # Empty string (invalidated) is stored as-is.
+        pepper = _get_hash_pepper()
         if invitation.token and not invitation._token_is_hashed:
-            obj.token = hash_token(invitation.token)
+            obj.token = hash_token(invitation.token, pepper)
         else:
             obj.token = invitation.token
         obj.expires_at = invitation.expires_at
@@ -196,6 +224,8 @@ class CollaboratorInvitationRepository(ICollaboratorInvitationRepository):
             created_at=model.created_at,
             updated_at=model.updated_at,
         )
-        # Mark that the token field contains a hash, not plaintext.
+        # Mark that the token field contains a hash, not plaintext,
+        # and inject the pepper so validate_token() can hash provided tokens.
         object.__setattr__(entity, "_token_is_hashed", True)
+        object.__setattr__(entity, "_hash_pepper", _get_hash_pepper())
         return entity

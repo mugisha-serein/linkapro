@@ -1,7 +1,7 @@
 """Mappers for the collaboration application module.
 
 Internal mappers: domain entity → internal DTO
-Vendor mappers: Django model → vendor-safe DTO
+Vendor mappers: read-model data → vendor-safe DTO
 
 Vendor mappers NEVER expose budget, planner identity, or internal metadata.
 """
@@ -12,6 +12,7 @@ from application.events.collaboration.dtos import (
     VendorEventDTO,
     VendorTimelineBlockDTO,
 )
+from application.events.shared.ports import VendorEventData, VendorTimelineBlockData
 from domain.events.collaboration.entity import Collaborator
 from domain.events.collaboration.invitation import CollaboratorInvitation
 
@@ -54,12 +55,12 @@ def to_invitation_dto(inv: CollaboratorInvitation) -> CollaboratorInvitationDTO:
 
 
 # ── Vendor-safe mappers ────────────────────────────────────────────
-# These map Django models directly to vendor-safe DTOs.
+# These map read-model data to vendor-safe DTOs.
 # They NEVER expose budget, planner identity, or internal metadata.
 
 
-def to_vendor_event_dto(event) -> VendorEventDTO:
-    """Map a Django Event model to a vendor-safe DTO.
+def to_vendor_event_dto(data: VendorEventData) -> VendorEventDTO:
+    """Map vendor event read data to a vendor-safe DTO.
 
     Only vendor-safe fields are included:
       id, name, event_type, event_date, venue, expected_guests,
@@ -70,20 +71,20 @@ def to_vendor_event_dto(event) -> VendorEventDTO:
       template_version, deleted_at, any internal metadata.
     """
     return VendorEventDTO(
-        id=event.id,
-        name=event.name,
-        event_type=event.event_type,
-        event_date=event.event_date,
-        venue=event.venue,
-        expected_guests=event.expected_guests,
-        status=event.status,
-        country=event.country,
-        currency=event.currency,
+        id=data.id,
+        name=data.name,
+        event_type=data.event_type,
+        event_date=data.event_date,
+        venue=data.venue,
+        expected_guests=data.expected_guests,
+        status=data.status,
+        country=data.country,
+        currency=data.currency,
     )
 
 
-def to_vendor_timeline_block_dto(block) -> VendorTimelineBlockDTO:
-    """Map a Django TimelineBlock model to a vendor-safe DTO.
+def to_vendor_timeline_block_dto(data: VendorTimelineBlockData) -> VendorTimelineBlockDTO:
+    """Map vendor timeline read data to a vendor-safe DTO.
 
     Only vendor-safe fields are included:
       id, title, start_time, end_time, description, location, order.
@@ -92,11 +93,11 @@ def to_vendor_timeline_block_dto(block) -> VendorTimelineBlockDTO:
       event_id (inferred from URL), created_at, updated_at.
     """
     return VendorTimelineBlockDTO(
-        id=block.id,
-        title=block.title,
-        start_time=block.start_time,
-        end_time=block.end_time,
-        description=block.description or "",
-        location=block.location or "",
-        order=block.order,
+        id=data.id,
+        title=data.title,
+        start_time=data.start_time,
+        end_time=data.end_time,
+        description=data.description,
+        location=data.location,
+        order=data.order,
     )

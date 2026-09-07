@@ -41,38 +41,30 @@ _DEFAULT_INVITATION_EXPIRY = timedelta(days=7)
 # recovery codes, verification codes) of hashing security credentials
 # before persistence.
 #
-# Pepper is loaded lazily from Django settings to avoid import-time
-# coupling.  Falls back to a deterministic value for test environments.
-
-_HASH_PEPPER: str | None = None
-
-
-def _get_hash_pepper() -> str:
-    global _HASH_PEPPER
-    if _HASH_PEPPER is not None:
-        return _HASH_PEPPER
-    try:
-        from django.conf import settings
-
-        pepper = getattr(settings, "COLLABORATION_INVITATION_HASH_KEY", "")
-        if pepper:
-            _HASH_PEPPER = str(pepper)
-            return _HASH_PEPPER
-    except (ImportError, RuntimeError):
-        pass
-    # Fallback for test environments — not a security concern since
-    # test tokens are not production credentials.
-    _HASH_PEPPER = "linkapro-collab-invitation-dev-pepper"
-    return _HASH_PEPPER
+# The pepper is a secret string injected from the outer layer
+# (infrastructure/interface).  The domain must NEVER import Django
+# settings or any framework to obtain it.
 
 
-def hash_token(token: str) -> str:
-    """Return the HMAC-like peppered SHA-256 hex digest of a token.
+def hash_token(token: str, pepper: str) -> str:
+    """Return the peppered SHA-256 hex digest of a token.
 
     This is a ONE-WAY function — the plaintext cannot be recovered.
     The digest is exactly 64 hex characters.
+
+    Parameters
+    ----------
+    token:
+        The plaintext token to hash.
+    pepper:
+        A secret pepper string, typically loaded from Django settings
+        by the infrastructure layer.  Must NOT be empty.
     """
-    pepper = _get_hash_pepper()
+    if not pepper:
+        raise ValueError(
+            "Token pepper must not be empty. "
+            "The infrastructure layer must provide a configured pepper."
+        )
     return hashlib.sha256((pepper + token).encode("utf-8")).hexdigest()
 
 # ── State machine ──────────────────────────────────────────────────
@@ -195,6 +187,10 @@ class CollaboratorInvitation:
         # field contains plaintext.
         if not hasattr(self, "_token_is_hashed"):
             object.__setattr__(self, "_token_is_hashed", False)
+        # _hash_pepper is injected by the repository when loading from DB.
+        # It is required when _token_is_hashed is True.
+        if not hasattr(self, "_hash_pepper"):
+            object.__setattr__(self, "_hash_pepper", None)
         object.__setattr__(self, "_constructed", True)
 
     # ── Business rules ──────────────────────────────────────────────
@@ -376,8 +372,9 @@ class CollaboratorInvitation:
         The entity works with plaintext tokens internally.  The repository
         hashes the token before persistence, so stored DB values are
         SHA-256 hex digests.  When the entity is loaded from the
-        repository, ``_token_is_hashed`` is set to True and we must
-        hash the provided token before comparing.
+        repository, ``_token_is_hashed`` is set to True and
+        ``_hash_pepper`` is injected so we can hash the provided token
+        before comparing.
 
         When the entity is freshly constructed (before first save),
         ``_token_is_hashed`` is False and the token field contains
@@ -401,7 +398,12 @@ class CollaboratorInvitation:
         # If stored token is hashed (loaded from DB), hash the provided
         # token before comparing.  Otherwise compare plaintext directly.
         if self._token_is_hashed:
-            provided_hash = hash_token(token)
+            if not self._hash_pepper:
+                raise InvalidCollaborator(
+                    "Token pepper not configured. "
+                    "The infrastructure layer must inject _hash_pepper."
+                )
+            provided_hash = hash_token(token, self._hash_pepper)
             if secrets.compare_digest(provided_hash, self.token) is False:
                 raise InvalidCollaborator("Invitation token does not match.")
         else:

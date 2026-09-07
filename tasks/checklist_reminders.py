@@ -14,6 +14,10 @@ Reminder recipients:
 - If assigned_to exists: Event Owner + assigned_to
 - If assigned_to does not exist: Event Owner
 - If owner == assigned_to: send ONE notification only
+
+Architecture:
+  Task → Infrastructure adapter → Interface models (isolated)
+  Task does NOT import interface.events.models directly.
 """
 
 from __future__ import annotations
@@ -22,20 +26,35 @@ import logging
 from datetime import timedelta
 
 from celery import shared_task
-from django.db import IntegrityError
 
 from domain.shared.utils import utc_now
-from interface.events.models import Checklist, ChecklistReminder, Event
+from infrastructure.events.checklist_reminder_adapter import (
+    WINDOW_DUE_DAY,
+    WINDOW_ONE_DAY,
+    WINDOW_SEVEN_DAYS,
+    WINDOW_THREE_DAYS,
+    ChecklistForReminder,
+    create_or_skip_reminder,
+    get_checklists_needing_reminders,
+    resolve_assignee_user_id,
+)
 
 logger = logging.getLogger(__name__)
 
 # Reminder windows: (days_before_due, window_type)
 REMINDER_WINDOWS: list[tuple[int, str]] = [
-    (7, ChecklistReminder.WindowType.SEVEN_DAYS),
-    (3, ChecklistReminder.WindowType.THREE_DAYS),
-    (1, ChecklistReminder.WindowType.ONE_DAY),
-    (0, ChecklistReminder.WindowType.DUE_DAY),
+    (7, WINDOW_SEVEN_DAYS),
+    (3, WINDOW_THREE_DAYS),
+    (1, WINDOW_ONE_DAY),
+    (0, WINDOW_DUE_DAY),
 ]
+
+WINDOW_LABELS = {
+    WINDOW_SEVEN_DAYS: "in 7 days",
+    WINDOW_THREE_DAYS: "in 3 days",
+    WINDOW_ONE_DAY: "tomorrow",
+    WINDOW_DUE_DAY: "today",
+}
 
 
 @shared_task(name="tasks.checklist_reminders.schedule_checklist_reminders")
@@ -55,24 +74,11 @@ def _process_all_reminders() -> dict:
     reminders_sent = 0
     reminders_skipped = 0
 
-    # Get all non-deleted, non-completed checklists with a due_date
-    checklists = Checklist.objects.filter(
-        is_deleted=False,
-        status__in=[
-            Checklist.Status.PENDING,
-            Checklist.Status.OVERDUE,
-        ],
-    ).select_related("event", "event__planner")
+    checklists = get_checklists_needing_reminders()
 
     for checklist in checklists:
-        if checklist.due_date is None:
-            continue
-
         try:
-            result = _process_checklist_reminders(
-                checklist=checklist,
-                today=today,
-            )
+            result = _process_checklist_reminders(checklist, today)
             reminders_sent += result["sent"]
             reminders_skipped += result["skipped"]
         except Exception:
@@ -93,7 +99,7 @@ def _process_all_reminders() -> dict:
 
 
 def _process_checklist_reminders(
-    checklist: Checklist,
+    checklist: ChecklistForReminder,
     today,
 ) -> dict:
     """Process reminders for a single checklist.
@@ -103,14 +109,15 @@ def _process_checklist_reminders(
     sent = 0
     skipped = 0
 
-    event = checklist.event
-    owner = event.planner
+    # Determine recipient IDs
+    recipient_ids = [checklist.planner_id]
 
-    # Determine recipients
-    recipients = _determine_recipients(
-        owner=owner,
-        assigned_to_id=checklist.assigned_to,
-    )
+    if checklist.assigned_to:
+        assignee_id = resolve_assignee_user_id(
+            checklist.assigned_to, checklist.planner_id
+        )
+        if assignee_id is not None:
+            recipient_ids.append(assignee_id)
 
     # Determine which windows apply
     days_until_due = (checklist.due_date - today).days
@@ -119,96 +126,64 @@ def _process_checklist_reminders(
         if days_until_due > days_before:
             continue
 
-        for recipient in recipients:
-            try:
-                _, created = ChecklistReminder.objects.get_or_create(
+        for recipient_id in recipient_ids:
+            created = create_or_skip_reminder(
+                checklist_id=checklist.id,
+                event_id=checklist.event_id,
+                recipient_id=recipient_id,
+                window_type=window_type,
+            )
+            if created:
+                _schedule_reminder_email(
+                    recipient_id=recipient_id,
                     checklist=checklist,
-                    recipient=recipient,
                     window_type=window_type,
-                    defaults={"event": event},
+                    days_until_due=days_until_due,
                 )
-                if created:
-                    # New reminder created — schedule email (best-effort)
-                    _schedule_reminder_email(
-                        recipient=recipient,
-                        checklist=checklist,
-                        window_type=window_type,
-                        days_until_due=days_until_due,
-                    )
-                    sent += 1
-                    logger.info(
-                        "Reminder sent: checklist=%s recipient=%s window=%s",
-                        checklist.id,
-                        recipient.email,
-                        window_type,
-                    )
-                else:
-                    skipped += 1
-            except Exception:
-                logger.exception(
-                    "Failed to process reminder: checklist=%s recipient=%s window=%s",
+                sent += 1
+                logger.info(
+                    "Reminder sent: checklist=%s recipient=%s window=%s",
                     checklist.id,
-                    recipient.email,
+                    recipient_id,
                     window_type,
                 )
+            else:
+                skipped += 1
 
     return {"sent": sent, "skipped": skipped}
 
 
-def _determine_recipients(owner, assigned_to_id: str | None) -> list:
-    """Determine reminder recipients.
-
-    Rules:
-    - If assigned_to exists: Event Owner + assigned_to
-    - If assigned_to does not exist: Event Owner
-    - If owner == assigned_to: send ONE notification only
-    """
-    recipients = [owner]
-
-    if assigned_to_id:
-        from interface.identity.models import User
-
-        try:
-            assignee = User.objects.get(email=assigned_to_id)
-            if assignee.id != owner.id:
-                recipients.append(assignee)
-        except User.DoesNotExist:
-            logger.warning(
-                "Assignee %s not found for reminder — owner only",
-                assigned_to_id,
-            )
-
-    return recipients
-
-
 def _schedule_reminder_email(
-    recipient,
-    checklist: Checklist,
+    recipient_id,
+    checklist: ChecklistForReminder,
     window_type: str,
     days_until_due: int,
 ) -> None:
     """Schedule reminder email via Celery. Failures must not corrupt state."""
-    window_labels = {
-        ChecklistReminder.WindowType.SEVEN_DAYS: "in 7 days",
-        ChecklistReminder.WindowType.THREE_DAYS: "in 3 days",
-        ChecklistReminder.WindowType.ONE_DAY: "tomorrow",
-        ChecklistReminder.WindowType.DUE_DAY: "today",
-    }
+    from infrastructure.events.checklist_reminder_adapter import get_recipient_info
+
+    recipient_info = get_recipient_info(recipient_id)
+    if not recipient_info:
+        return
 
     context = {
-        "recipient_name": getattr(recipient, "first_name", None) or recipient.email,
+        "recipient_name": (
+            f"{recipient_info['first_name']} {recipient_info['last_name']}".strip()
+            or recipient_info["email"]
+        ),
         "checklist_name": checklist.name,
-        "event_name": checklist.event.name,
+        "event_name": checklist.event_name,
         "due_date": checklist.due_date.isoformat(),
         "days_until_due": days_until_due,
-        "window_label": window_labels.get(window_type, "soon"),
+        "window_label": WINDOW_LABELS.get(window_type, "soon"),
         "priority": checklist.priority,
     }
 
     try:
         from tasks.notifications import send_email_task
+
         send_email_task.delay(
-            to=recipient.email,
+            to=recipient_info["email"],
             template="checklist_reminder",
             context=context,
         )
@@ -217,5 +192,5 @@ def _schedule_reminder_email(
         logger.exception(
             "Email schedule failed for reminder: checklist=%s recipient=%s",
             checklist.id,
-            recipient.email,
+            recipient_id,
         )

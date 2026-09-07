@@ -33,3 +33,4 @@ class DashboardSummaryDTO:
     vendors_linked_count: int
     upcoming_events: list[EventDTO]
     recent_tasks: list[ChecklistItemDTO]
+    vendors_counts: dict[uuid.UUID, int] | None = None

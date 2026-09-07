@@ -34,9 +34,6 @@ def expire_stale_collaboration_invitations(self):
     from infrastructure.events.repos.collaboration.collaborator_invitation_repository import (
         CollaboratorInvitationRepository,
     )
-    from interface.events.models.collaboration import (
-        CollaboratorInvitation as DjangoInvitation,
-    )
 
     repo = CollaboratorInvitationRepository()
     expired_invitations = repo.list_expired_pending()

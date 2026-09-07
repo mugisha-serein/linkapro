@@ -38,11 +38,63 @@ class BudgetItemDTO:
     id: uuid.UUID
     event_id: uuid.UUID
     stage_id: uuid.UUID | None
-    name: str
-    description: str
+    category: str
+    item: str
     status: str
     estimated_cost: str
     actual_cost: str | None
-    currency: str
+    notes: str
     order: int
+    version: int
+
+
+@dataclass(frozen=True)
+class VendorRequirementDTO:
+    id: uuid.UUID
+    event_id: uuid.UUID
+    stage_id: uuid.UUID | None
+    category: str
+    title: str
+    description: str
+    minimum_budget: str | None
+    maximum_budget: str | None
+    status: str
+    notes: str
+    order: int
+    version: int
+
+
+@dataclass(frozen=True)
+class QuestionAnswerDTO:
+    id: uuid.UUID
+    event_id: uuid.UUID
+    stage_id: uuid.UUID
+    question: str
+    answer: str | None
+    version: int
+
+
+@dataclass(frozen=True)
+class TimelineItemDTO:
+    id: uuid.UUID
+    event_id: uuid.UUID
+    stage_id: uuid.UUID | None
+    title: str
+    scheduled_at: datetime | None
+    location: str
+    description: str
+    status: str
+    order: int
+    version: int
+
+
+@dataclass(frozen=True)
+class DocumentDTO:
+    id: uuid.UUID
+    event_id: uuid.UUID
+    stage_id: uuid.UUID | None
+    title: str
+    document_type: str
+    file_url: str
+    notes: str
     version: int

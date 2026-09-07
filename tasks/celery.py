@@ -59,6 +59,7 @@ app.config_from_object("django.conf:settings", namespace="CELERY")
 app.conf.update(
     imports=(
         "tasks.activity_log_cleanup",
+        "tasks.canonical_document_tasks",
         "tasks.checklist_overdue",
         "tasks.checklist_reminders",
         "tasks.collaboration_expiration",
@@ -71,6 +72,9 @@ app.conf.update(
         "tasks.identity_domain_events",
         "tasks.marketplace_sync",
         "tasks.notifications",
+        "tasks.ocr_tasks",
+        "tasks.rdb_extraction_tasks",
+        "tasks.rdb_validation_tasks",
         "tasks.vendor_domain_events",
         "tasks.verification_tasks",
     )

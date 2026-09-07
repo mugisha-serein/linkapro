@@ -7,7 +7,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from domain.events.workspace.entity import EventTask
 from domain.events.workspace.interfaces import TaskRepository as ITaskRepository
 from domain.events.workspace.value_objects import TaskStatus
-from interface.events.models import EventTask as DjangoTask
+from infrastructure.events.models import EventTask as DjangoTask
 
 
 class TaskRepository(ITaskRepository):
@@ -38,7 +38,9 @@ class TaskRepository(ITaskRepository):
         obj.stage_id = task.stage_id
         obj.title = task.title
         obj.description = task.description
-        obj.status = task.status.value
+        # Coerce status to string: accept both TaskStatus enum and plain string.
+        status = task.status
+        obj.status = status.value if hasattr(status, "value") else str(status)
         obj.due_date = task.due_date
         # assigned_to is a UUID or None — store as string or empty.
         obj.assigned_to = str(task.assigned_to) if task.assigned_to else ""

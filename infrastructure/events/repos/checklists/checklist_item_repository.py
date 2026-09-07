@@ -19,7 +19,7 @@ from django.core.exceptions import ObjectDoesNotExist
 from domain.events.checklists.interfaces import IChecklistItemRepository
 from domain.events.checklists.item import ChecklistItem as DomainItem
 from domain.events.checklists.value_objects import ChecklistItemStatus
-from interface.events.models import ChecklistItem as DjangoItem
+from infrastructure.events.models import ChecklistItem as DjangoItem
 
 
 class ChecklistItemRepository(IChecklistItemRepository):

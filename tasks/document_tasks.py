@@ -16,7 +16,7 @@ from infrastructure.adapters.cloudinary_adapter import CloudinaryAdapter
 from infrastructure.adapters.document_verification import DocumentVerificationAdapter
 from infrastructure.events.document_outbox import DocumentEventOutboxDispatcher
 from infrastructure.repos.django_export_job_repository import DjangoExportJobRepository
-from interface.events.models import Event
+from infrastructure.events.models import Event
 from interface.vendors.models import VerificationDocument
 
 logger = logging.getLogger(__name__)

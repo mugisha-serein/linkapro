@@ -18,7 +18,7 @@ from django.core.exceptions import ObjectDoesNotExist
 
 from domain.events.timeline.entity import TimelineBlock as DomainBlock
 from domain.events.timeline.interfaces import ITimelineBlockRepository
-from interface.events.models import TimelineBlock as DjangoBlock
+from infrastructure.events.models import TimelineBlock as DjangoBlock
 
 
 class TimelineBlockRepository(ITimelineBlockRepository):

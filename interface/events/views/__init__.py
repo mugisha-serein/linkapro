@@ -1,159 +1,166 @@
-"""Event views — organized by subdomain.
-
-All view classes are re-exported here so existing
-``from interface.events.views import ...`` statements continue to work.
 """
+Events interface views.
 
-from interface.events.views.admin import (
-    EventTypeConfigAdminListView,
-    EventTypeConfigDetailView,
-    EventTypeConfigListView,
-)
-from interface.events.views.base import (
-    PlannerWorkspaceView,
-    paginate,
-    paginated_response,
-)
-from interface.events.views.collaborators import (
-    CollaborationInvitationAcceptView,
-    CollaborationInvitationCancelView,
-    CollaborationInvitationDeclineView,
-    CollaborationInvitationResendView,
-    EventCollaboratorDetailView,
-    EventCollaboratorListView,
-)
-from interface.events.views.events import (
-    BudgetLineDetailView,
-    BudgetLineListCreateView,
-    ChecklistCompleteView,
-    ChecklistDetailView,
-    ChecklistItemDetailView,
-    ChecklistItemListCreateView,
-    ChecklistListCreateView,
-    DashboardSummaryView,
-    EventArchiveView,
-    EventBulkStatusTransitionView,
-    EventCancelView,
-    EventCloneView,
+Compatibility re-export surface. All view implementations live in focused modules.
+"""
+from interface.events.views.event_crud import EventListCreateView, EventDetailView
+from interface.events.views.event_lifecycle import (
     EventCompleteView,
-    EventDetailView,
-    EventListCreateView,
+    EventCancelView,
+    EventArchiveView,
     EventRestoreView,
     EventStatusTransitionView,
-    EventVendorAssignmentDetailView,
-    EventVendorAssignmentListCreateView,
-    GuestDetailView,
+    EventBulkStatusTransitionView,
+)
+from interface.events.views.event_clone import EventCloneView
+from interface.events.views.dashboard import DashboardSummaryView
+from interface.events.views.checklists import (
+    ChecklistListCreateView,
+    ChecklistItemListCreateView,
+    ChecklistItemDetailView,
+    ChecklistDetailView,
+    ChecklistCompleteView,
+)
+from interface.events.views.budget import (
+    BudgetLineListCreateView,
+    BudgetLineDetailView,
+)
+from interface.events.views.guests import (
     GuestListCreateView,
-    TimelineBlockDetailView,
+    GuestDetailView,
+)
+from interface.events.views.timeline import (
     TimelineBlockListCreateView,
-    _vendors_counts_for_events,
+    TimelineBlockDetailView,
+)
+from interface.events.views.vendor_assignments import (
+    EventVendorAssignmentListCreateView,
+    EventVendorAssignmentDetailView,
+)
+# Pre-existing modules (not part of this split)
+from interface.events.views.collaborators import (
+    EventCollaboratorListView,
+    EventCollaboratorDetailView,
+    CollaborationInvitationAcceptView,
+    CollaborationInvitationDeclineView,
+    CollaborationInvitationCancelView,
+    CollaborationInvitationResendView,
 )
 from interface.events.views.invitations import (
-    GuestInvitationStatusView,
-    GuestRsvpSummaryView,
-    GuestSendBulkInvitationsView,
-    GuestSendBulkRemindersView,
     GuestSendInvitationView,
+    GuestSendBulkInvitationsView,
     GuestSendReminderView,
+    GuestSendBulkRemindersView,
+    GuestRsvpSummaryView,
+    GuestInvitationStatusView,
 )
 from interface.events.views.vendor_portal import (
-    VendorPortalEventDetailView,
     VendorPortalEventListView,
+    VendorPortalEventDetailView,
     VendorPortalEventTimelineView,
 )
-from interface.events.views.workspace import (
-    EventActivityView,
-    EventBudgetItemDetailView,
-    EventBudgetItemListView,
-    EventDocumentDetailView,
-    EventDocumentExportView,
-    EventDocumentListView,
-    EventQuestionAnswerDetailView,
-    EventQuestionAnswerListView,
-    EventStageDetailView,
-    EventTaskDetailView,
+from interface.events.views.workspace.summary import EventWorkspaceView
+from interface.events.views.workspace.stages import EventStageDetailView
+from interface.events.views.workspace.crud import (
     EventTaskListView,
-    EventTimelineItemDetailView,
-    EventTimelineItemListView,
-    EventVendorRecommendationView,
-    EventVendorRequirementDetailView,
+    EventTaskDetailView,
+    EventBudgetItemListView,
+    EventBudgetItemDetailView,
     EventVendorRequirementListView,
-    EventWorkspaceView,
+    EventVendorRequirementDetailView,
+    EventQuestionAnswerListView,
+    EventQuestionAnswerDetailView,
+    EventTimelineItemListView,
+    EventTimelineItemDetailView,
+    EventDocumentListView,
+    EventDocumentDetailView,
+)
+from interface.events.views.workspace.recommendations import EventVendorRecommendationView
+from interface.events.views.workspace.activity import EventActivityView
+from interface.events.views.workspace.export import EventDocumentExportView
+from interface.events.views.workspace.upgrade import (
     WorkspaceUpgradeStatusView,
     WorkspaceUpgradeView,
 )
+from interface.events.views.admin import (
+    EventTypeConfigListView,
+    EventTypeConfigDetailView,
+    EventTypeConfigAdminListView,
+)
 
 __all__ = [
-    # events
-    "BudgetLineDetailView",
-    "BudgetLineListCreateView",
-    "ChecklistCompleteView",
-    "ChecklistDetailView",
-    "ChecklistItemDetailView",
-    "ChecklistItemListCreateView",
-    "ChecklistListCreateView",
-    "DashboardSummaryView",
-    # workspace
-    "EventActivityView",
-    "EventArchiveView",
-    "EventBudgetItemDetailView",
-    "EventBudgetItemListView",
-    "EventBulkStatusTransitionView",
-    "EventCancelView",
-    # clone
-    "EventCloneView",
-    "EventCompleteView",
-    # collaborators
-    "CollaborationInvitationAcceptView",
-    "CollaborationInvitationCancelView",
-    "CollaborationInvitationDeclineView",
-    "CollaborationInvitationResendView",
-    "EventCollaboratorDetailView",
-    "EventCollaboratorListView",
+    # CRUD
+    "EventListCreateView",
     "EventDetailView",
+    # Lifecycle
+    "EventCompleteView",
+    "EventCancelView",
+    "EventArchiveView",
+    "EventRestoreView",
+    "EventStatusTransitionView",
+    "EventBulkStatusTransitionView",
+    # Clone
+    "EventCloneView",
+    # Dashboard
+    "DashboardSummaryView",
+    # Checklists
+    "ChecklistListCreateView",
+    "ChecklistItemListCreateView",
+    "ChecklistItemDetailView",
+    "ChecklistDetailView",
+    "ChecklistCompleteView",
+    # Budget
+    "BudgetLineListCreateView",
+    "BudgetLineDetailView",
+    # Guests
+    "GuestListCreateView",
+    "GuestDetailView",
+    # Timeline
+    "TimelineBlockListCreateView",
+    "TimelineBlockDetailView",
+    # Vendor Assignments
+    "EventVendorAssignmentListCreateView",
+    "EventVendorAssignmentDetailView",
+    # Collaborators
+    "EventCollaboratorListView",
+    "EventCollaboratorDetailView",
+    "CollaborationInvitationAcceptView",
+    "CollaborationInvitationDeclineView",
+    "CollaborationInvitationCancelView",
+    "CollaborationInvitationResendView",
+    # Invitations
+    "GuestSendInvitationView",
+    "GuestSendBulkInvitationsView",
+    "GuestSendReminderView",
+    "GuestSendBulkRemindersView",
+    "GuestRsvpSummaryView",
+    "GuestInvitationStatusView",
+    # Vendor Portal
+    "VendorPortalEventListView",
+    "VendorPortalEventDetailView",
+    "VendorPortalEventTimelineView",
+    # Workspace
+    "EventWorkspaceView",
+    "EventStageDetailView",
+    "EventTaskListView",
+    "EventTaskDetailView",
+    "EventBudgetItemListView",
+    "EventBudgetItemDetailView",
+    "EventVendorRequirementListView",
+    "EventVendorRequirementDetailView",
+    "EventQuestionAnswerListView",
+    "EventQuestionAnswerDetailView",
+    "EventTimelineItemListView",
+    "EventTimelineItemDetailView",
+    "EventDocumentListView",
     "EventDocumentDetailView",
     "EventDocumentExportView",
-    "EventDocumentListView",
-    "EventListCreateView",
-    "EventQuestionAnswerDetailView",
-    "EventQuestionAnswerListView",
-    "EventRestoreView",
-    "EventStageDetailView",
-    "EventStatusTransitionView",
-    "EventTaskDetailView",
-    "EventTaskListView",
-    "EventTimelineItemDetailView",
-    "EventTimelineItemListView",
-    # admin
-    "EventTypeConfigAdminListView",
-    "EventTypeConfigDetailView",
-    "EventTypeConfigListView",
-    "EventVendorAssignmentDetailView",
-    "EventVendorAssignmentListCreateView",
+    "EventActivityView",
     "EventVendorRecommendationView",
-    "EventVendorRequirementDetailView",
-    "EventVendorRequirementListView",
-    "EventWorkspaceView",
-    "GuestDetailView",
-    # invitations
-    "GuestInvitationStatusView",
-    "GuestListCreateView",
-    "GuestRsvpSummaryView",
-    "GuestSendBulkInvitationsView",
-    "GuestSendBulkRemindersView",
-    "GuestSendInvitationView",
-    "GuestSendReminderView",
-    # base
-    "PlannerWorkspaceView",
-    "TimelineBlockDetailView",
-    "TimelineBlockListCreateView",
-    # vendor_portal
-    "VendorPortalEventDetailView",
-    "VendorPortalEventListView",
-    "VendorPortalEventTimelineView",
     "WorkspaceUpgradeStatusView",
     "WorkspaceUpgradeView",
-    "_vendors_counts_for_events",
-    "paginate",
-    "paginated_response",
+    # Admin
+    "EventTypeConfigListView",
+    "EventTypeConfigDetailView",
+    "EventTypeConfigAdminListView",
 ]

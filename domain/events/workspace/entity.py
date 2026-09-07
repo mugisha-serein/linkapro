@@ -148,6 +148,25 @@ class EventTask:
         self.version += 1
         self.updated_at = utc_now()
 
+    def update_metadata(self, data: dict) -> None:
+        """Update safe metadata fields with validation.
+
+        Only metadata fields that have no separate Domain method are
+        updated here.  ``status``, ``due_date``, and ``assigned_to``
+        must go through their dedicated Domain methods.
+        """
+        if "title" in data:
+            self._validate_title(data["title"])
+            self.title = data["title"]
+        if "description" in data:
+            self.description = data["description"]
+        if "notes" in data:
+            self.notes = data["notes"]
+        if "order" in data:
+            self.order = data["order"]
+        self.version += 1
+        self.updated_at = utc_now()
+
     @staticmethod
     def _validate_title(title: str) -> None:
         if not isinstance(title, str) or not title.strip():
@@ -200,6 +219,28 @@ class EventBudgetItem:
         if cost < Money(0):
             raise WorkspaceError("Actual cost must not be negative")
         self.actual_cost = cost
+        self.version += 1
+        self.updated_at = utc_now()
+
+    def update_metadata(self, data: dict) -> None:
+        """Update safe metadata fields with validation.
+
+        Only metadata fields that have no separate Domain method are
+        updated here.  ``status`` and ``actual_cost`` must go through
+        their dedicated Domain methods.
+        """
+        if "item" in data:
+            self._validate_item(data["item"])
+            self.item = data["item"]
+        if "category" in data:
+            self.category = data["category"]
+        if "estimated_cost" in data:
+            self.estimated_cost = self._coerce_money(data["estimated_cost"])
+        if "notes" in data:
+            self.notes = data["notes"]
+        if "order" in data:
+            self.order = data["order"]
+        self._validate_costs()
         self.version += 1
         self.updated_at = utc_now()
 
@@ -262,6 +303,34 @@ class EventVendorRequirement:
             VendorRequirementStatus, self.status.value, new_status.value
         )
         self.status = new_status
+        self.version += 1
+        self.updated_at = utc_now()
+
+    def update_metadata(self, data: dict) -> None:
+        """Update safe metadata fields with validation.
+
+        Only metadata fields that have no separate Domain method are
+        updated here.  ``status`` must go through the dedicated
+        ``transition_status`` Domain method.
+        """
+        if "title" in data:
+            self._validate_title(data["title"])
+            self.title = data["title"]
+        if "category" in data:
+            self.category = data["category"]
+        if "description" in data:
+            self.description = data["description"]
+        if "minimum_budget" in data:
+            mb = data["minimum_budget"]
+            self.minimum_budget = self._coerce_money(mb) if mb is not None else None
+        if "maximum_budget" in data:
+            mb = data["maximum_budget"]
+            self.maximum_budget = self._coerce_money(mb) if mb is not None else None
+        if "notes" in data:
+            self.notes = data["notes"]
+        if "order" in data:
+            self.order = data["order"]
+        self._validate_budget_range()
         self.version += 1
         self.updated_at = utc_now()
 

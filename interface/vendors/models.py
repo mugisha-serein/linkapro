@@ -549,3 +549,156 @@ class VendorDomainEventOutbox(models.Model):
                 name="vendors_event_aggregate_idx",
             ),
         ]
+
+
+class StatusVerificationCase(models.Model):
+    """Business current-status verification case.
+
+    Lifecycle: PENDING → SUBMITTED → PROCESSING → COMPLETED | FAILED
+    """
+
+    class CaseStatus(models.TextChoices):
+        PENDING = "pending", "Pending"
+        SUBMITTED = "submitted", "Submitted"
+        PROCESSING = "processing", "Processing"
+        COMPLETED = "completed", "Completed"
+        FAILED = "failed", "Failed"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    business_id = models.UUIDField(db_index=True)
+    registration_identifier = models.CharField(
+        max_length=200,
+        help_text="Trusted registration identity used for lookup.",
+    )
+    status = models.CharField(
+        max_length=20,
+        choices=CaseStatus.choices,
+        default=CaseStatus.PENDING,
+        db_index=True,
+    )
+    attempt_number = models.PositiveIntegerField(default=1)
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "vendors_status_verification_case"
+        managed = True
+        indexes = [
+            models.Index(
+                fields=["business_id", "status"],
+                name="svcase_biz_status_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"StatusVerificationCase ({self.status}) for biz {self.business_id}"
+
+
+class StatusVerificationEvidence(models.Model):
+    """Immutable evidence from a business status verification attempt."""
+
+    class Outcome(models.TextChoices):
+        VERIFIED = "verified", "Verified"
+        NOT_VERIFIED = "not_verified", "Not Verified"
+        UNAVAILABLE = "unavailable", "Unavailable"
+        FAILED = "failed", "Failed"
+
+    class AuthoritativeStatus(models.TextChoices):
+        ACTIVE = "active", "Active"
+        INACTIVE = "inactive", "Inactive"
+        DEREGISTERED = "deregistered", "Deregistered"
+        SUSPENDED = "suspended", "Suspended"
+        UNKNOWN = "unknown", "Unknown"
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    verification_case_id = models.UUIDField(
+        unique=True,
+        db_index=True,
+    )
+    business_id = models.UUIDField(db_index=True)
+    provider = models.CharField(max_length=100)
+    provider_reference = models.CharField(max_length=200, blank=True, default="")
+    request_reference = models.CharField(max_length=200, blank=True, default="")
+    checked_at = models.DateTimeField(null=True, blank=True)
+    outcome = models.CharField(
+        max_length=20,
+        choices=Outcome.choices,
+    )
+    authoritative_status = models.CharField(
+        max_length=20,
+        choices=AuthoritativeStatus.choices,
+        null=True,
+        blank=True,
+    )
+    registration_identifier = models.CharField(
+        max_length=200, blank=True, null=True,
+    )
+    legal_name = models.CharField(
+        max_length=500, blank=True, null=True,
+    )
+    response_hash = models.CharField(
+        max_length=64, blank=True, default="",
+    )
+    adapter_name = models.CharField(max_length=100, blank=True, default="")
+    adapter_version = models.CharField(max_length=50, blank=True, default="")
+    status_policy_version = models.CharField(
+        max_length=50, blank=True, default="",
+    )
+    error_code = models.CharField(max_length=100, blank=True, null=True)
+    error_message = models.TextField(blank=True, null=True)
+    metadata = models.JSONField(default=dict, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "vendors_status_verification_evidence"
+        managed = True
+        indexes = [
+            models.Index(
+                fields=["business_id", "checked_at"],
+                name="svevid_biz_checked_idx",
+            ),
+            models.Index(
+                fields=["outcome"],
+                name="svevid_outcome_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"StatusEvidence ({self.outcome}) for biz {self.business_id}"
+
+
+class StatusChangeRecord(models.Model):
+    """Immutable record of a business status change."""
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    business_id = models.UUIDField(db_index=True)
+    old_status = models.CharField(
+        max_length=20,
+        blank=True,
+        null=True,
+    )
+    new_status = models.CharField(
+        max_length=20,
+    )
+    evidence_id = models.UUIDField(db_index=True)
+    verification_case_id = models.UUIDField(db_index=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
+    policy_version = models.CharField(max_length=50, blank=True, default="")
+    changed_by = models.CharField(max_length=100, default="system")
+    changed_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        db_table = "vendors_status_change_record"
+        managed = True
+        indexes = [
+            models.Index(
+                fields=["business_id", "changed_at"],
+                name="scr_biz_changed_idx",
+            ),
+        ]
+
+    def __str__(self):
+        return f"StatusChange ({self.old_status} → {self.new_status}) for biz {self.business_id}"

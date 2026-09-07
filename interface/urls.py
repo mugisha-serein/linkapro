@@ -20,4 +20,8 @@ urlpatterns = [
     path("api/django/vendors/", include("interface.vendors.urls")),
     path("api/django/documents/", include("interface.documents.urls")),
     path("api/django/governance/", include("interface.governance.urls")),
+    # ── Document Verification Pipeline API v1 ──────────────────────
+    path("api/v1/documents/", include("interface.documents.api_urls")),
+    path("api/v1/review-cases/", include("interface.documents.api_review_urls")),
+    path("api/v1/businesses/", include("interface.documents.api_business_urls")),
 ]

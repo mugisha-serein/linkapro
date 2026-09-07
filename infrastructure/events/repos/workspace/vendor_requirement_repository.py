@@ -10,7 +10,7 @@ from domain.events.workspace.interfaces import (
     VendorRequirementRepository as IVendorRequirementRepository,
 )
 from domain.events.workspace.value_objects import VendorRequirementStatus
-from interface.events.models import EventVendorRequirement as DjangoVendorReq
+from infrastructure.events.models import EventVendorRequirement as DjangoVendorReq
 
 
 class VendorRequirementRepository(IVendorRequirementRepository):

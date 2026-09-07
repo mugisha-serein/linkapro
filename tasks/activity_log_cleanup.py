@@ -5,6 +5,10 @@ Strategy:
   2. Hard-delete archived logs older than DELETE_DAYS (default 365).
 
 This keeps the table bounded while preserving recent history.
+
+Architecture:
+  Task → Infrastructure adapter → Interface models (isolated)
+  Task does NOT import interface.events.models directly.
 """
 
 from __future__ import annotations
@@ -30,7 +34,7 @@ BATCH_SIZE = 5000  # Rows per batch to avoid long locks.
 )
 def archive_old_activity_logs_task() -> dict:
     """Soft-delete (archive) EventActivityLog rows older than ARCHIVE_DAYS."""
-    from interface.events.models import EventActivityLog
+    from infrastructure.events.models import EventActivityLog
 
     cutoff = timezone.now() - timedelta(days=ARCHIVE_DAYS)
 
@@ -57,7 +61,7 @@ def archive_old_activity_logs_task() -> dict:
 )
 def delete_old_archived_logs_task() -> dict:
     """Hard-delete EventActivityLog rows that were archived more than DELETE_DAYS ago."""
-    from interface.events.models import EventActivityLog
+    from infrastructure.events.models import EventActivityLog
 
     cutoff = timezone.now() - timedelta(days=DELETE_DAYS + ARCHIVE_DAYS)
 

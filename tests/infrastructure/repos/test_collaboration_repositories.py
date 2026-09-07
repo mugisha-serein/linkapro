@@ -26,6 +26,9 @@ from domain.events.collaboration.invitation import (
     hash_token,
 )
 from domain.events.collaboration.interfaces import CollaboratorRepository
+
+# Test pepper — matches the dev fallback in the repository.
+_TEST_PEPPER = "linkapro-collab-invitation-dev-pepper"
 from domain.events.collaboration.invitation_interfaces import (
     CollaboratorInvitationRepository,
 )
@@ -656,7 +659,7 @@ class TestInvitationRepositoryTokenHashing:
         # Verify token is stored as hash, not plaintext
         db_inv = DjangoInvitation.objects.get(id=inv.id)
         assert db_inv.token != plaintext_token
-        assert db_inv.token == hash_token(plaintext_token)
+        assert db_inv.token == hash_token(plaintext_token, _TEST_PEPPER)
 
     def test_entity_marks_token_as_hashed(self, invitation_repo, event, planner, user_a):
         """Entity loaded from DB must have _token_is_hashed=True."""

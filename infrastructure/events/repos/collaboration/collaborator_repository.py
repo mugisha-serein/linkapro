@@ -30,7 +30,7 @@ from domain.events.collaboration.interfaces import (
     CollaboratorRepository as ICollaboratorRepository,
 )
 from domain.events.collaboration.value_objects import CollaboratorRole
-from interface.events.models import EventCollaborator as DjangoCollaborator
+from infrastructure.events.models import EventCollaborator as DjangoCollaborator
 
 # Map old DB values to current domain values for backward compatibility.
 _ROLE_MAP = {
