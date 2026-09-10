@@ -8,7 +8,7 @@ psycopg2-binary==2.9.12
 dj-database-url==3.1.2
 cloudinary==1.45.0
 sendgrid==6.12.5
-weasyprint==68.1
+weasyprint==70.0
 openpyxl==3.1.5
 Jinja2==3.1.6
 python-decouple==3.8
