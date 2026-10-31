@@ -22,4 +22,4 @@ cryptography==50.0.0
 SQLAlchemy==2.0.52
 requests==2.34.2
 structlog==25.5.0
-pypdf==6.16.1
+pypdf==6.21.4
